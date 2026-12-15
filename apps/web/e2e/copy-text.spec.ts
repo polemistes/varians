@@ -28,7 +28,7 @@ import { replaceContent } from '../src/lib/server/documents/service.ts';
 import { publishTranscription } from '../src/lib/server/publish.ts';
 import { DEFAULT_CONVENTIONS } from '../src/lib/server/seed/sample.ts';
 import { resolveLabels, schemeOfWork } from '../src/lib/server/segments.ts';
-import { typeFirstWords } from './helpers';
+import { setLanguage, typeFirstWords } from './helpers';
 
 const DATABASE_URL = 'postgres://varians@127.0.0.1:54329/varians_test';
 const stamp = Date.now().toString(36);
@@ -216,7 +216,7 @@ async function signIn(page: Page) {
   await page.waitForURL((url) => !url.pathname.startsWith('/login'));
 }
 
-test('an empty edition without transcripts cannot copy, and is typed into, its first word asking its language', async ({
+test('an empty edition without transcripts cannot copy, and is typed into without a language, which Language… gives the whole text', async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -231,29 +231,32 @@ test('an empty edition without transcripts cannot copy, and is typed into, its f
   await expect(page.getByRole('menuitem', { name: t.menu })).toBeDisabled();
   await page.keyboard.press('Escape');
   await page.locator('.cm-content').click();
-  // An edition starts without a language: the first word typed opens the chooser, and the next takes its language.
-  await typeFirstWords(page, 'ὕδωρ ῥέει', 'Ancient Greek');
-  await expect(page.locator('.cm-content .cm-language-label')).toHaveCount(1);
-  await expect(page.getByRole('button', { name: ed.language.label, exact: true })).toHaveText(
-    'Ancient Greek',
+  // An edition starts without a language, and nothing asks one of the words typed.
+  await typeFirstWords(page, 'ὕδωρ ῥέει');
+  const words = async () => {
+    const [row] = await db
+      .select({ content: editions.content })
+      .from(editions)
+      .where(eq(editions.slug, BARE));
+    return row!.content.items.flatMap((item) =>
+      item.kind === 'token' ? [[item.form, item.lang]] : [],
+    );
+  };
+  await expect.poll(words, { timeout: 15_000 }).toEqual([
+    ['ὕδωρ', undefined],
+    ['ῥέει', undefined],
+  ]);
+  // Language…, at the foot of the Insert menu, gives every word of the text a language.
+  await page.getByRole('button', { name: ed.dialogs.insert.menu, exact: true }).click();
+  await page.getByRole('menuitem', { name: ed.language.item }).click();
+  await expect(page.getByRole('dialog', { name: ed.language.title })).toContainText(
+    ed.language.scopeText,
   );
-  await expect
-    .poll(
-      async () => {
-        const [row] = await db
-          .select({ content: editions.content })
-          .from(editions)
-          .where(eq(editions.slug, BARE));
-        return row!.content.items.flatMap((item) =>
-          item.kind === 'token' ? [[item.form, item.lang]] : [],
-        );
-      },
-      { timeout: 15_000 },
-    )
-    .toEqual([
-      ['ὕδωρ', 'grc'],
-      ['ῥέει', 'grc'],
-    ]);
+  await setLanguage(page, 'Ancient Greek');
+  await expect.poll(words, { timeout: 15_000 }).toEqual([
+    ['ὕδωρ', 'grc'],
+    ['ῥέει', 'grc'],
+  ]);
   await expect(page.getByText(t.empty)).toHaveCount(0);
   expect(errors).toEqual([]);
 });

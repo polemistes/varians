@@ -55,7 +55,7 @@ export const workbench = {
 
   tools: {
     label: 'Tools',
-    title: 'Import, number lines, normalize diacritics, remove marks, change case',
+    title: 'Import, number lines, language, normalize diacritics, remove marks, change case',
     import: 'Import…',
     numberLines: 'Number Lines from Here…',
     scopeSelection: (n: number) => `For the ${n === 1 ? 'selected word' : `${n} selected words`}`,
@@ -441,12 +441,6 @@ export const workbench = {
     kindTranscriptHint:
       'Its features and pages are kept. What its editor supplied is left out, and the gap kept.',
     noWork: 'No work: the text comes in without segment labels.',
-    /** The language of the text imported: never chosen beforehand, filled from a file that declares it. */
-    language: 'Language',
-    languageOther: 'Other',
-    languageCode: 'Language Code',
-    languageCodeHint: 'A BCP 47 language tag, such as grc, la or hbo.',
-    languageRequired: 'Choose the language of the text.',
     file: 'File',
     or: 'or',
     tei: {

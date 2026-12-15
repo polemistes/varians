@@ -116,12 +116,8 @@ test('a TEI file is taken as a text to start from, or as a transcript of the wit
     await page.getByRole('button', { name: w.tools.label, exact: true }).click();
     await page.getByRole('menuitem', { name: w.tools.import }).click();
     const dialog = page.getByRole('dialog', { name: w.importer.title });
+    // The file declares no language, and nothing asks one: its words come in without.
     await dialog.locator('input[name=file][accept*=".tei"]').setInputFiles(file);
-    // The file declares no language: the import waits until one is chosen.
-    await dialog
-      .getByLabel(w.importer.language, { exact: true })
-      .filter({ visible: true })
-      .selectOption('grc');
     return dialog;
   };
 

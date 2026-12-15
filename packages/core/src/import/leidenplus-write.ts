@@ -6,21 +6,15 @@
  * unclear letters, the scribe's deletions and additions, abbreviations,
  * numbers, glyphs, hands, a normalized form that differs from the written
  * one as a regularization, and the language: the head names the language
- * most of the words have, and a run of words in another is written
- * `~|…|~la`. What it has no way of saying (the
+ * most of the words have (`und`, undetermined, where none has one), a run
+ * of words in another is written `~|…|~la`, and a run of words without one
+ * in a text that has one `~|…|~und`. What it has no way of saying (the
  * segments of a work, boxes on an image, a variant noted in the margin) is
  * left out: Leiden+ is a way out of Varians for a text, not a copy of it.
  */
 
 import type { Break, Id, Item, Mark, Obj, Stream, Token } from '../stream/items.ts';
-import { languagesOf } from '../stream/languages.ts';
-
-/**
- * The language Leiden+ names at the head of a text whose words have none:
- * the notation requires one, and BCP 47 calls this one undetermined. The
- * reader gives the words of such a text no language.
- */
-export const UNDETERMINED_LANGUAGE = 'und';
+import { languagesOf, ownLanguage, UNDETERMINED_LANGUAGE } from '../stream/languages.ts';
 
 export interface LeidenPlusWriteOptions {
   /** The labels of the witness's pages by id, for the divisions. */
@@ -480,8 +474,9 @@ export function toLeidenPlus(stream: Stream, options: LeidenPlusWriteOptions = {
       return;
     }
     if (item.kind === 'token') {
-      // A word in another language than the head's opens a run of that language, or goes on in it.
-      const lang = item.lang !== undefined && item.lang !== head ? item.lang : null;
+      // A word in another language than the head's opens a run of that language, or goes on in it;
+      // a word without one in a text that has one is in a run of the undetermined language.
+      const lang = ownLanguage(item.lang, head) ?? null;
       if (lang !== foreign) closeForeign();
       const opens = lang !== null && foreign === null ? '~|' : '';
       foreign = lang;

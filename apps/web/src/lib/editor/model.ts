@@ -288,12 +288,10 @@ export function reconcileModel(
   docText: string,
   intent?: Intent,
   ids: () => Id = newId,
-  typingLanguage?: string,
 ): ModelChange {
   const r = reconcile(model.view.stream, model.ledger, changes, model.form, {
     ids,
     outside: model.outside,
-    ...(typingLanguage ? { typingLanguage } : {}),
   });
   let ops = r.ops;
   let sub = r.stream;

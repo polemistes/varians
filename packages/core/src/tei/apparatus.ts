@@ -21,7 +21,7 @@ import {
   type Token,
 } from '../stream/items.ts';
 import type { Unit } from '../stream/words.ts';
-import { languagesOf } from '../stream/languages.ts';
+import { languagesOf, ownLanguage } from '../stream/languages.ts';
 import {
   encodingDesc,
   markupToken,
@@ -352,10 +352,9 @@ function tokenXml(token: Token, refs: WitnessRefs, part?: 'I' | 'M' | 'F'): stri
     token.form,
     (token.marks ?? []).filter((m) => m.kind !== 'variant' && m.kind !== 'foreign'),
   );
-  const lang =
-    token.lang !== undefined && token.lang !== refs.textLang
-      ? ` xml:lang="${escapeAttr(token.lang)}"`
-      : '';
+  // A word in another language than the text, or without one where the text has one (`und`), says so.
+  const own = ownLanguage(token.lang, refs.textLang);
+  const lang = own === undefined ? '' : ` xml:lang="${escapeAttr(own)}"`;
   const fragment = part ? ` part="${part}"` : '';
   // Without word elements, a word in another language than the text is still a <w>, to say so.
   if (!refs.words) return lang === '' ? inner : `<w${fragment}${lang}>${inner}</w>`;

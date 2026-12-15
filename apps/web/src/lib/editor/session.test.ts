@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyOps, fromText, sequentialIds, toText, type Op, type Stream } from '@varians/core';
-import { DocumentSession, type SaveResponse, type Transport } from './session.ts';
+import { DocumentSession, MAX_OPS_PER_SAVE, type SaveResponse, type Transport } from './session.ts';
 
 function fakeServer(initial: Stream) {
   let content = initial;
@@ -51,6 +51,31 @@ describe('DocumentSession', () => {
     expect(server.log).toHaveLength(1);
     expect(server.log[0]!.ops).toHaveLength(2);
     expect(toText(server.content)).toBe('A B c');
+  });
+
+  it('sends more operations than one save takes in parts, one after another', async () => {
+    const words = Array.from({ length: MAX_OPS_PER_SAVE + 10 }, (_, i) => `w${i}`).join(' ');
+    const initial = fromText(words, { ids: sequentialIds() });
+    const server = fakeServer(initial);
+    // Each save takes a while, so that flushing has to wait for the parts after the first.
+    const slow: Transport = async (body) => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      return server.transport(body);
+    };
+    const session = new DocumentSession({ content: initial, version: 0 }, slow, {
+      debounceMs: 5,
+    });
+    const ops: Op[] = initial.items.map((item) => ({
+      t: 'set',
+      id: item.id,
+      fields: { lang: 'la' },
+    }));
+    session.apply(ops, applyOps(initial, ops).stream);
+    await session.flush();
+    expect(server.log.map((body) => body.ops.length)).toEqual([MAX_OPS_PER_SAVE, 10]);
+    expect(server.log.map((body) => body.fromVersion)).toEqual([0, 1]);
+    expect(session.state.pending).toBe(0);
+    expect(server.content.items.every((item) => 'lang' in item && item.lang === 'la')).toBe(true);
   });
 
   it('replays non-overlapping edits after a conflict and drops the overlapping ones', async () => {

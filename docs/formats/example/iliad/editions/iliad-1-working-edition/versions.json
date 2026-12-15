@@ -2,13 +2,13 @@
   "$schema": "https://varians.eu/formats/2/versions.schema.json",
   "versions": [
     {
-      "id": "01M77QT5QHND6TRC7WX9QCWVSV",
+      "id": "01M9VQA97F5X2MNMPGJ9VZMM7B",
       "number": 1,
       "version": 2,
-      "momentId": "01M77QT5QCRH5QCJXHBG03Z8HM",
+      "momentId": "01M9VQA97ABBMW6NM80AY7A9B7",
       "note": "The first version: Iliad 1.1 to 1.10, collated against three witnesses.",
-      "personId": "01M77QT58ZETMKKCR4GMGGTFKG",
-      "at": "2026-11-12T11:20:44.002Z",
+      "personId": "01M9VQA8S2NZDQWSTK3B9FMZ9W",
+      "at": "2026-12-15T02:08:15.590Z",
       "withdrawn": null
     }
   ]

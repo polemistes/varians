@@ -5,9 +5,10 @@
  */
 import type { Op } from '@varians/core';
 import { z } from 'zod';
+import { MAX_OPS_PER_SAVE } from '../editor/session.ts';
 
 const id = z.string().min(1).max(64);
-/** A word's language, a BCP 47 tag. A word may yet come without one, until the editor gives every word it makes its own. */
+/** A word's language, a BCP 47 tag. A word may have one and need not. */
 const lang = z.string().min(1).max(40);
 const short = z.string().max(2000);
 const attrValue = z.union([z.string().max(2000), z.number(), z.boolean(), z.null()]);
@@ -132,7 +133,8 @@ export const opSchema = z.discriminatedUnion('t', [
   z.object({ t: z.literal('replace'), ids: z.array(id).min(1).max(100000), items }).strict(),
 ]);
 
-export const opsSchema = z.array(opSchema).max(5000);
+/** One save; the client sends more in parts. */
+export const opsSchema = z.array(opSchema).max(MAX_OPS_PER_SAVE);
 
 /** Parse operations from a request body; the message of the first problem when they are malformed. */
 export function parseOps(value: unknown): { ok: true; ops: Op[] } | { ok: false; message: string } {

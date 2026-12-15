@@ -16,7 +16,6 @@ import {
   fromLeiden,
   importAltoXml,
   importLeidenPlus,
-  leidenPlusLanguage,
   importPageXml,
   importPlainText,
   importTei,
@@ -68,7 +67,6 @@ import { loadDocument, replaceContent, saveOps, type SaveResult } from './docume
 import { fetchCtsPassage, isCtsUrn, teiFromCtsReply } from './import/cts.ts';
 import { SafeFetchError, readTextCapped, safeFetch } from './safe-fetch.ts';
 import { previewTei } from './import/tei.ts';
-import { LanguageMissing, withLanguage } from './import/language.ts';
 import { resolveLabels, schemeOfWork } from './segments.ts';
 import { loadTranscriptionAccess } from './transcription-access.ts';
 import {
@@ -562,12 +560,6 @@ interface Target {
   createPages: boolean;
   /** Where text without pages of its own goes; Staging when absent. */
   placement?: Placement;
-  /**
-   * The language of the text, as the person importing gives it: the words
-   * the file leaves without one take it (see `withLanguage`). An import that
-   * would leave a word without a language is refused (LanguageMissing).
-   */
-  language?: string | null;
 }
 
 /** One transaction: the content saved as one changeset (pages and zones beside it). */
@@ -657,11 +649,9 @@ export async function importPlainTextInto(
   target: Target,
   input: PlainTextInput,
 ): Promise<ImportOutcome> {
-  // Plain text declares no language: the person importing says what it is.
-  if (!target.language) throw new LanguageMissing();
+  // Plain text declares no language, and its words have none.
   const scheme = input.workId ? (await schemeOfWork(db, input.workId)).scheme : null;
   const result = importPlainText(input.text, {
-    lang: target.language,
     pattern: input.pattern,
     ...(input.startLabel ? { startLabel: input.startLabel } : {}),
     ...(scheme ? { nextLabel: (label: string) => nextLabel(scheme, label) } : {}),
@@ -686,12 +676,10 @@ export async function importLeidenInto(
   text: string,
 ): Promise<ImportOutcome> {
   const plus = isLeidenPlus(text);
+  // Leiden+ names its language at its head, which its words take; the printed conventions name none.
   const result = plus ? importLeidenPlus(text) : fromLeiden(text);
-  // Leiden+ names its language at its head; the printed conventions name none.
-  const declared = plus ? leidenPlusLanguage(text) : undefined;
-  const stream = withLanguage(result.stream, target.language, declared);
   return inTransaction(db, async (tx) => {
-    const saved = await save(tx, target, stream, 'Leiden import');
+    const saved = await save(tx, target, result.stream, 'Leiden import');
     return outcome(saved, { set: 0, unresolved: [] }, result.warnings);
   });
 }
@@ -750,11 +738,8 @@ export async function importTeiInto(
   target: Target,
   input: TeiInput,
 ): Promise<ImportOutcome> {
-  const read = importTei(input.xml, { as: input.as });
-  const result = {
-    ...read,
-    stream: withLanguage(read.stream, target.language, read.header.language),
-  };
+  // The words take the language the file declares where they stand, else none.
+  const result = importTei(input.xml, { as: input.as });
   return inTransaction(db, async (tx) => {
     let starts: { itemIndex: number; label: string }[] = [];
     let unresolvedHints = 0;
@@ -802,8 +787,6 @@ export interface TeiPreviewData {
   words: number;
   pageBreaks: number;
   title: string | null;
-  /** The language the file declares for its text, which the import window offers; null where it declares none. */
-  language: string | null;
   warnings: string[];
 }
 
@@ -826,7 +809,6 @@ export async function teiPreview(
       words: preview.words,
       pageBreaks: as === 'text' ? 0 : preview.structure.pageBreaks,
       title: preview.header.title ?? null,
-      language: preview.header.language ?? null,
       warnings: preview.warnings,
     };
   }
@@ -841,7 +823,6 @@ export async function teiPreview(
     words: result.stream.items.filter(isToken).length,
     pageBreaks: as === 'text' ? 0 : structure.pageBreaks,
     title: result.header.title ?? null,
-    language: result.header.language ?? null,
     warnings: result.warnings,
   };
 }
@@ -939,8 +920,7 @@ export async function importLayoutInto(
   kind?: 'page' | 'alto',
 ): Promise<ImportOutcome> {
   const which = kind ?? layoutKind(xml) ?? 'page';
-  const read = which === 'alto' ? importAltoXml(xml) : importPageXml(xml);
-  const result = { ...read, stream: withLanguage(read.stream, target.language) };
+  const result = which === 'alto' ? importAltoXml(xml) : importPageXml(xml);
   return inTransaction(db, async (tx) => {
     const wanted = result.pages.map((p) => ({
       label: p.label ?? '',

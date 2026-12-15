@@ -108,7 +108,7 @@ function unit(rng: Rng, combos: boolean): Item[] {
     }
     return [token({ marks, ...(rng.chance(0.3) ? { norm: `${form}x` } : {}) })];
   }
-  switch (rng.int(20)) {
+  switch (rng.int(21)) {
     case 0:
       return [token({ norm: rng.pick(FORMS) === form ? 'xyz' : rng.pick(FORMS) })].map((t) => {
         if (t.norm === form) t.norm = `${form}x`;
@@ -191,6 +191,11 @@ function unit(rng: Rng, combos: boolean): Item[] {
       return [object('note', { lang: 'en' }, 'a note')];
     case 18:
       return [object('figure', undefined, 'seal')];
+    case 19: {
+      // A word without a language.
+      const { lang: _lang, ...bare } = token();
+      return [bare];
+    }
     default:
       return [token()];
   }
@@ -291,13 +296,18 @@ function oneLanguagePerWord(stream: Stream): Stream {
     isToken(item) &&
     !!item.marks?.some((m) => m.kind === 'subst') &&
     !!item.marks.some((m) => m.kind === kind);
-  let lang: string | undefined | null = null;
+  /** The word being read: its first part's language, none where it has none. */
+  let word: { lang: string | undefined } | null = null;
   return {
     items: stream.items.map((item, i) => {
       if (!isToken(item)) return item;
-      const out = lang === null || lang === item.lang ? item : { ...item, lang: lang as string };
+      let out: Token = item;
+      if (word !== null && word.lang !== item.lang) {
+        const { lang: _lang, ...bare } = item;
+        out = word.lang === undefined ? bare : { ...bare, lang: word.lang };
+      }
       const pairs = correction(item, 'add') && correction(stream.items[i + 1], 'del');
-      lang = item.joinNext || pairs ? (lang ?? item.lang) : null;
+      word = item.joinNext || pairs ? (word ?? { lang: item.lang }) : null;
       return out;
     }),
   };

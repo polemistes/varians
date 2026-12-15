@@ -187,7 +187,6 @@ describe('reconcile', () => {
       { ids: sequentialIds('n') },
     );
     expect(toText(r.stream)).toBe('μῆνιν ἄειδε');
-    expect(r.unlanguaged).toEqual(['n1', 'n2']);
     expect(r.ops).toEqual([
       {
         t: 'insert',
@@ -262,7 +261,6 @@ describe('the language of new words', () => {
     const s = mixed();
     const r = type(s, 'arma virumque'.length, ' cano');
     expect(langOf(r.stream, 'cano')).toBe('la');
-    expect(r.unlanguaged).toEqual([]);
   });
 
   it('takes the language of the word before it across a line break', () => {
@@ -277,27 +275,25 @@ describe('the language of new words', () => {
     expect(langOf(r.stream, 'καὶ')).toBe('grc');
   });
 
-  it('takes the language chosen for typing over its neighbours', () => {
-    const s = mixed();
-    const r = type(s, 'arma'.length, ' et', { typingLanguage: 'grc' });
-    expect(langOf(r.stream, 'et')).toBe('grc');
-    expect(langOf(r.stream, 'arma')).toBe('la');
-  });
-
   it('takes the language of the text outside a page shown alone', () => {
     const empty: Stream = { items: [] };
     const r = type(empty, 0, 'καὶ', { outside: { before: 'grc' } });
     expect(langOf(r.stream, 'καὶ')).toBe('grc');
-    expect(r.unlanguaged).toEqual([]);
     const later = type(empty, 0, 'et', { outside: { after: 'la' } });
     expect(langOf(later.stream, 'et')).toBe('la');
   });
 
-  it('names the words of a paste into a text without a language', () => {
+  it('leaves the words of a paste into a text without a language without one', () => {
     const empty: Stream = { items: [] };
     const r = type(empty, 0, 'arma virumque\ncano');
-    expect(r.unlanguaged).toEqual(['n1', 'n2', 'n4']);
+    expect(r.stream.items.filter((i) => i.kind === 'token')).toHaveLength(3);
     expect(r.stream.items.filter((i) => i.kind === 'token' && i.lang)).toEqual([]);
+  });
+
+  it('leaves a word typed between words without a language without one', () => {
+    const s = fromText('arma virumque', { ids: sequentialIds() });
+    const r = type(s, 'arma'.length, ' et');
+    expect(langOf(r.stream, 'et')).toBeUndefined();
   });
 
   it('keeps the language of a word whose text is edited', () => {

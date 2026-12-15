@@ -8,7 +8,7 @@
 import { rotatedCorners, type ZoneGeometry } from '../image/zones.ts';
 import type { Break, Item, Mark, Obj, Stream, Token } from '../stream/items.ts';
 import { variantGroup, variantMark } from '../stream/words.ts';
-import { languagesOf } from '../stream/languages.ts';
+import { languagesOf, ownLanguage } from '../stream/languages.ts';
 import {
   attrsXml,
   elementXml,
@@ -412,7 +412,10 @@ function zoneAttrs(geometry: ZoneGeometry, page: ExportPage): string {
   return '';
 }
 
-/** The body; `textLang` is the language of `<text>`, which a word in another one says it is not in. */
+/**
+ * The body; `textLang` is the language of `<text>`, which a word in another
+ * one, or without one (`und`), says it is not in.
+ */
 function body(input: TranscriptionExport, textLang: string | undefined): string {
   const write: MarkWriteOptions = { handRef: handRefFor(input.witness?.hands) };
   const items = input.stream.items;
@@ -465,7 +468,7 @@ function body(input: TranscriptionExport, textLang: string | undefined): string 
         zonesByToken.get(item.id) ?? [],
         write,
         part,
-        item.lang !== textLang ? item.lang : undefined,
+        ownLanguage(item.lang, textLang),
       );
       if (variant.closes) out += `</lem>${readingXml(variant.closes, write)}</app>`;
       separator = item.joinNext ? '' : ' ';

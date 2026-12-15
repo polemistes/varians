@@ -327,17 +327,10 @@ describe('the language of a word typed on a page shown alone', () => {
     return s;
   }
 
-  function typeOn(page: string, typingLanguage?: string) {
+  function typeOn(page: string) {
     const model = buildModel(languages(), { form: 'written', page });
     const typed = change(model, 0, 0, 'new');
-    const r = reconcileModel(
-      model,
-      typed.changes,
-      typed.docText,
-      undefined,
-      sequentialIds('n'),
-      typingLanguage,
-    );
+    const r = reconcileModel(model, typed.changes, typed.docText, undefined, sequentialIds('n'));
     return applyOps(languages(), r.ops).stream.items.find(
       (i): i is Token => i.kind === 'token' && i.form === 'new',
     );
@@ -353,9 +346,5 @@ describe('the language of a word typed on a page shown alone', () => {
     expect(model.outside).toEqual({ before: 'grc', after: 'he' });
     const first = buildModel({ items: s.items.slice(1) }, { form: 'written', page: 'p1' });
     expect(first.outside).toEqual({ after: 'he' });
-  });
-
-  it('takes the language chosen for typing over the text around', () => {
-    expect(typeOn('p2', 'cop')?.lang).toBe('cop');
   });
 });

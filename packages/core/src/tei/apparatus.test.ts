@@ -67,6 +67,25 @@ describe('exportEditionTei', () => {
     );
   });
 
+  it('says of a word without a language in a text that has one that its language is undetermined', () => {
+    const edition = fromText('μῆνιν nescio ἄειδε', { lang: 'grc', ids: sequentialIds('e') });
+    delete (edition.items[1] as Token).lang;
+    for (const words of [true, false]) {
+      const xml = exportEditionTei({
+        title: 'T',
+        editors: [],
+        baseSiglum: 'ed.',
+        witnesses: [],
+        runs: [{ label: '1', items: edition.items }],
+        passages: [],
+        words,
+      });
+      expect(xml).toContain('<text xml:lang="grc">');
+      expect(xml).toMatch(/<w[^>]* xml:lang="und">nescio<\/w>/u);
+      expect(xml).not.toMatch(/xml:lang="[^"]*">μῆνιν/u);
+    }
+  });
+
   it('writes a word that a line break divides with the break inside it, said not to end the word, and a paragraph break typed by its kind', () => {
     const edition = fromText('ἀνα στασις δε μῦθος', { lang: 'grc', ids: sequentialIds('e') });
     (edition.items[0] as Token).joinNext = true;

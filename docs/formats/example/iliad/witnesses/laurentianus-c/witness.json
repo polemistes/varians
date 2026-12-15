@@ -1,6 +1,6 @@
 {
   "$schema": "https://varians.eu/formats/2/witness.schema.json",
-  "id": "01M77QT5D75GG7BT6BYZ8Q3NBC",
+  "id": "01M9VQA8ZR83XQGKAKXR9DC795",
   "slug": "laurentianus-c",
   "siglum": "C",
   "name": "Codex Laurentianus",
@@ -22,14 +22,14 @@
   "iiifManifest": null,
   "imageRights": null,
   "imageAttribution": null,
-  "createdBy": "01M77QT58ZETMKKCR4GMGGTFKG",
-  "createdAt": "2026-11-12T11:20:43.688Z",
-  "updatedAt": "2026-11-12T11:20:43.688Z",
+  "createdBy": "01M9VQA8S2NZDQWSTK3B9FMZ9W",
+  "createdAt": "2026-12-15T02:08:15.352Z",
+  "updatedAt": "2026-12-15T02:08:15.352Z",
   "maintainers": [
     {
-      "id": "01M77QT58ZETMKKCR4GMGGTFKG",
+      "id": "01M9VQA8S2NZDQWSTK3B9FMZ9W",
       "name": "Example Editor",
-      "since": "2026-11-12T11:20:43.691Z"
+      "since": "2026-12-15T02:08:15.355Z"
     }
   ],
   "mergedIds": []

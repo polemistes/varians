@@ -659,6 +659,20 @@ describe('importTei: the language of the words', () => {
     ).toEqual(['καi:la', 'ar:la', 'ma:la']);
   });
 
+  it('reads und, undetermined, as no language, also inside an element that declares one', () => {
+    expect(
+      langs(
+        tei(
+          '',
+          '<text xml:lang="grc"><body><ab>μῆνιν <w xml:lang="und">nescio</w> <foreign xml:lang="und">quid sit</foreign> ἄειδε</ab></body></text>',
+        ),
+      ),
+    ).toEqual(['μῆνιν:grc', 'nescio:-', 'quid:-', 'sit:-', 'ἄειδε:grc']);
+    const undetermined = tei('', '<text xml:lang="und"><body><ab>arma</ab></body></text>');
+    expect(langs(undetermined)).toEqual(['arma:-']);
+    expect(importTei(undetermined).header.language).toBeUndefined();
+  });
+
   it('leaves the words of a file that declares no language without one', () => {
     expect(langs(tei('', '<text><body><ab>μῆνιν ἄειδε</ab></body></text>'))).toEqual([
       'μῆνιν:-',

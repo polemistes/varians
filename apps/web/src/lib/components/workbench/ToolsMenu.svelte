@@ -1,8 +1,9 @@
 <script lang="ts">
   /**
    * The workbench's Tools menu: what is done to the text and not to the
-   * record. Importing text into the transcript and numbering lines from the
-   * caret, which are there for the whole text as well; and, on a page,
+   * record. Importing text into the transcript, numbering lines from the
+   * caret, and Language…, for the selected words or else every word of the
+   * transcript, which are there for the whole text as well; and, on a page,
    * normalizing the diacritics of the words from the analyser, removing one
    * kind of mark from the diplomatic text, and lower or upper case. Those
    * act on the selected words, else on the page shown, and only when
@@ -12,6 +13,8 @@
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import Wrench from '@lucide/svelte/icons/wrench';
   import { toasts } from '$lib/components/ui';
+  import LanguageDialog from '$lib/components/editor/LanguageDialog.svelte';
+  import { editor } from '$lib/strings/editor';
   import type { MarkKind } from '$lib/workbench/diacritics';
   import { workbench } from '$lib/strings/workbench';
   import { WHOLE } from '$lib/workbench/pages';
@@ -90,6 +93,9 @@
     >
       <DropdownMenu.Item class={itemClass} onSelect={onimport}>{t.import}</DropdownMenu.Item>
       <DropdownMenu.Item class={itemClass} onSelect={onnumber}>{t.numberLines}</DropdownMenu.Item>
+      <DropdownMenu.Item class={itemClass} onSelect={() => wb.language.show()}
+        >{editor.language.item}</DropdownMenu.Item
+      >
       {#if onPage}
         <DropdownMenu.Separator class="my-1 h-px bg-line" />
         <p class="px-2 py-1 text-xs text-ink-muted">{scope}</p>
@@ -136,3 +142,5 @@
     </DropdownMenu.Content>
   </DropdownMenu.Portal>
 </DropdownMenu.Root>
+
+<LanguageDialog language={wb.language} />

@@ -2,13 +2,13 @@
   "$schema": "https://varians.eu/formats/2/pages.schema.json",
   "pages": [
     {
-      "id": "01M77QT5B95E51AG59ZHM79TBX",
+      "id": "01M9VQA8XY3Z6MQ43HRMJZA5T1",
       "label": "12r",
       "position": 1,
       "image": {
         "kind": "upload",
-        "path": "images/01M77QT5B95E51AG59ZHM79TBX/original.jpg",
-        "file": "images/12r-M79TBX.jpg",
+        "path": "images/01M9VQA8XY3Z6MQ43HRMJZA5T1/original.jpg",
+        "file": "images/12r-JZA5T1.jpg",
         "iiif": null,
         "width": 64,
         "height": 96,
@@ -17,21 +17,21 @@
         "attribution": "An example image, made by Varians",
         "source": null
       },
-      "createdAt": "2026-11-12T11:20:43.626Z"
+      "createdAt": "2026-12-15T02:08:15.295Z"
     },
     {
-      "id": "01M77QT5B95E51AG59ZHM79TBY",
+      "id": "01M9VQA8XY3Z6MQ43HRMJZA5T2",
       "label": "12v",
       "position": 2,
       "image": null,
-      "createdAt": "2026-11-12T11:20:43.626Z"
+      "createdAt": "2026-12-15T02:08:15.295Z"
     },
     {
-      "id": "01M77QT5B95E51AG59ZHM79TBZ",
+      "id": "01M9VQA8XY3Z6MQ43HRMJZA5T3",
       "label": "13r",
       "position": 3,
       "image": null,
-      "createdAt": "2026-11-12T11:20:43.626Z"
+      "createdAt": "2026-12-15T02:08:15.295Z"
     }
   ]
 }

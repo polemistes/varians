@@ -665,6 +665,24 @@ describe('a transcript written as Leiden+', () => {
     );
   });
 
+  it('writes a run of words without a language in a text that has one as ~|…|~und, and reads it back as none', () => {
+    const stream = {
+      items: [
+        { kind: 'token', id: 'a', lang: 'grc', form: 'μῆνιν' },
+        { kind: 'token', id: 'b', form: 'nescio' },
+        { kind: 'token', id: 'c', form: 'quid' },
+        { kind: 'token', id: 'd', lang: 'grc', form: 'ἄειδε' },
+      ],
+    } as { items: Item[] };
+    const written = toLeidenPlus(stream);
+    expect(written.split('\n')[1]).toBe('1. μῆνιν ~|nescio quid|~und  ἄειδε');
+    const read = importLeidenPlus(written, { ids: sequentialIds() });
+    expect(read.warnings).toEqual([]);
+    expect(read.stream.items.flatMap((item) => (item.kind === 'token' ? [item.lang] : []))).toEqual(
+      ['grc', undefined, undefined, 'grc'],
+    );
+  });
+
   it('names the language undetermined at the head of a text whose words have none', () => {
     const written = toLeidenPlus({ items: [{ kind: 'token', id: 'a', form: 'αειδε' }] });
     expect(written.split('\n')[0]).toBe('<S=.und<=');

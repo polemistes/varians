@@ -231,6 +231,12 @@ describe('importPlainText', () => {
     expect(result.segmentStarts).toEqual([]);
   });
 
+  it('leaves the words without a language when none is given', () => {
+    const result = importPlainText('μῆνιν ἄειδε\nθεά', { ids: sequentialIds() });
+    expect(result.stream.items.filter((i) => i.kind === 'token')).toHaveLength(3);
+    expect(result.stream.items.some((i) => 'lang' in i)).toBe(false);
+  });
+
   it('reports an unusable regular expression', () => {
     const result = importPlainText('1 a', {
       lang: 'grc',

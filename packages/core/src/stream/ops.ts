@@ -62,13 +62,23 @@ export function applyOp(stream: Stream, op: Op): Applied {
 
 /** Apply operations in order. The reverse list undoes them all when applied in order. */
 export function applyOps(stream: Stream, ops: Op[]): Applied {
-  const reverse: Op[] = [];
+  const reverses: Op[][] = [];
   let current = stream;
-  for (const op of ops) {
-    const result = applyOp(current, op);
+  for (let k = 0; k < ops.length; ) {
+    // A run of sets (the language of every word, say) is applied at once: in
+    // one copy of the items, not one for each, which a long text cannot wait for.
+    let end = k;
+    while (end < ops.length && ops[end]!.t === 'set') end++;
+    const result =
+      end - k > 1
+        ? setMany(current, ops.slice(k, end) as Extract<Op, { t: 'set' }>[])
+        : applyOp(current, ops[k]!);
     current = result.stream;
-    reverse.unshift(...result.reverse);
+    reverses.push(result.reverse);
+    k = Math.max(end, k + 1);
   }
+  const reverse: Op[] = [];
+  for (let k = reverses.length - 1; k >= 0; k--) reverse.push(...reverses[k]!);
   return { stream: current, reverse };
 }
 
@@ -142,7 +152,32 @@ function remove(stream: Stream, ids: Id[]): Applied {
 
 function set(stream: Stream, id: Id, fields: Record<string, unknown>): Applied {
   const index = requireIndex(stream, id);
-  const before = stream.items[index]!;
+  const items = stream.items.slice();
+  const reverse = setAt(items, index, id, fields);
+  return { stream: { items }, reverse: [reverse] };
+}
+
+/** Sets one after another, as `set` would apply them, in one copy of the items. */
+function setMany(stream: Stream, ops: Extract<Op, { t: 'set' }>[]): Applied {
+  // The first item with an id, as `requireIndex` finds it.
+  const index = new Map<Id, number>();
+  stream.items.forEach((item, i) => {
+    if (!index.has(item.id)) index.set(item.id, i);
+  });
+  const items = stream.items.slice();
+  const reverse: Op[] = [];
+  for (const op of ops) {
+    const at = index.get(op.id);
+    if (at === undefined) throw new StreamError(`no item ${op.id}`, 'missing', [op.id]);
+    reverse.push(setAt(items, at, op.id, op.fields));
+  }
+  reverse.reverse();
+  return { stream: { items }, reverse };
+}
+
+/** Change the fields of the item at `index` in `items`, in place; returns the set that reverses it. */
+function setAt(items: Item[], index: number, id: Id, fields: Record<string, unknown>): Op {
+  const before = items[index]!;
   if ('id' in fields || 'kind' in fields) {
     throw new StreamError('id and kind cannot be set', 'invalid', [id]);
   }
@@ -155,9 +190,8 @@ function set(stream: Stream, id: Id, fields: Record<string, unknown>): Applied {
     if (value === undefined || value === null) delete after[key];
     else after[key] = value;
   }
-  const items = stream.items.slice();
   items[index] = after as unknown as Item;
-  return { stream: { items }, reverse: [{ t: 'set', id, fields: previous }] };
+  return { t: 'set', id, fields: previous };
 }
 
 function move(stream: Stream, ids: Id[], after: Id | null): Applied {

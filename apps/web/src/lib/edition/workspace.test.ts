@@ -21,6 +21,7 @@ import {
   insertionSite,
   itemsAround,
   segmentWindow,
+  segmentOfItem,
   segmentsTouched,
   siteForTokens,
   siteShows,
@@ -194,6 +195,23 @@ describe('sites and selections', () => {
     const ops = [{ t: 'set' as const, id: 's1e2', fields: { form: 'slow' } }];
     const after = applyOps(stream, ops).stream;
     expect(segmentsTouched(stream, after, ops)).toEqual(['s1']);
+    // The language of every word touches every segment, each once, as the words are looked up one by one.
+    const two: Stream = {
+      items: stream.items.map((item, i) =>
+        i === 2 ? { ...(item as Token), segment: { segmentId: 's2' } } : item,
+      ),
+    };
+    const every = two.items
+      .filter((item) => item.kind === 'token')
+      .map((item) => ({ t: 'set' as const, id: item.id, fields: { lang: 'la' } }));
+    const expected = [
+      ...new Set(every.map((op) => segmentOfItem(two, op.id)).filter((id) => id !== null)),
+    ];
+    expect(expected).toEqual(['s1', 's2']);
+    expect(segmentsTouched(two, applyOps(two, every).stream, every)).toEqual(expected);
+    // A word deleted is looked up in the stream before.
+    const deleted = [{ t: 'delete' as const, ids: ['s1e2'] }];
+    expect(segmentsTouched(stream, applyOps(stream, deleted).stream, deleted)).toEqual(['s1']);
     expect(
       insertedIds([{ t: 'insert', after: null, items: [{ kind: 'token', id: 'n', form: 'x' }] }]),
     ).toEqual(['n']);

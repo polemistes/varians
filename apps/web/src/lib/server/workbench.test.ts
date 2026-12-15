@@ -31,7 +31,6 @@ import {
 } from '@varians/db';
 import { eq, inArray } from 'drizzle-orm';
 import pg from 'pg';
-import { LanguageMissing } from './import/language.ts';
 import { saveOps, VersionConflict } from './documents/service.ts';
 import {
   deleteTranscription,
@@ -128,7 +127,6 @@ function target(
   fromVersion: number,
   replace = false,
   transcriptionId = ids.transcription,
-  language: string | null = 'grc',
 ): ImportTarget {
   return {
     transcriptionId,
@@ -137,7 +135,6 @@ function target(
     userId: ids.owner,
     replace,
     createPages: true,
-    language,
   };
 }
 
@@ -336,8 +333,8 @@ describe('imports', () => {
     });
     expect(first.segments).toBe(2);
     expect(toText(first.content)).toBe(text);
-    // Plain text declares no language: every word has the one given.
-    expect(first.content.items.filter(isToken).every((t) => t.lang === 'grc')).toBe(true);
+    // Plain text declares no language, and its words have none.
+    expect(first.content.items.filter(isToken).some((t) => t.lang !== undefined)).toBe(false);
     const data = await loadWorkbench(db, owner(), ids.transcription);
     expect(data?.works.map((w) => w.id)).toEqual([ids.work]);
     expect(data?.works[0]?.levels.map((l) => l.key)).toEqual(['book', 'line']);
@@ -398,41 +395,44 @@ describe('imports', () => {
     );
   });
 
-  it('gives the words the language given, keeps those the file marks as another, and refuses an import that would leave a word without one', async () => {
-    await expect(
-      importPlainTextInto(db, target(await version(), false, ids.transcription, null), {
-        text: 'arma virumque',
-        pattern: null,
-        workId: null,
-      }),
-    ).rejects.toBeInstanceOf(LanguageMissing);
+  it('gives the words the language the file declares where they stand, and leaves them without one where it declares none', async () => {
+    const plain = await importPlainTextInto(db, target(await version()), {
+      text: 'arma virumque',
+      pattern: null,
+      workId: null,
+    });
+    expect(plain.content.items.filter(isToken).some((t) => t.lang !== undefined)).toBe(false);
     const none = `<TEI xmlns="http://www.tei-c.org/ns/1.0"><text><body><ab>arma virumque</ab></body></text></TEI>`;
-    await expect(
-      importTeiInto(db, target(await version(), true, ids.transcription, null), {
-        xml: none,
-        workId: null,
-        mapping: {},
-        as: 'transcript',
-      }),
-    ).rejects.toBeInstanceOf(LanguageMissing);
-    // The file declares Greek, with a word in Latin; the language chosen is that of the text as a whole.
-    const declared = `<TEI xmlns="http://www.tei-c.org/ns/1.0"><text xml:lang="grc"><body><ab>μῆνιν <foreign xml:lang="la">arma</foreign> ἄειδε</ab></body></text></TEI>`;
-    const kept = await importTeiInto(db, target(await version(), true, ids.transcription, null), {
+    const bare = await importTeiInto(db, target(plain.version, true), {
+      xml: none,
+      workId: null,
+      mapping: {},
+      as: 'transcript',
+    });
+    expect(bare.content.items.filter(isToken).map((t) => t.lang)).toEqual([undefined, undefined]);
+    // The file declares Greek, with a word in Latin and a word whose language is undetermined.
+    const declared = `<TEI xmlns="http://www.tei-c.org/ns/1.0"><text xml:lang="grc"><body><ab>μῆνιν <foreign xml:lang="la">arma</foreign> <w xml:lang="und">nescio</w> ἄειδε</ab></body></text></TEI>`;
+    const kept = await importTeiInto(db, target(bare.version, true), {
       xml: declared,
       workId: null,
       mapping: {},
       as: 'transcript',
     });
-    expect(kept.content.items.filter(isToken).map((t) => t.lang)).toEqual(['grc', 'la', 'grc']);
-    const chosen = await importTeiInto(db, target(kept.version, true, ids.transcription, 'el'), {
-      xml: declared,
-      workId: null,
-      mapping: {},
-      as: 'transcript',
-    });
-    expect(chosen.content.items.filter(isToken).map((t) => t.lang)).toEqual(['el', 'la', 'el']);
-    const preview = await teiPreview(db, null, declared);
-    expect(preview.language).toBe('grc');
+    expect(kept.content.items.filter(isToken).map((t) => t.lang)).toEqual([
+      'grc',
+      'la',
+      undefined,
+      'grc',
+    ]);
+    // Leiden+ names its language at its head, and the printed conventions none.
+    const plus = await importLeidenInto(
+      db,
+      target(kept.version, true),
+      '<S=.grc<=1. μῆνιν ἄειδε=>',
+    );
+    expect(plus.content.items.filter(isToken).map((t) => t.lang)).toEqual(['grc', 'grc']);
+    const printed = await importLeidenInto(db, target(plus.version, true), 'μῆνιν [ἄειδε]');
+    expect(printed.content.items.filter(isToken).some((t) => t.lang !== undefined)).toBe(false);
   });
 
   it('refuses an import against an old version', async () => {

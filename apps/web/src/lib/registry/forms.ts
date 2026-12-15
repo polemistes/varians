@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { SCHEME_PRESETS, type Level } from '@varians/core';
 import type { WitnessHand } from '@varians/db';
 import { registry as t } from '$lib/strings/registry';
-import { CUSTOM_SCHEME, LANGUAGE_OTHER } from './constants';
+import { CUSTOM_SCHEME } from './constants';
 import { parseIdentifiers, type CanonicalIdentifier } from './identifiers';
 import { parseLevels, schemeProblems } from './scheme';
 import type { Dependents } from './types';
@@ -108,7 +108,7 @@ function withIdentifiers<T>(
   return { ok: true, data: { ...parsed.data, identifiers: identifiers.identifiers } };
 }
 
-export { CUSTOM_SCHEME, LANGUAGE_OTHER };
+export { CUSTOM_SCHEME };
 
 export type SchemeChoice = { preset: string } | { levels: Level[] };
 

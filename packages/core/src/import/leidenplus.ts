@@ -22,7 +22,7 @@
 
 import { importTei, type TeiImport, type TeiImportOptions } from '../tei/import.ts';
 import { escapeAttr, escapeText } from '../tei/xml.ts';
-import { UNDETERMINED_LANGUAGE } from './leidenplus-write.ts';
+import { UNDETERMINED_LANGUAGE } from '../stream/languages.ts';
 
 export interface LeidenPlusXml {
   /** A `<div type="edition">` holding the text as EpiDoc. */

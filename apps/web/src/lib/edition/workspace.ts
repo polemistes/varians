@@ -8,6 +8,7 @@ import {
   lineationsAt,
   printPlace,
   segmentAt,
+  segmentStartOf,
   segmentIds as segmentIdsOf,
   siteTokenIds,
   touchedIds,
@@ -74,12 +75,35 @@ export function segmentOfItem(stream: Stream, id: Id): Id | null {
   return segmentAt(stream, index)?.segmentId ?? null;
 }
 
-/** The segments an edit touched: looked up in the stream before the edit and after it. */
+/** The segment of every item of a stream, as `segmentOfItem` finds each, in one pass. */
+function segmentsOfItems(stream: Stream): Map<Id, Id | null> {
+  const out = new Map<Id, Id | null>();
+  let current: Id | null = null;
+  for (const item of stream.items) {
+    const start = segmentStartOf(item);
+    if (start) current = start.segmentId;
+    if (!out.has(item.id)) out.set(item.id, current);
+  }
+  return out;
+}
+
+/**
+ * The segments an edit touched: looked up in the stream before the edit and
+ * after it, each read once, so that an edit of every word of a long text
+ * (its language) costs no more than reading it.
+ */
 export function segmentsTouched(before: Stream, after: Stream, ops: Op[]): Id[] {
   const out = new Set<Id>();
+  let now: Map<Id, Id | null> | undefined;
+  let was: Map<Id, Id | null> | undefined;
   for (const op of ops) {
     for (const id of touchedIds(op)) {
-      const segment = segmentOfItem(after, id) ?? segmentOfItem(before, id);
+      now ??= segmentsOfItems(after);
+      let segment = now.get(id) ?? null;
+      if (!segment) {
+        was ??= segmentsOfItems(before);
+        segment = was.get(id) ?? null;
+      }
       if (segment) out.add(segment);
     }
   }

@@ -24,6 +24,10 @@ The format becomes a specification ([specification.md](specification.md)) with J
 - In TEI: `<listPrefixDef>` resolving `tok:`, `seg:`, `wit:`, `conj:` and `person:` to the installation's `/id/` addresses; every edition word as `<w>` with `corresp` or `source`; `<availability><licence>`; `<respStmt>` with ORCID.
 - Packages: BagIt with RO-Crate 1.2 metadata.
 
+**Changed, 15 December 2026**
+
+- `lang` on a token is optional: a token without one has no stated language. In the TEI, a `<w>` whose word has no language in a document whose `<text>` has one carries `xml:lang="und"`, and a reader gives a word at which `und` is in force no language; a document none of whose words has a language declares none, as before. The schema of the stream no longer requires `lang`.
+
 **Changed, 13 November 2026**
 
 - A transcription and an edition have versions, in `versions.json` and one directory `versions/<n>/` each with the files as they were written at the publication (section 4.12), and are public where they have a version that is not withdrawn. `visibility` and `publishedVersion` are no longer written, and a published moment carries no `number` or `basis`: the version has them. A reader ignores the old members and may take an old published moment as a version.

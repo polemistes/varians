@@ -7,7 +7,7 @@
    */
   import type { SubmitFunction } from '@sveltejs/kit';
   import { enhance } from '$app/forms';
-  import { detectNumbering, leidenPlusLanguage } from '@varians/core';
+  import { detectNumbering } from '@varians/core';
   import { untrack } from 'svelte';
   import { UNPLACED } from '$lib/workbench/pages';
   import {
@@ -26,7 +26,6 @@
     toasts,
   } from '$lib/components/ui';
   import { workbench as t } from '$lib/strings/workbench';
-  import ImportLanguage from './ImportLanguage.svelte';
   import WorkField from './WorkField.svelte';
   import type { Workbench } from './workbench.svelte';
 
@@ -46,7 +45,6 @@
     words: number;
     pageBreaks: number;
     title: string | null;
-    language: string | null;
     warnings: string[];
   }
 
@@ -96,11 +94,6 @@
 
   // Leiden
   let leiden = $state('');
-  /** The language Leiden+ names at its head. */
-  const leidenDeclared = $derived(leidenPlusLanguage(leiden));
-
-  /** The language of the text in each tab, as chosen there: none to begin with. */
-  let languages = $state<Record<string, string>>({ tei: '', text: '', leiden: '', layout: '' });
 
   // PAGE and ALTO
   let layoutFiles = $state<FileList | undefined>();
@@ -155,7 +148,6 @@
     formData.set('workId', workId);
     formData.set('replace', replace && !empty ? 'true' : 'false');
     formData.set('placement', placement);
-    formData.set('language', languages[tab] ?? '');
     if (!isPreview && transcript) formData.set('source', source);
     if (action.search.includes('Tei') || isPreview) formData.set('as', teiAs);
     // Before the first reading the server proposes the mapping; afterwards it is the one chosen here.
@@ -221,10 +213,6 @@
 </script>
 
 {#snippet common(panel: string)}
-  <ImportLanguage
-    bind:value={languages[panel]}
-    declared={panel === 'tei' ? preview?.language : panel === 'leiden' ? leidenDeclared : null}
-  />
   {#if tab !== 'leiden' && tab !== 'layout'}
     <WorkField {wb} bind:value={workId} bind:loading={loadingWork} none={t.importer.noWork} />
   {/if}

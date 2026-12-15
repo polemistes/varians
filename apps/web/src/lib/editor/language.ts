@@ -1,7 +1,7 @@
 /**
  * The language of words in the editors: which languages a text has, which
- * new words an edit leaves without one, and the operations that give words
- * a language. Pure.
+ * one the words in hand share, and the operations that give words a
+ * language or take it away. Pure.
  */
 
 import { isToken, type Id, type Item, type Op, type Stream } from '@varians/core';
@@ -13,36 +13,39 @@ export function languagesInOrder(items: readonly Item[]): string[] {
   return [...seen];
 }
 
-/** The words operations bring in without a language. */
-export function unlanguagedIn(ops: readonly Op[]): Id[] {
-  const out: Id[] = [];
-  for (const op of ops) {
-    if (op.t !== 'insert' && op.t !== 'replace') continue;
-    for (const item of op.items) if (isToken(item) && item.lang === undefined) out.push(item.id);
+/** The ids of every word of a stream, in order. */
+export function wordIds(stream: Stream): Id[] {
+  return stream.items.filter(isToken).map((item) => item.id);
+}
+
+/**
+ * The language the words share: its tag, null where none of them has one,
+ * undefined where they differ or there are none.
+ */
+export function sharedLanguage(stream: Stream, ids: readonly Id[]): string | null | undefined {
+  const wanted = new Set(ids);
+  let shared: string | null | undefined;
+  let first = true;
+  for (const item of stream.items) {
+    if (!wanted.has(item.id) || !isToken(item)) continue;
+    const lang = item.lang ?? null;
+    if (first) {
+      shared = lang;
+      first = false;
+    } else if (lang !== shared) return undefined;
   }
-  return out;
+  return shared;
 }
 
-/** The same operations, with every word they bring in without a language given `lang`. */
-export function withLanguage(ops: readonly Op[], lang: string): Op[] {
-  return ops.map((op) =>
-    op.t === 'insert' || op.t === 'replace'
-      ? {
-          ...op,
-          items: op.items.map((item) =>
-            isToken(item) && item.lang === undefined ? { ...item, lang } : item,
-          ),
-        }
-      : op,
-  );
-}
-
-/** Operations giving words a language: one `set` for each word that has another or none. */
-export function languageOps(stream: Stream, ids: readonly Id[], lang: string): Op[] {
+/**
+ * Operations giving words a language, or with null taking theirs away: one
+ * `set` for each word that has another.
+ */
+export function languageOps(stream: Stream, ids: readonly Id[], lang: string | null): Op[] {
   const wanted = new Set(ids);
   const ops: Op[] = [];
   for (const item of stream.items) {
-    if (!wanted.has(item.id) || !isToken(item) || item.lang === lang) continue;
+    if (!wanted.has(item.id) || !isToken(item) || (item.lang ?? null) === lang) continue;
     ops.push({ t: 'set', id: item.id, fields: { lang } });
   }
   return ops;

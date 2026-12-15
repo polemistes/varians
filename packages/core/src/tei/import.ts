@@ -32,6 +32,7 @@
 
 import { newId } from '../ids.ts';
 import type { Break, Item, Mark, Obj, ObjectType, Stream, Token } from '../stream/items.ts';
+import { statedLanguage } from '../stream/languages.ts';
 import {
   attr,
   childElements,
@@ -1057,7 +1058,8 @@ class Importer {
       this.resetBuilder();
       return;
     }
-    const lang = builder.wordLang ?? builder.lang ?? this.lang;
+    // `und`, undetermined, stands for no language, and overrides one declared around it.
+    const lang = statedLanguage(builder.wordLang ?? builder.lang ?? this.lang);
     const token: Token = {
       kind: 'token',
       id: this.ids(),
@@ -1334,7 +1336,7 @@ function readHeader(root: XmlElement): ImportedHeader {
   if (title !== undefined) header.title = title;
   const author = titleStmt ? text(firstChild(titleStmt, 'author')) : undefined;
   if (author !== undefined) header.author = author;
-  const language = readLanguage(root, teiHeader);
+  const language = statedLanguage(readLanguage(root, teiHeader));
   if (language !== undefined) header.language = language;
   return header;
 }

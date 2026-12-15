@@ -107,7 +107,7 @@
     );
   });
   const flow = $derived(speakers.length ? pieces.filter((p) => !speakers.includes(p)) : pieces);
-  /** The language of each word of the line. */
+  /** The language of each word of the line; a word without one in a text that has one says so with `lang=""`, the browser's unknown. */
   const langOf = $derived(
     new Map(
       line.items.flatMap((item) =>
@@ -207,7 +207,7 @@
               pointsBefore.get(piece.id)!,
             )}{/if}{piece.before}<!-- The word is a button exactly when it takes focus. --><!-- svelte-ignore a11y_no_noninteractive_tabindex --><span
             data-token={piece.id}
-            lang={langOf.get(piece.id) !== textLang ? langOf.get(piece.id) : undefined}
+            lang={langOf.get(piece.id) !== textLang ? (langOf.get(piece.id) ?? '') : undefined}
             data-sites={keys}
             data-focus={!focusLine &&
             focusSegment !== null &&

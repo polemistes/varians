@@ -180,3 +180,30 @@ describe('set over JSON', () => {
     expect('norm' in (removed.items[0] as Token)).toBe(false);
   });
 });
+
+describe('a run of sets', () => {
+  it('applies as the sets one by one do, the same item twice included, and its reverse undoes it', () => {
+    const s = fromText('a b c\nd', { lang: 'en', ids: sequentialIds() });
+    const ops: Op[] = [
+      { t: 'set', id: 't1', fields: { lang: 'la' } },
+      { t: 'set', id: 't2', fields: { lang: null } },
+      { t: 'set', id: 't1', fields: { lang: 'grc', norm: 'α' } },
+      { t: 'insert', after: 't3', items: [{ kind: 'token', id: 'n', form: 'x' }] },
+      { t: 'set', id: 'n', fields: { lang: 'la' } },
+      { t: 'set', id: 't5', fields: { lang: 'la' } },
+    ];
+    let one = s;
+    for (const op of ops) one = applyOp(one, op).stream;
+    const applied = applyOps(s, ops);
+    expect(applied.stream).toEqual(one);
+    expect(applied.stream.items[0]).toMatchObject({ lang: 'grc', norm: 'α' });
+    expect('lang' in applied.stream.items[1]!).toBe(false);
+    expect(applyOps(applied.stream, applied.reverse).stream).toEqual(s);
+    expect(() =>
+      applyOps(s, [
+        { t: 'set', id: 't1', fields: { lang: 'la' } },
+        { t: 'set', id: 'gone', fields: { lang: 'la' } },
+      ]),
+    ).toThrow(/no item gone/u);
+  });
+});

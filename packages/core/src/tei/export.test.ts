@@ -194,10 +194,12 @@ describe('exportTranscriptionTei', () => {
         '<langUsage>\n        <language ident="grc">grc</language>\n        <language ident="la">la</language>',
       );
       expect(out).toMatch(/<w[^>]* xml:lang="la">arma<\/w>/u);
-      // A word without a language says none, and a word in the language of the text says nothing.
-      expect(out).not.toMatch(/xml:lang="[^"]*">(nescio|μῆνιν)/u);
+      // A word without a language says it is undetermined, and a word in the language of the text says nothing.
+      expect(out).toMatch(/<w[^>]* xml:lang="und">nescio<\/w>/u);
+      expect(out).not.toMatch(/xml:lang="[^"]*">μῆνιν/u);
+      expect(out).not.toContain('<language ident="und"');
       const back = importTei(out).stream.items.map((i) => (i.kind === 'token' ? i.lang : null));
-      expect(back).toEqual(['la', 'grc', 'grc', 'grc']);
+      expect(back).toEqual(['la', 'grc', 'grc', undefined]);
     }
     // The first language met wins where two have as many words.
     const even = exportTranscriptionTei({ stream: { items: items.slice(0, 2) }, title: 'T' });

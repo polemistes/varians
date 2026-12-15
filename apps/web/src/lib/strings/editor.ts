@@ -41,17 +41,20 @@ export const editor = {
   takeAllCurrent: (siglum: string, n: number) => `Take ${siglum}'s ${n} Readings in This Segment`,
   toReview: (n: number) => (n === 1 ? '1 variant to review' : `${n} variants to review`),
   allReviewed: 'Every variant reviewed',
-  /** The language of the words, above the text in the workbench and in the edition editor. */
+  /** Language…, in the workbench's Tools menu and the edition editor's Insert menu. */
   language: {
-    label: 'Language',
-    other: 'Other…',
+    item: 'Language…',
+    title: 'Language',
+    scopeSelection: (n: number) =>
+      n === 1 ? 'For the selected word.' : `For the ${n} selected words.`,
+    scopeText: 'For every word of the text (select words to act on fewer).',
+    none: 'No Language',
+    other: 'Other',
     code: 'Language Code',
     codeHint: 'A BCP 47 language tag, such as grc, la or hbo.',
     codeInvalid:
       'A BCP 47 language tag is letters, digits and hyphens, such as grc or grc-x-doric.',
-    /** The window that opens at the first word typed where no language is in force. */
-    ask: 'Choose the language of the text.',
-    choose: 'Choose',
+    set: 'Set Language',
     cancel: 'Cancel',
   },
   conjecture: {

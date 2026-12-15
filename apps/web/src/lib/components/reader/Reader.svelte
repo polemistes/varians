@@ -54,7 +54,7 @@
   import ReaderBar from './ReaderBar.svelte';
   import DictionaryPanel from './DictionaryPanel.svelte';
   import { trimPunctuation } from '@varians/core';
-  import { isGreek } from '$lib/reader/language';
+  import { isGreek, offersDictionary } from '$lib/reader/language';
   import ReaderColophon from './ReaderColophon.svelte';
   import ReaderHeading from './ReaderHeading.svelte';
   import TextLine from './TextLine.svelte';
@@ -255,8 +255,6 @@
   let dictionaryOpen = $state(false);
   /** The language of the text: that of most of its words. A word in another says its own. */
   const textLang = $derived(data.languages[0]);
-  /** The dictionary is offered for Greek words: where the text has any. */
-  const hasDictionary = $derived(data.languages.some(isGreek));
   /** The word last clicked while the dictionary is open. */
   let lookedUp = $state<string | null>(null);
   const panelsOpen = $derived(variantsOpen || witnessOpen || facsimileOpen || dictionaryOpen);
@@ -265,9 +263,12 @@
     const out = new Map<string, string>();
     for (const line of data.lines)
       for (const item of line.items)
-        if (item.kind === 'token' && isGreek(item.lang)) out.set(item.id, item.norm ?? item.form);
+        if (item.kind === 'token' && offersDictionary(item))
+          out.set(item.id, item.norm ?? item.form);
     return out;
   });
+  /** The dictionary is offered for Greek words, and words without a language in Greek letters: where the text has any. */
+  const hasDictionary = $derived(data.languages.some(isGreek) || wordOf.size > 0);
   let chosenSiglum = $state<string | null>(null);
   const siglum = $derived(
     chosenSiglum && data.sigla.some((x) => x.siglum === chosenSiglum)

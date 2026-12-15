@@ -9,6 +9,13 @@ describe('fromText and toText', () => {
     expect(toText(fromText(text, { lang: 'grc', ids: sequentialIds() }))).toBe(text);
   });
 
+  it('gives every word the language asked for, and none without one', () => {
+    const given = fromText('μῆνιν ἄειδε', { lang: 'grc', ids: sequentialIds() });
+    expect(given.items.map((i) => (i as { lang?: string }).lang)).toEqual(['grc', 'grc']);
+    const none = fromText('μῆνιν ἄειδε', { ids: sequentialIds() });
+    expect(none.items.every((i) => !('lang' in i))).toBe(true);
+  });
+
   it('makes a paragraph break of a blank line when asked', () => {
     const s = fromText('a b\n\nc', { lang: 'en', ids: sequentialIds(), paragraphs: true });
     expect(

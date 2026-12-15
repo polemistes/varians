@@ -35,7 +35,7 @@ describe('parseOps', () => {
     expect(result.ok).toBe(true);
   });
 
-  it('takes a word with a language or, for now, without one, and a set of its language', () => {
+  it('takes a word with a language or without one, and a set of its language or of none', () => {
     const word = { kind: 'token', id: 'w', form: 'arma' };
     expect(parseOps([{ t: 'insert', after: null, items: [word] }]).ok).toBe(true);
     expect(parseOps([{ t: 'insert', after: null, items: [{ ...word, lang: 'la' }] }]).ok).toBe(
@@ -45,6 +45,7 @@ describe('parseOps', () => {
       true,
     );
     expect(parseOps([{ t: 'set', id: 'w', fields: { lang: 'grc' } }]).ok).toBe(true);
+    expect(parseOps([{ t: 'set', id: 'w', fields: { lang: null } }]).ok).toBe(true);
     expect(parseOps([{ t: 'set', id: 'w', fields: { lang: 3 } }]).ok).toBe(false);
     expect(parseOps([{ t: 'insert', after: null, items: [{ ...word, lang: '' }] }]).ok).toBe(false);
   });

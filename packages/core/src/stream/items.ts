@@ -51,11 +51,9 @@ export interface Token {
   id: Id;
   /**
    * The language of the word: a BCP 47 tag (grc, la, he, cop, grc-x-doric).
-   * Every word Varians writes has one, the parts of a divided word the same
-   * one; it is optional here only because words stored before languages
-   * belonged to words, and words a client sends before it is chosen, may
-   * lack it. A word without one is read by the general rules, and nothing
-   * marks its language.
+   * A word may have one and need not; the parts of a divided word have the
+   * same. A word without one has no stated language: it is read by the
+   * general rules.
    */
   lang?: string;
   /** The diplomatic form: the word as the witness writes it. In a transcription without a diplomatic record, the only form, normalized. */

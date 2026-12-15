@@ -1,16 +1,17 @@
 /**
- * The language of the words in the workbench: the first word typed into an
- * empty transcript opens the chooser and waits for it, cancelling takes the
- * word back, the words typed after take the language of the word before,
- * one label names the stretch, and choosing in Language with words selected
- * gives them another, which a second label names.
+ * The language of the words in the workbench: nothing asks it of the words
+ * typed and nothing in the text names it; Language…, in the Tools menu,
+ * gives the whole text a language, then the selected words another; a word
+ * typed takes its neighbour's; Language… takes the language away, which
+ * undo gives back.
  */
 import { expect, test } from '@playwright/test';
 import { createDatabase, transcriptions, users, witnesses } from '@varians/db';
 import { eq } from 'drizzle-orm';
 import { s } from '../src/lib/strings/en';
 import { editor } from '../src/lib/strings/editor';
-import { chooseLanguage } from './helpers';
+import { workbench as w } from '../src/lib/strings/workbench';
+import { setLanguage } from './helpers';
 
 const DATABASE_URL = 'postgres://varians@127.0.0.1:54329/varians_test';
 const stamp = Date.now().toString(36);
@@ -42,7 +43,9 @@ test.afterAll(async () => {
   await pool.end();
 });
 
-test('the first word typed asks its language, and the words after take it', async ({ page }) => {
+test('nothing asks the language of the words, and Language… gives it and takes it away', async ({
+  page,
+}) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1500, height: 950 });
 
@@ -72,78 +75,103 @@ test('the first word typed asks its language, and the words after take it', asyn
   await page.waitForLoadState('networkidle');
 
   const text = page.locator('.cm-content');
-  const control = page.getByRole('button', { name: editor.language.label, exact: true });
-  const labels = page.locator('.cm-content .cm-language-label');
-  // Language is there in an empty text, and names no language.
-  await expect(control).toBeVisible();
-  await expect(control).toHaveText('');
+  const dialog = page.getByRole('dialog', { name: editor.language.title });
+  const setButton = dialog.getByRole('button', { name: editor.language.set, exact: true });
+  /** Language…, from the Tools menu. */
+  async function openLanguage() {
+    await page.getByRole('button', { name: w.tools.label, exact: true }).click();
+    await page.getByRole('menuitem', { name: editor.language.item }).click();
+    await expect(dialog).toBeVisible();
+  }
 
-  // The first letter opens the chooser, with nothing chosen; cancelling takes the word back.
+  // Nothing above the text names a language, and the words typed are not asked one.
+  await expect(page.getByRole('button', { name: editor.language.title, exact: true })).toHaveCount(
+    0,
+  );
   await text.click();
-  await page.keyboard.type('a');
-  const chooser = page.getByRole('dialog', { name: editor.language.label });
-  await expect(chooser).toBeVisible();
-  await expect(chooser.getByText(editor.language.ask)).toBeVisible();
-  await expect(chooser.getByRole('radio', { checked: true })).toHaveCount(0);
-  await expect(chooser.getByRole('button', { name: editor.language.choose })).toBeDisabled();
-  await chooser.getByRole('button', { name: editor.language.cancel }).click();
-  await expect(chooser).toHaveCount(0);
-  await expect(page.locator('.cm-content [data-token]')).toHaveCount(0);
-  expect(await savedWords()).toEqual([]);
-
-  // Answered, the word takes the language, and the next word takes it from the word before.
-  await page.locator('.cm-content').click();
-  await page.keyboard.type('a');
-  await chooseLanguage(page, 'Latin');
-  await expect(text).toBeFocused();
-  await page.keyboard.type('rma virumque cano');
+  await page.keyboard.type('arma virumque cano');
   await expect(text).toContainText('arma virumque cano');
-  await expect(labels).toHaveCount(1);
-  await expect(labels.first()).toHaveAttribute('data-label', 'Latin');
-  await expect(control).toHaveText('Latin');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.locator('.cm-content .cm-language-label')).toHaveCount(0);
+  await expect.poll(savedWords, { timeout: 15_000 }).toEqual([
+    ['arma', undefined],
+    ['virumque', undefined],
+    ['cano', undefined],
+  ]);
+
+  // With nothing selected, Language… is for every word of the text, and stands on No Language, which they share.
+  await openLanguage();
+  await expect(dialog).toContainText(editor.language.scopeText);
+  await expect(dialog.getByRole('radio', { name: editor.language.none })).toBeChecked();
+  await setLanguage(page, 'Latin');
+  await expect(text).toBeFocused();
   await expect.poll(savedWords, { timeout: 15_000 }).toEqual([
     ['arma', 'la'],
     ['virumque', 'la'],
     ['cano', 'la'],
   ]);
 
-  // The words selected take another language, and the stretch they make has a label of its own.
+  // With a word selected, it is for that word; the languages of the text come first after No Language.
   await page.locator('[data-token]', { hasText: 'virumque' }).dblclick();
-  await control.click();
-  await page.getByRole('menuitem', { name: /Ancient Greek/ }).click();
-  await expect(labels).toHaveCount(3);
-  await expect(labels.nth(1)).toHaveAttribute('data-label', 'Ancient Greek');
-  await expect(labels.nth(2)).toHaveAttribute('data-label', 'Latin');
+  await openLanguage();
+  await expect(dialog).toContainText(editor.language.scopeSelection(1));
+  const radios = dialog.getByRole('radio');
+  await expect(radios.nth(0)).toHaveAccessibleName(editor.language.none);
+  await expect(radios.nth(1)).toHaveAccessibleName(/Latin/);
+  await expect(radios.nth(1)).toBeChecked();
+  await setLanguage(page, 'Ancient Greek');
   await expect.poll(savedWords, { timeout: 15_000 }).toEqual([
     ['arma', 'la'],
     ['virumque', 'grc'],
     ['cano', 'la'],
   ]);
+  await expect(page.locator('.cm-content .cm-language-label')).toHaveCount(0);
 
-  // The menu lists the languages of the text first, in the order they first occur.
-  await control.click();
-  const items = page.getByRole('menuitem');
-  await expect(items.nth(0)).toContainText('Latin');
-  await expect(items.nth(1)).toContainText('Ancient Greek');
-  await page.keyboard.press('Escape');
-
-  // With nothing selected, a language of one's own given by its tag is the language of what is typed next.
+  // A word typed takes the language of the word before it.
   await page.locator('[data-token]', { hasText: 'cano' }).click();
   await page.keyboard.press('End');
-  await control.click();
-  await page.getByRole('menuitem', { name: editor.language.other }).click();
-  const other = page.getByRole('dialog', { name: editor.language.label });
-  await other.getByLabel(editor.language.code).fill('hbo');
-  await other.getByRole('button', { name: editor.language.choose, exact: true }).click();
-  await expect(other).toHaveCount(0);
-  await expect(control).toHaveText('hbo');
-  await expect(text).toBeFocused();
   await page.keyboard.type(' bereshit');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect.poll(savedWords, { timeout: 15_000 }).toEqual([
+    ['arma', 'la'],
+    ['virumque', 'grc'],
+    ['cano', 'la'],
+    ['bereshit', 'la'],
+  ]);
+
+  // A language of one's own, by its tag, for the word selected.
+  await page.locator('[data-token]', { hasText: 'bereshit' }).dblclick();
+  await openLanguage();
+  await dialog.getByRole('radio', { name: editor.language.other }).check();
+  await dialog.getByLabel(editor.language.code).fill('hbo');
+  await setButton.click();
+  await expect(dialog).toHaveCount(0);
   await expect.poll(savedWords, { timeout: 15_000 }).toEqual([
     ['arma', 'la'],
     ['virumque', 'grc'],
     ['cano', 'la'],
     ['bereshit', 'hbo'],
   ]);
-  await expect(labels).toHaveCount(4);
+
+  // The words differ: nothing is chosen. No Language takes the language from every word, in one change that undo gives back.
+  await page.locator('[data-token]', { hasText: 'arma' }).click();
+  await openLanguage();
+  await expect(dialog).toContainText(editor.language.scopeText);
+  await expect(dialog.getByRole('radio', { checked: true })).toHaveCount(0);
+  await expect(setButton).toBeDisabled();
+  await setLanguage(page, editor.language.none);
+  await expect(text).toBeFocused();
+  await expect.poll(savedWords, { timeout: 15_000 }).toEqual([
+    ['arma', undefined],
+    ['virumque', undefined],
+    ['cano', undefined],
+    ['bereshit', undefined],
+  ]);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(savedWords, { timeout: 15_000 }).toEqual([
+    ['arma', 'la'],
+    ['virumque', 'grc'],
+    ['cano', 'la'],
+    ['bereshit', 'hbo'],
+  ]);
 });

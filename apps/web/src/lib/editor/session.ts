@@ -16,6 +16,13 @@
 
 import { applyOps, conflictingIds, type Changeset, type Op, type Stream } from '@varians/core';
 
+/**
+ * The most operations one save sends, which the server takes at most: more
+ * (a language given to every word of a long text) go in parts, one after
+ * another, each applying where the one before left the text.
+ */
+export const MAX_OPS_PER_SAVE = 5000;
+
 export interface SaveOk {
   ok: true;
   version: number;
@@ -111,7 +118,8 @@ export class DocumentSession {
       clearTimeout(this.timer);
       this.timer = null;
     }
-    while (this.queue.length > 0 && !this.closed) {
+    // While a save is out, too: the rest of what goes in parts is sent as each part comes back.
+    while ((this.queue.length > 0 || this.saving) && !this.closed) {
       if (this.saving) {
         await this.current;
         continue;
@@ -139,8 +147,9 @@ export class DocumentSession {
   private async send(): Promise<void> {
     if (this.saving || this.queue.length === 0 || this.closed) return;
     this.saving = true;
-    this.inFlight = this.queue;
-    this.queue = [];
+    this.inFlight = this.queue.slice(0, MAX_OPS_PER_SAVE);
+    this.queue = this.queue.slice(MAX_OPS_PER_SAVE);
+    const part = this.queue.length > 0;
     this.notify();
     this.current = (async () => {
       let response: SaveResponse;
@@ -175,7 +184,11 @@ export class DocumentSession {
       }
       this.saving = false;
       this.notify();
-      if (this.queue.length > 0 && !this.error) this.schedule();
+      // The rest of what was sent in parts goes at once; what was typed meanwhile waits as usual.
+      if (this.queue.length > 0 && !this.error) {
+        if (part && response.ok) void this.send();
+        else this.schedule();
+      }
     })();
     await this.current;
   }
