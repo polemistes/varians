@@ -28,11 +28,16 @@ export const pageStrings = {
   emptyHint:
     'Add images, one page per file; add pages by their labels and give them images later; or import the pages of a IIIF manifest.',
   gridLabel: 'Pages in order',
+  /** The slider above the grid of cards. */
+  thumbnailSize: 'Thumbnail Size',
 
   card: {
     noImage: 'No image',
     addImage: 'Add an Image…',
     dropHere: 'Drop the image here',
+    /** An image of another page dragged over the card: it is put here, or changes places with this card's. */
+    dropMove: (from: string) => `Put the image of ${from} here`,
+    dropSwap: (from: string) => `Change places with the image of ${from}`,
     current: 'The page shown',
     open: (label: string) => `Go to ${label}`,
     position: (n: number) => `No. ${n}`,
@@ -116,12 +121,17 @@ export const pageStrings = {
   upload: {
     title: 'Add Images',
     hint: (maxMb: number) =>
-      `JPEG, PNG, TIFF or WebP, up to ${maxMb} MB each. One page per file, in the order of the file names.`,
+      `JPEG, PNG, TIFF or WebP, up to ${maxMb} MB each. In the order of the file names, to the pages without an image or to new pages.`,
     drop: 'Drop images here',
     dropOr: 'Drop images here, or',
     choose: 'Choose Files',
     files: 'Images',
-    labelsFrom: 'Labels',
+    /** What the images are for. */
+    goTo: 'Where the Images Go',
+    toPages: 'The pages without an image, in order',
+    fromPage: 'Starting Page',
+    toNew: 'New pages, one for each image',
+    labelsFrom: 'Labels of New Pages',
     byName: 'From the file names, without their extensions',
     bySequence: (next: string) => `Continuing the pages: ${next}, …`,
     submit: (count: number) =>
@@ -132,7 +142,11 @@ export const pageStrings = {
     queued: 'Waiting',
     uploading: (percent: number) => `Uploading ${percent}%`,
     processing: 'Making tiles',
+    /** Where a waiting file goes: a page that is there, or a new one. */
+    onPage: (label: string) => `Page ${label}`,
+    newPage: (label: string) => `New page ${label}`,
     done: (label: string) => `Added as ${label}`,
+    doneOnPage: (label: string) => `Added to ${label}`,
     stopped: 'Stopped',
     tooLarge: (maxMb: number) => `Larger than ${maxMb} MB.`,
     notImage: 'Not a JPEG, PNG, TIFF or WebP image.',
@@ -144,6 +158,18 @@ export const pageStrings = {
       count === 1 ? 'Added 1 page with its image.' : `Added ${count} pages with their images.`,
     addedSome: (added: number, failed: number) =>
       `Added ${plural(added, 'page', 'pages')}; ${plural(failed, 'file', 'files')} could not be added.`,
+    /** After a run of files: some went to pages that were there, some made new pages, some failed. */
+    summary: (onPages: number, newPages: number, failed: number) => {
+      const done: string[] = [];
+      if (onPages > 0) done.push(`gave ${plural(onPages, 'page', 'pages')} an image`);
+      if (newPages === 1) done.push('added 1 page with its image');
+      else if (newPages > 1) done.push(`added ${newPages} pages with their images`);
+      const said = done.join(' and ');
+      const first = `${said.charAt(0).toUpperCase()}${said.slice(1)}`;
+      return failed > 0
+        ? `${first}; ${plural(failed, 'file', 'files')} could not be added.`
+        : `${first}.`;
+    },
     allFailed: 'None of the files could be added.',
     fileFailed: (name: string, message: string) => `${name}: ${message}`,
     errors: {

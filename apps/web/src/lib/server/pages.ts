@@ -82,8 +82,15 @@ type Tx = Parameters<Parameters<Database['transaction']>[0]>[0];
 /** The client or a transaction: reads work on either. */
 type Db = Database | Tx;
 
-/** Thumbnails on the pages screen are this wide (IIIF) or the pyramid level nearest above it (uploads). */
+/** The small images of a manifest's preview are this wide. */
 export const THUMBNAIL_WIDTH = 240;
+/**
+ * A card's thumbnail of a IIIF image is this wide, twice what the small
+ * images of a preview have, so that it holds up in the wider cards the
+ * slider allows. An upload's is the one-tile level of its pyramid, up to
+ * TILE_SIZE on its longer side.
+ */
+export const CARD_THUMBNAIL_WIDTH = 480;
 /** How many canvases a manifest preview shows. */
 export const PREVIEW_CANVASES = 12;
 /** Rows per insert statement, well under PostgreSQL's limit on parameters. */
@@ -1300,7 +1307,7 @@ export function pageSource(page: ImageFields): FacsimileSource | null {
 /**
  * A small image of the page: for an upload, the one-tile level of its
  * pyramid (a JPEG whatever the original was), or the original when it has
- * no pyramid; for IIIF, the Image API scaled to THUMBNAIL_WIDTH. Null when
+ * no pyramid; for IIIF, the Image API scaled to CARD_THUMBNAIL_WIDTH. Null when
  * the page has no image.
  */
 export function thumbnailOf(page: ImageFields): string | null {
@@ -1314,7 +1321,7 @@ export function thumbnailOf(page: ImageFields): string | null {
     return page.imagePath ? `/media/${page.imagePath}?v=${version}` : null;
   }
   if (page.imageKind === 'iiif' && page.imageIiif)
-    return thumbnailUrl(page.imageIiif, THUMBNAIL_WIDTH);
+    return thumbnailUrl(page.imageIiif, CARD_THUMBNAIL_WIDTH);
   return null;
 }
 

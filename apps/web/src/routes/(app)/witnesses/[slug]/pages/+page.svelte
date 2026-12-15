@@ -11,7 +11,8 @@
   let { data, form }: PageProps = $props();
 
   const withImage = $derived(data.pages.filter((p) => p.imageKind).length);
-  const lastLabel = $derived(data.pages.at(-1)?.label ?? null);
+  /** Files dropped on a card, for Add Images to take up. */
+  let incoming = $state<{ files: File[]; from: string } | null>(null);
 
   // Results reach `form` only when a form was sent without script; with
   // script the components show their own results and toasts.
@@ -42,13 +43,22 @@
   {/if}
 
   <div class="mb-10 grid items-start gap-4 lg:grid-cols-2">
-    <UploadImages {lastLabel} maxBytes={data.maxUploadBytes} result={uploadResult} />
+    <UploadImages
+      pages={data.pages}
+      maxBytes={data.maxUploadBytes}
+      result={uploadResult}
+      bind:incoming
+    />
     <AddPagesForm failure={addFailure} roll={data.witness.roll} />
   </div>
 
   {#if data.pages.length === 0}
     <EmptyState title={t.empty} description={t.emptyHint} />
   {:else}
-    <PageGrid pages={data.pages} maxUploadBytes={data.maxUploadBytes} />
+    <PageGrid
+      pages={data.pages}
+      maxUploadBytes={data.maxUploadBytes}
+      onbulk={(page, files) => (incoming = { files, from: page.id })}
+    />
   {/if}
 </PageFrame>

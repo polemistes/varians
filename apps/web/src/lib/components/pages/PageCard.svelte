@@ -4,6 +4,13 @@
     | { kind: 'uploading'; progress: number }
     | { kind: 'processing' }
     | { kind: 'working' };
+
+  /**
+   * The type of the drag of a card's image, which a card knows apart from an
+   * image file dropped on it from outside the page. Lower case, as browsers
+   * give types.
+   */
+  export const IMAGE_DRAG = 'application/x-varians-page-image';
 </script>
 
 <script lang="ts">
@@ -12,7 +19,8 @@
    * position, and the menu of what can be done to it. A click on the frame
    * opens the page: the parent says what that means (view the image, or go
    * to the page in the text). An image file dropped on the card becomes the
-   * page's image. Read only, the card just shows the page.
+   * page's image, and the image of another card dragged onto it goes to its
+   * page. Read only, the card just shows the page.
    */
   import { tick } from 'svelte';
   import { enhance } from '$app/forms';
@@ -57,8 +65,14 @@
     onproperties: (page: PageView) => void;
     onremoveimage: (page: PageView) => void;
     onremove: (page: PageView) => void;
-    /** An image file was dropped on the card. */
-    ondropimage: (page: PageView, file: File) => void;
+    /** The page whose image is being dragged over the cards, if any. */
+    dragged?: PageView | null;
+    /** The card's image is picked up (the page) or put down (null). */
+    onimagedrag?: (page: PageView | null) => void;
+    /** Image files were dropped on the card. */
+    ondropfiles: (page: PageView, files: File[]) => void;
+    /** The image of the page with this id was dropped on the card. */
+    ondropimage: (page: PageView, fromId: string) => void;
   }
 
   let {
@@ -80,6 +94,9 @@
     onproperties,
     onremoveimage,
     onremove,
+    dragged = null,
+    onimagedrag,
+    ondropfiles,
     ondropimage,
   }: Props = $props();
 
@@ -91,7 +108,8 @@
   let form = $state<HTMLFormElement | null>(null);
   let labelButton = $state<HTMLButtonElement | null>(null);
   let thumbFailed = $state(false);
-  let dragging = $state(false);
+  /** What is being dragged over the card: an image file from outside, or another card's image. */
+  let over = $state<'file' | 'image' | null>(null);
   /** Set by Escape, so that the blur of the closing input does not save. */
   let cancelled = false;
 
@@ -181,40 +199,79 @@
     else form?.requestSubmit();
   }
 
-  // An image dropped on the card
+  // An image file dropped on the card, or another card's image
+
+  const carriesImage = (event: DragEvent) => !!event.dataTransfer?.types.includes(IMAGE_DRAG);
+  const canDrop = $derived(!readonly && !busy);
+
+  /** This card's image is picked up: it carries its page, and nothing else a browser would add. */
+  function imagedragstart(event: DragEvent) {
+    if (!canDrop || !event.dataTransfer) {
+      event.preventDefault();
+      return;
+    }
+    event.dataTransfer.clearData();
+    event.dataTransfer.setData(IMAGE_DRAG, page.id);
+    event.dataTransfer.setData('text/plain', page.label);
+    event.dataTransfer.effectAllowed = 'move';
+    onimagedrag?.(page);
+  }
 
   function dragover(event: DragEvent) {
-    if (readonly || busy || !event.dataTransfer?.types.includes('Files')) return;
+    if (!canDrop) return;
+    if (carriesImage(event)) {
+      // Another card's image may be put here; the card's own may not.
+      if (!dragged || dragged.id === page.id) return;
+      event.preventDefault();
+      event.dataTransfer!.dropEffect = 'move';
+      over = 'image';
+      return;
+    }
+    if (!event.dataTransfer?.types.includes('Files')) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = 'copy';
-    dragging = true;
+    over = 'file';
   }
 
   function dragleave(event: DragEvent) {
     const next = event.relatedTarget as Node | null;
-    if (!next || !(event.currentTarget as Node).contains(next)) dragging = false;
+    if (!next || !(event.currentTarget as Node).contains(next)) over = null;
   }
 
   function drop(event: DragEvent) {
-    if (readonly || busy) return;
+    over = null;
+    if (!canDrop) return;
+    if (carriesImage(event)) {
+      event.preventDefault();
+      const from = event.dataTransfer!.getData(IMAGE_DRAG);
+      if (from && from !== page.id) ondropimage(page, from);
+      return;
+    }
     event.preventDefault();
-    dragging = false;
-    const file = event.dataTransfer?.files?.[0];
-    if (file) ondropimage(page, file);
+    const files = [...(event.dataTransfer?.files ?? [])];
+    if (files.length > 0) ondropfiles(page, files);
+  }
+
+  /** The thumbnail is a button for the keyboard, though not a `button` element: a browser will not drag an image out of one. */
+  function activate(event: KeyboardEvent) {
+    if (event.target !== event.currentTarget) return;
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    event.preventDefault();
+    onopen(page);
   }
 </script>
 
 <article
   class={[
     'group relative flex h-full flex-col overflow-hidden rounded-md border bg-surface font-sans transition-colors',
-    dragging
+    over
       ? 'border-accent ring-2 ring-accent/30'
       : busy
         ? 'border-accent/40'
         : current
           ? 'border-accent'
           : 'border-line hover:border-line-strong',
-    current && !dragging && 'ring-2 ring-accent/30',
+    current && !over && 'ring-2 ring-accent/30',
   ]}
   aria-label={page.label}
   aria-current={current ? 'true' : undefined}
@@ -226,10 +283,12 @@
 >
   <div class="relative aspect-[3/4] bg-sunken">
     {#if page.thumbnail && !thumbFailed}
-      <button
-        type="button"
-        class="absolute inset-0 flex items-center justify-center p-2"
+      <div
+        role="button"
+        tabindex="0"
+        class="absolute inset-0 flex cursor-pointer items-center justify-center p-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
         onclick={() => onopen(page)}
+        onkeydown={activate}
         aria-label={openLabel}
         title={openLabel}
       >
@@ -238,10 +297,16 @@
           alt=""
           loading="lazy"
           decoding="async"
-          class="max-h-full max-w-full object-contain shadow-sm"
+          draggable={canDrop}
+          ondragstart={imagedragstart}
+          ondragend={() => onimagedrag?.(null)}
+          class={[
+            'max-h-full max-w-full object-contain shadow-sm',
+            dragged?.id === page.id && 'opacity-50',
+          ]}
           onerror={() => (thumbFailed = true)}
         />
-      </button>
+      </div>
     {:else}
       <button
         type="button"
@@ -271,11 +336,15 @@
     >
       {page.index}
     </span>
-    {#if dragging}
+    {#if over}
       <div
         class="pointer-events-none absolute inset-0 flex items-center justify-center bg-accent-soft/90 px-3 text-center text-xs font-medium text-accent"
       >
-        {t.card.dropHere}
+        {#if over === 'image' && dragged}
+          {page.imageKind ? t.card.dropSwap(dragged.label) : t.card.dropMove(dragged.label)}
+        {:else}
+          {t.card.dropHere}
+        {/if}
       </div>
     {:else if busy}
       <div

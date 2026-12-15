@@ -3,13 +3,17 @@
    * The pages of a witness in order, as cards, and what can be done to one
    * of them: open it, rename it, move it, give it an image or take its image,
    * move its image to another page, change the image's properties, remove
-   * it. Every change goes to a form action of the witness's pages screen
+   * it. An image is also moved by dragging it from one card to another.
+   * Every change goes to a form action of the witness's pages screen
    * (`base` names it from elsewhere) and is followed by `onchanged`, which
-   * loads the list again. Read only, the grid only shows the pages and opens
-   * them.
+   * loads the list again. Above the cards a slider sets how wide they are,
+   * which the browser remembers. Read only, the grid only shows the pages
+   * and opens them.
    */
+  import { onMount } from 'svelte';
   import { enhance } from '$app/forms';
   import { invalidateAll } from '$app/navigation';
+  import { PaneSize } from '$lib/layout/pane-size.svelte';
   import { Button, ConfirmDialog, Dialog, Field, Input, Select, toasts } from '$lib/components/ui';
   import { s } from '$lib/strings';
   import { pageStrings as t } from '$lib/strings/pages';
@@ -41,6 +45,8 @@
     onopen?: (page: PageView) => void;
     /** In the workbench: what each card says of the page's text in the transcript shown, in place of what refers to it. */
     textOf?: (page: PageView) => string;
+    /** Several image files were dropped on one card: the caller offers to add them, beginning with that page. */
+    onbulk?: (page: PageView, files: File[]) => void;
   }
 
   let {
@@ -52,7 +58,17 @@
     onchanged = invalidateAll,
     onopen,
     textOf,
+    onbulk,
   }: Props = $props();
+
+  // How wide the cards are at least, from 6rem to 24rem; kept in the browser like the workbench's panes.
+  const REM = 16;
+  const cardWidth = new PaneSize('pages.cards', {
+    min: 6 * REM,
+    max: 24 * REM,
+    fallback: 9.5 * REM,
+  });
+  onMount(() => cardWidth.restore());
 
   const viewable = $derived(pages.filter((p) => p.source));
   let viewing = $state<string | null>(null);
@@ -124,6 +140,12 @@
     };
   }
 
+  /** Image files dropped on a card: one is its image; several are for it and the pages after it. */
+  function dropFiles(page: PageView, files: File[]) {
+    if (files.length > 1 && onbulk) onbulk(page, files);
+    else requestImage(page, files[0]!);
+  }
+
   async function sendImage(page: Pick<PageView, 'id'>, choice: ImageChoice) {
     const { file } = choice;
     if (!isImageFile(file)) {
@@ -173,6 +195,44 @@
     const at = pages.findIndex((p) => p.id === page.id);
     imageTarget = (pages[at + 1] ?? pages[at - 1])?.id ?? '';
     moveImageError = null;
+  }
+
+  // Dragging an image from one card to another
+
+  /** The page whose image is being dragged. */
+  let dragged = $state<PageView | null>(null);
+
+  /**
+   * The image of one card was dropped on another: it goes there, and the two
+   * change places where that page has an image. Where zones are drawn on
+   * either page the Move Image window opens filled in, since it says what
+   * becomes of them, and nothing is done until it is confirmed.
+   */
+  function dropImage(target: PageView, fromId: string) {
+    dragged = null;
+    const source = pages.find((p) => p.id === fromId);
+    if (!source || !source.imageKind || source.id === target.id) return;
+    if (busy[source.id] || busy[target.id]) return;
+    if (source.zones > 0 || target.zones > 0) {
+      openMoveImage(source);
+      imageTarget = target.id;
+      return;
+    }
+    void moveImageNow(source, target);
+  }
+
+  async function moveImageNow(source: PageView, target: PageView) {
+    busy[source.id] = { kind: 'working' };
+    busy[target.id] = { kind: 'working' };
+    const result = await postAction('moveImage', { pageId: source.id, toPageId: target.id }, base);
+    if (result.type === 'success') {
+      await onchanged();
+      succeeded(result.data);
+    } else {
+      toasts.error(failureMessage(result));
+    }
+    delete busy[source.id];
+    delete busy[target.id];
   }
 
   // Shifting the images from a page on
@@ -255,7 +315,25 @@
   }
 </script>
 
-<ol class="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-4" aria-label={t.gridLabel}>
+<div class="mb-3 flex items-center justify-end gap-2 font-sans text-xs text-ink-muted">
+  <label for="page-card-width">{t.thumbnailSize}</label>
+  <input
+    id="page-card-width"
+    type="range"
+    min={cardWidth.min}
+    max={cardWidth.max}
+    step="8"
+    value={cardWidth.value}
+    oninput={(event) => cardWidth.set(Number(event.currentTarget.value))}
+    class="w-32 accent-accent"
+  />
+</div>
+
+<ol
+  class="grid gap-4"
+  style:grid-template-columns="repeat(auto-fill, minmax(min(100%, {cardWidth.value / REM}rem), 1fr))"
+  aria-label={t.gridLabel}
+>
   {#each pages as page (page.id)}
     <li>
       <PageCard
@@ -277,7 +355,10 @@
         onproperties={openProperties}
         onremoveimage={(p) => (unimaging = p)}
         onremove={openRemove}
-        ondropimage={requestImage}
+        {dragged}
+        onimagedrag={(p) => (dragged = p)}
+        ondropfiles={dropFiles}
+        ondropimage={dropImage}
       />
     </li>
   {/each}
@@ -471,6 +552,9 @@
         {/if}
         {#if page.zones > 0}
           <p class="text-ink-soft">{t.moveImage.zones(page.zones, page.label)}</p>
+        {/if}
+        {#if targetPage && targetPage.zones > 0}
+          <p class="text-ink-soft">{t.moveImage.zones(targetPage.zones, targetPage.label)}</p>
         {/if}
       </form>
     {/if}

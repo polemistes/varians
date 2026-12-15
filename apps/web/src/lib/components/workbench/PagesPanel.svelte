@@ -37,7 +37,8 @@
   const loading = $derived(pages === null && !failed);
   const canMaintain = $derived(wb.canMaintainWitness);
   const withImage = $derived((pages ?? []).filter((p) => p.imageKind).length);
-  const lastLabel = $derived(pages?.at(-1)?.label ?? null);
+  /** Files dropped on a card: Add Images opens with them. */
+  let incoming = $state<{ files: File[]; from: string } | null>(null);
 
   async function load(): Promise<void> {
     failed = false;
@@ -117,10 +118,11 @@
       <div class="relative mb-4">
         {#if tool === 'upload'}
           <UploadImages
-            {lastLabel}
+            {pages}
             maxBytes={wb.maxUploadBytes}
             base={wb.pagesBase}
             onchanged={changed}
+            bind:incoming
           />
         {:else}
           <AddPagesForm roll={info?.roll ?? false} base={wb.pagesBase} onchanged={changed} />
@@ -156,6 +158,10 @@
         base={wb.pagesBase}
         onchanged={changed}
         onopen={(page) => wb.goTo(page.id)}
+        onbulk={(page, files) => {
+          tool = 'upload';
+          incoming = { files, from: page.id };
+        }}
         {textOf}
       />
       {#if !canMaintain}

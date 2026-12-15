@@ -192,7 +192,8 @@ describe('what the screen shows', () => {
       kind: 'iiif',
       infoUrl: 'https://iiif.example.org/image/p1/info.json',
     });
-    expect(thumbnailOf(iiif)).toBe('https://iiif.example.org/image/p1/full/240,/0/default.jpg');
+    // A card's thumbnail is asked at twice the width of a preview's, for the wider cards.
+    expect(thumbnailOf(iiif)).toBe('https://iiif.example.org/image/p1/full/480,/0/default.jpg');
     const upload = {
       ...base,
       imageKind: 'upload' as const,
