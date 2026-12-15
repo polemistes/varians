@@ -20,6 +20,7 @@ import {
   shownBreaks,
   exportTranscriptionTei,
   formatApparatus,
+  imageRightsInForce,
   isCopyable,
   licenceInfo,
   newId,
@@ -851,7 +852,7 @@ function licenceNotes(ctx: WorkContext): string {
     `- **Transcriptions and editions** (transcription.json, edition.json and the files beside them): the licence each names in \`licence\`, fixed when it was first published${named.length ? `: ${named.map((l) => `${l.name} (<${l.url}>)`).join(', ')}` : ''}. One whose \`licence\` is null has not been published under a licence; \`rightsNote\` adds what its maker says about rights.`,
     `- **Conjectures, reported readings and notes**: ${work.name} (<${work.url}>), the licence of the installation's records, named in \`licence\` in work.json.`,
     `- **The registry** (work.json, segments.tsv, witness.json, pages.json, persons.json, bibliography.json, bibliography.bib, citations.json): ${registry.name} (<${registry.url}>).`,
-    `- **Images** (witnesses/*/images): each under the rights statement \`rights\` in pages.json, with the credit line \`attribution\` where the rights holder asks for one. Only images whose statement allows copying are in the archive; the others are named by their source.`,
+    `- **Images** (witnesses/*/images): each under its own rights statement \`rights\` in pages.json, with its credit line \`attribution\`, where it has one; else under its witness's, \`imageRights\` and \`imageAttribution\` in witness.json; else, if it was uploaded, under ${work.name} (<${work.url}>), the licence named in \`licence\` in work.json. Only images whose statement allows copying are in the archive; the others are named by their source.`,
     `- **The format's documents** (README.md, tei-subset.md): CC BY 4.0; **the schemas** (schemas/): BSD-2-Clause. See <https://varians.eu/formats/2/>.`,
     '',
   ].join('\n');
@@ -934,8 +935,13 @@ async function writeWitnessFiles(ctx: WorkContext, witness: WitnessRow): Promise
   const imagesDir = path.join(wdir, 'images');
   if (writers.storageRoot) {
     for (const p of pageRows) {
-      // Only an image whose rights statement allows copying goes into the archive.
-      if (p.imageKind !== 'upload' || !p.imagePath || !isCopyable(p.rights)) continue;
+      // Only an image whose rights statement allows copying goes into the archive: its own, else its witness's, else the installation's licence.
+      const rights = imageRightsInForce(
+        { kind: p.imageKind, rights: p.rights, attribution: p.attribution },
+        { rights: witness.imageRights, attribution: witness.imageAttribution },
+        dataLicence(),
+      );
+      if (p.imageKind !== 'upload' || !p.imagePath || !isCopyable(rights.rights)) continue;
       const ext = path.extname(p.imagePath) || '.jpg';
       const target = path.join('images', `${slugify(p.label)}-${p.id.slice(-6)}${ext}`);
       let source: string;

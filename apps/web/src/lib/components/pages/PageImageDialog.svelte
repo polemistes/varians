@@ -1,10 +1,7 @@
 <script lang="ts" module>
-  /** What is sent with an image for one page. */
+  /** What is sent for one page. */
   export interface ImageChoice {
     file: File;
-    rights: string;
-    attribution: string;
-    imageSource: string;
   }
 
   /** The page an image is asked for, and the file already dropped on it, if any. */
@@ -13,54 +10,42 @@
     label: string;
     imageKind: string | null;
     zones: number;
-    rights: string | null;
-    attribution: string | null;
     file: File | null;
   }
 </script>
 
 <script lang="ts">
   /**
-   * An image for one page, with its rights: the file (unless one
-   * was dropped), the rights statement, preselected from the witness's
-   * default or else the page's own, the credit line and the source. When the
-   * page's present image carries zones, says what becomes of them. The
-   * caller sends what is chosen.
+   * An image for one page: the file, unless one was dropped, and when the
+   * page's present image carries zones, what becomes of them. The image
+   * goes by its witness's rights until it is given its own in Image
+   * Properties. The caller sends what is chosen.
    */
   import { Button, Dialog, Field, Notice } from '$lib/components/ui';
   import { s } from '$lib/strings';
   import { pageStrings as t } from '$lib/strings/pages';
   import { megabytes } from './client';
   import { ACCEPT_IMAGES, isImageFile } from './files';
-  import RightsFields from './RightsFields.svelte';
-  import type { ImageDefaults } from './types';
 
   interface Props {
     /** The request; null while closed. */
     request: ImageRequest | null;
-    defaults: ImageDefaults;
     maxBytes: number;
     onconfirm: (request: ImageRequest, choice: ImageChoice) => void;
   }
 
-  let { request = $bindable(), defaults, maxBytes, onconfirm }: Props = $props();
+  let { request = $bindable(), maxBytes, onconfirm }: Props = $props();
 
   let file = $state<File | null>(null);
-  let rights = $state('');
-  let attribution = $state('');
-  let source = $state('');
   let errors = $state<Record<string, string | null>>({});
   let shownFor: ImageRequest | null = null;
 
   $effect.pre(() => {
-    // Each request starts from the witness's defaults, or the page's own rights where the witness has none.
+    // Each request starts from the file dropped, if any.
     if (request === shownFor) return;
     shownFor = request;
     if (!request) return;
     file = request.file;
-    rights = defaults.rights ?? request.rights ?? '';
-    attribution = (defaults.rights ? defaults.attribution : request.attribution) ?? '';
-    source = '';
     errors = {};
   });
 
@@ -75,12 +60,11 @@
     if (!file) found.file = t.upload.fileRequired;
     else if (!isImageFile(file)) found.file = t.upload.notImage;
     else if (file.size > maxBytes) found.file = t.upload.tooLarge(megabytes(maxBytes));
-    if (!rights) found.rights = t.rights.required;
     errors = found;
     if (Object.keys(found).length > 0 || !file) return;
     const done = request;
     request = null;
-    onconfirm(done, { file, rights, attribution, imageSource: source });
+    onconfirm(done, { file });
   }
 </script>
 
@@ -121,7 +105,6 @@
           {/snippet}
         </Field>
       {/if}
-      <RightsFields bind:rights bind:attribution bind:source required {errors} />
     </form>
   {/if}
   {#snippet footer()}

@@ -1,6 +1,7 @@
 /**
  * Zones of a transcription.
- *   GET    ?page=ID | ?tokens=a,b,c [&v=N]   the zones of a page, or of some tokens (with each page's image source):
+ *   GET    ?page=ID | ?tokens=a,b,c [&v=N]   the zones of a page, or of some tokens (with each page's image source
+ *          and the rights it is under, as the reader shows them under the image):
  *          of the draft for those who may edit it, else of the latest version; of version N when asked
  *   POST   { zones: [{ id?, pageId, geometry, tokenIds, feature? }] }   (an id brings back a zone an undo restores)
  *   PATCH  { id, geometry?, tokenIds?, feature? } | { zones: [{ id, geometry }] }   (several shapes at once, all or none)
@@ -13,6 +14,7 @@ import { z } from 'zod';
 import type { RequestHandler } from './$types';
 import { loadTranscriptionAccess } from '$lib/server/transcription-access';
 import { pageSource } from '$lib/server/page-source';
+import { rightsInForce } from '$lib/server/pages';
 import { latestVersionWithSnapshot, versionByNumber } from '$lib/server/versions';
 import {
   createZones,
@@ -118,15 +120,18 @@ export const GET: RequestHandler = async ({ locals, params, url }) => {
       tokenIds: z.tokenIds,
       feature: z.feature,
     })),
-    pages: pageRows.map((p) => ({
-      id: p.id,
-      label: p.label,
-      width: p.imageWidth,
-      height: p.imageHeight,
-      source: pageSource(p),
-      rights: p.rights,
-      attribution: p.attribution,
-    })),
+    pages: pageRows.map((p) => {
+      const rights = rightsInForce(p, access.witness);
+      return {
+        id: p.id,
+        label: p.label,
+        width: p.imageWidth,
+        height: p.imageHeight,
+        source: pageSource(p),
+        rights: rights.rights,
+        attribution: rights.attribution,
+      };
+    }),
   });
 };
 

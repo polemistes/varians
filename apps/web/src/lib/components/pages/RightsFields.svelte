@@ -1,8 +1,10 @@
 <script lang="ts">
   /**
-   * The rights of an image as a form gives them: the statement,
-   * chosen from the listed ones, the credit line, and, where it belongs, the
-   * address the image was obtained from. The fields post under `names`.
+   * The rights of an image, or of a witness's images, as a form gives them:
+   * the statement, chosen from the listed ones after an empty choice that
+   * says what applies without one, the credit line, and, where it belongs,
+   * the address the image was obtained from. Nothing is required. The fields
+   * post under `names`.
    */
   import { Field, Input, Select } from '$lib/components/ui';
   import { pageStrings as t } from '$lib/strings/pages';
@@ -16,10 +18,10 @@
     withSource?: boolean;
     names?: { rights: string; attribution: string; source: string };
     rightsLabel?: string;
-    /** The label of the empty choice. */
-    emptyLabel?: string;
-    /** A statement must be chosen. */
-    required?: boolean;
+    /** The label of the empty choice, which names what then applies. */
+    emptyLabel: string;
+    /** The statement that applies while none is chosen, for the hint on copying. */
+    inheritedRights?: string | null;
     disabled?: boolean;
     /** Messages by field name. */
     errors?: Record<string, string[] | string | null | undefined>;
@@ -32,18 +34,20 @@
     withSource = true,
     names = { rights: 'rights', attribution: 'attribution', source: 'imageSource' },
     rightsLabel = t.rights.statement,
-    emptyLabel = t.rights.choose,
-    required = false,
+    emptyLabel,
+    inheritedRights = null,
     disabled = false,
     errors = {},
   }: Props = $props();
 
   const options = $derived(rightsOptions(emptyLabel));
-  const hint = $derived(rightsCopyable(rights) ? undefined : t.rights.notCopyable);
+  const hint = $derived(
+    rightsCopyable(rights || inheritedRights) ? undefined : t.rights.notCopyable,
+  );
 </script>
 
 <div class="flex flex-col gap-3">
-  <Field label={rightsLabel} {hint} {required} error={errors[names.rights]}>
+  <Field label={rightsLabel} {hint} error={errors[names.rights]}>
     {#snippet children(control)}
       <Select {...control} name={names.rights} bind:value={rights} {options} {disabled} />
     {/snippet}

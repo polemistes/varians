@@ -123,3 +123,38 @@ export function rightsStatement(uri: string | null | undefined): RightsStatement
 export function isCopyable(uri: string | null | undefined): boolean {
   return rightsStatement(uri)?.copyable ?? false;
 }
+
+/** The rights an image is under, and where its statement comes from. */
+export interface ImageRightsInForce {
+  /** A listed statement, or null where nothing applies (a library's image for which nothing is stated). */
+  rights: string | null;
+  attribution: string | null;
+  /** `image`: its own; `witness`: its witness's; `licence`: the data licence, for an upload with neither. */
+  from: 'image' | 'witness' | 'licence' | null;
+}
+
+/**
+ * The rights an image is under (Data Format 2, 10.3): its own statement,
+ * with its own credit line, where it has one; else its witness's statement;
+ * else, for an image uploaded to the installation (`kind` upload), the data
+ * licence `licence` (an SPDX identifier: the installation's, or the
+ * `licence` of the archive it was read from). A credit line of the image's
+ * own is kept without a statement of its own, as a manifest gives one, and
+ * the witness's is given where the image has none. An image shown from a
+ * library's IIIF server is not licensed by the installation: where neither
+ * it nor its witness states anything, it has no statement.
+ */
+export function imageRightsInForce(
+  image: { kind: string | null; rights?: string | null; attribution?: string | null },
+  witness: { rights?: string | null; attribution?: string | null } | null,
+  licence: string | null | undefined,
+): ImageRightsInForce {
+  const own = rightsStatement(image.rights)?.uri ?? null;
+  if (own) return { rights: own, attribution: image.attribution ?? null, from: 'image' };
+  const attribution = image.attribution ?? witness?.attribution ?? null;
+  const inherited = rightsStatement(witness?.rights)?.uri ?? null;
+  if (inherited) return { rights: inherited, attribution, from: 'witness' };
+  const data = image.kind === 'upload' ? licenceInfo(licence) : null;
+  if (data) return { rights: data.url, attribution, from: 'licence' };
+  return { rights: null, attribution, from: null };
+}

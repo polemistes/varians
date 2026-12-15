@@ -3,6 +3,7 @@
  * the server builds these from rows and the components only read them.
  */
 
+import type { ImageRightsInForce } from '@varians/core';
 import type { FacsimileSource } from '$lib/facsimile/types';
 
 export type ImageKind = 'upload' | 'iiif';
@@ -28,16 +29,16 @@ export interface PageView {
   transcriptions: number;
   /** Words on it, in all transcripts. */
   words: number;
-  /** The image's rights statement (a listed address), credit line and source; null where not given. */
+  /** The image's own rights statement (a listed address), credit line and source; null where not given. */
   rights: string | null;
   attribution: string | null;
   imageSource: string | null;
-}
-
-/** What new images of a witness are given unless another statement is chosen. */
-export interface ImageDefaults {
-  rights: string | null;
-  attribution: string | null;
+  /**
+   * What the image goes by where it has no statement of its own: its
+   * witness's statement and credit line (`witness`), else for an upload the
+   * installation's licence (`licence`), else nothing. Null without an image.
+   */
+  inherited: ImageRightsInForce | null;
 }
 
 /** What GET /api/witnesses/[id]/pages answers: the pages as the screen shows them, and what may be done with them. */
@@ -50,7 +51,6 @@ export interface WitnessPagesData {
     iiifManifest: string | null;
     /** A roll: its pages are columns. */
     roll: boolean;
-    imageDefaults: ImageDefaults;
   };
   pages: PageView[];
   /** The user maintains the witness and may change its pages. */
@@ -80,8 +80,6 @@ export interface ManifestPreviewView {
     unlisted: string | null;
     attribution: string | null;
     ownStatements: number;
-    fallback: string | null;
-    fallbackLabel: string | null;
   };
   warnings: string[];
 }

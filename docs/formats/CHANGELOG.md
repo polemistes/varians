@@ -27,6 +27,7 @@ The format becomes a specification ([specification.md](specification.md)) with J
 **Changed, 15 December 2026**
 
 - `lang` on a token is optional: a token without one has no stated language. In the TEI, a `<w>` whose word has no language in a document whose `<text>` has one carries `xml:lang="und"`, and a reader gives a word at which `und` is in force no language; a document none of whose words has a language declares none, as before. The schema of the stream no longer requires `lang`.
+- An image's `rights` and `attribution` in `pages.json` are its own, null where it goes by its witness's; `imageRights` and `imageAttribution` in `witness.json` are the rights of the witness's images, which every image without a statement of its own is under, and no longer defaults copied onto new images. An uploaded image for which nothing is stated is under the archive's `licence` in `work.json`, and is copied into `images/`; a IIIF image for which nothing is stated is under no statement. An image does not change its rights by travelling: a reader that would give an imported image other rights than it has in the archive writes those onto it as its own (specification 10.3). The RO-Crate entry of an image not included names the rights it is under. Nothing in the schemas changes but their descriptions; an archive written before this date is read the same way.
 
 **Changed, 13 November 2026**
 

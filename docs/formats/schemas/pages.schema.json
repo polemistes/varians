@@ -71,13 +71,15 @@
                 ]
               },
               "rights": {
-                "$ref": "https://varians.eu/formats/2/common.schema.json#/$defs/rights"
+                "$ref": "https://varians.eu/formats/2/common.schema.json#/$defs/rights",
+                "description": "The image's own rights statement; null where it goes by its witness's (specification 10.3)."
               },
               "attribution": {
                 "type": [
                   "string",
                   "null"
-                ]
+                ],
+                "description": "The image's own credit line, or null."
               },
               "source": {
                 "type": [

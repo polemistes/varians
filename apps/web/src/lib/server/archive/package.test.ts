@@ -3,6 +3,7 @@ import { newId, siteKey, type Token } from '@varians/core';
 import {
   createDatabase,
   editionSiteKinds,
+  pages,
   referenceSchemes,
   transcriptions,
   users,
@@ -13,7 +14,7 @@ import {
 import { eq, inArray } from 'drizzle-orm';
 import { ZipArchive } from 'archiver';
 import { createWriteStream, existsSync } from 'node:fs';
-import { appendFile, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
@@ -323,6 +324,83 @@ describe('packages', () => {
         if (before === undefined) delete process.env.DATA_LICENCE;
         else process.env.DATA_LICENCE = before;
       }
+    } finally {
+      await pkg.cleanup();
+    }
+  }, 120_000);
+
+  it('name an image they do not carry with the rights it is under, and bring an image in under the licence it came under', async () => {
+    await clean();
+    const sample = await seedSample(db, owner);
+    const storage = await mkdtemp(path.join(tmp, 'storage-'));
+    const IN_COPYRIGHT = 'http://rightsstatements.org/vocab/InC/1.0/';
+    const CC0 = 'https://creativecommons.org/publicdomain/zero/1.0/';
+    const firstPage = async (witnessId: string) =>
+      (
+        await db
+          .select()
+          .from(pages)
+          .where(eq(pages.witnessId, witnessId))
+          .orderBy(pages.position)
+          .limit(1)
+      )[0]!;
+    const a = await firstPage(sample.witnessIds.A!);
+    const b = { id: newId() };
+    await db
+      .insert(pages)
+      .values({ id: b.id, witnessId: sample.witnessIds.B!, label: '1r', position: 1 });
+    await mkdir(path.join(storage, 'originals'), { recursive: true });
+    await writeFile(path.join(storage, 'originals', 'a.jpg'), 'not really an image');
+    await writeFile(path.join(storage, 'originals', 'b.jpg'), 'not really an image either');
+    // Nothing set for A's image; B's goes by its witness's statement, which keeps it out.
+    await db
+      .update(pages)
+      .set({ imageKind: 'upload', imagePath: 'originals/a.jpg' })
+      .where(eq(pages.id, a.id));
+    await db
+      .update(pages)
+      .set({ imageKind: 'upload', imagePath: 'originals/b.jpg' })
+      .where(eq(pages.id, b.id));
+    await db
+      .update(witnesses)
+      .set({ imageRights: IN_COPYRIGHT, imageAttribution: 'The Library' })
+      .where(eq(witnesses.id, sample.witnessIds.B!));
+
+    // Made where the data licence is CC0.
+    const before = process.env.DATA_LICENCE;
+    process.env.DATA_LICENCE = 'CC0-1.0';
+    let pkg: Awaited<ReturnType<typeof buildPackage>>;
+    try {
+      pkg = await buildPackage(db, operator, [{ kind: 'work', workId: sample.workId }], {
+        storageRoot: storage,
+      });
+    } finally {
+      if (before === undefined) delete process.env.DATA_LICENCE;
+      else process.env.DATA_LICENCE = before;
+    }
+    try {
+      const data = path.join(await unpack(pkg.file), 'iliad', 'data');
+      const files = await filesUnder(data);
+      expect(files.some((f) => f.startsWith('iliad/witnesses/venetus-a/images/'))).toBe(true);
+      expect(files.some((f) => f.startsWith('iliad/witnesses/venetus-b/images/'))).toBe(false);
+      const crate = JSON.parse(
+        await readFile(path.join(data, 'ro-crate-metadata.json'), 'utf8'),
+      ) as { '@graph': Record<string, unknown>[] };
+      expect(crate['@graph'].find((e) => e['@id'] === `#image-${b.id}`)).toEqual({
+        '@id': `#image-${b.id}`,
+        '@type': 'ImageObject',
+        license: { '@id': IN_COPYRIGHT },
+        creditText: 'The Library',
+      });
+
+      // Brought into this installation, under CC BY-SA 4.0: A's image keeps CC0, B's goes by its witness as before.
+      await clean();
+      const report = await importPackage(db, pkg.file, owner);
+      expect(report.refused).toBeNull();
+      const [aHere] = await db.select().from(pages).where(eq(pages.id, a.id));
+      const [bHere] = await db.select().from(pages).where(eq(pages.id, b.id));
+      expect(aHere).toMatchObject({ imageKind: 'upload', rights: CC0, attribution: null });
+      expect(bHere).toMatchObject({ imageKind: 'upload', rights: null, attribution: null });
     } finally {
       await pkg.cleanup();
     }

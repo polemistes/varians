@@ -2,36 +2,36 @@
   "$schema": "https://varians.eu/formats/2/pages.schema.json",
   "pages": [
     {
-      "id": "01M9VQA8XY3Z6MQ43HRMJZA5T1",
+      "id": "01M9VRD7JGCK9Q4W2SGCDG7Q1G",
       "label": "12r",
       "position": 1,
       "image": {
         "kind": "upload",
-        "path": "images/01M9VQA8XY3Z6MQ43HRMJZA5T1/original.jpg",
-        "file": "images/12r-JZA5T1.jpg",
+        "path": "images/01M9VRD7JGCK9Q4W2SGCDG7Q1G/original.jpg",
+        "file": "images/12r-DG7Q1G.jpg",
         "iiif": null,
         "width": 64,
         "height": 96,
         "tiles": null,
-        "rights": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "attribution": "An example image, made by Varians",
+        "rights": null,
+        "attribution": null,
         "source": null
       },
-      "createdAt": "2026-12-15T02:08:15.295Z"
+      "createdAt": "2026-12-15T02:27:20.784Z"
     },
     {
-      "id": "01M9VQA8XY3Z6MQ43HRMJZA5T2",
+      "id": "01M9VRD7JGCK9Q4W2SGCDG7Q1H",
       "label": "12v",
       "position": 2,
       "image": null,
-      "createdAt": "2026-12-15T02:08:15.295Z"
+      "createdAt": "2026-12-15T02:27:20.784Z"
     },
     {
-      "id": "01M9VQA8XY3Z6MQ43HRMJZA5T3",
+      "id": "01M9VRD7JGCK9Q4W2SGCDG7Q1J",
       "label": "13r",
       "position": 3,
       "image": null,
-      "createdAt": "2026-12-15T02:08:15.295Z"
+      "createdAt": "2026-12-15T02:27:20.784Z"
     }
   ]
 }

@@ -109,9 +109,9 @@ schema('witness', 'Witness', 'witness.json: a witness of the text (specification
   **top('witness'), 'id': ref('id'), 'slug': {'type': 'string'}, 'siglum': {'type': 'string'}, 'name': {'type': 'string'},
   'category': {'enum': ['manuscript', 'inscription', 'edition', 'indirect', 'other']}, 'format': {'enum': ['codex', 'roll', 'sheet', 'unknown', None]},
   'sourceAuthor': NS, 'sourceWork': NS, 'repository': NS, 'settlement': NS, 'shelfmark': NS, 'identifier': NS, 'identifiers': ref('identifiers'), 'dateText': NS, 'material': NS, 'extent': NS,
-  'hands': arr(hand), 'provenance': NS, 'description': NS, 'iiifManifest': NS, 'imageRights': ref('rights'), 'imageAttribution': NS, 'maintainers': arr(ref('account')),
+  'hands': arr(hand), 'provenance': NS, 'description': NS, 'iiifManifest': NS, 'imageRights': {**ref('rights'), 'description': 'The rights statement of the witness\'s images: the one an image without a statement of its own is under (specification 10.3).'}, 'imageAttribution': {**NS, 'description': 'The credit line of the witness\'s images.'}, 'maintainers': arr(ref('account')),
   'createdBy': ref('idOrNull'), 'createdAt': ref('timeOrNull'), 'updatedAt': ref('timeOrNull')}, ['$schema', 'id', 'slug', 'siglum', 'name', 'category']))
-image = {'type': ['object', 'null'], 'properties': {'kind': {'enum': ['upload', 'iiif']}, 'path': NS, 'file': NS, 'iiif': NS, 'width': NI, 'height': NI, 'tiles': NS, 'rights': ref('rights'), 'attribution': NS, 'source': NS}, 'required': ['kind']}
+image = {'type': ['object', 'null'], 'properties': {'kind': {'enum': ['upload', 'iiif']}, 'path': NS, 'file': NS, 'iiif': NS, 'width': NI, 'height': NI, 'tiles': NS, 'rights': {**ref('rights'), 'description': 'The image\'s own rights statement; null where it goes by its witness\'s (specification 10.3).'}, 'attribution': {**NS, 'description': 'The image\'s own credit line, or null.'}, 'source': NS}, 'required': ['kind']}
 schema('pages', 'Pages', 'pages.json: the pages of a witness in order, with their images (specification 4.7).', None,
   ('pages', obj({'id': ref('id'), 'label': {'type': 'string'}, 'position': {'type': 'number'}, 'image': image, 'createdAt': ref('timeOrNull')}, ['id', 'label', 'position'])))
 schema('transcription', 'Transcription', 'transcription.json: a transcription of a witness, with its text (specification 4.8).', obj({

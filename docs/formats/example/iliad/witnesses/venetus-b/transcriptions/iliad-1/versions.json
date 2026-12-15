@@ -2,13 +2,13 @@
   "$schema": "https://varians.eu/formats/2/versions.schema.json",
   "versions": [
     {
-      "id": "01M9VQA93P6A88J1KVX0K66W9B",
+      "id": "01M9VRD7Q4Y0M3PQ9ND5M1394F",
       "number": 1,
       "version": 1,
-      "momentId": "01M9VQA93NJ3XRYPEQTMGGYVAV",
+      "momentId": "01M9VRD7Q2FZ6ME7X3VC7G4XA5",
       "note": null,
-      "personId": "01M9VQA8S2NZDQWSTK3B9FMZ9W",
-      "at": "2026-12-15T02:08:15.475Z",
+      "personId": "01M9VRD7G9VVP5HVFWB3Y71W5A",
+      "at": "2026-12-15T02:27:20.929Z",
       "withdrawn": null
     }
   ]

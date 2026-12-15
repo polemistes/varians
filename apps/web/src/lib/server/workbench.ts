@@ -139,9 +139,6 @@ export interface WorkbenchPageRow {
   width: number | null;
   height: number | null;
   updatedAt: Date;
-  /** The image's rights statement and credit line. */
-  rights: string | null;
-  attribution: string | null;
 }
 
 export interface WorkbenchData {
@@ -182,8 +179,6 @@ export interface WorkbenchData {
     siglum: string;
     name: string;
     hands: WitnessHand[];
-    /** The rights statement and credit line new images of the witness are given. */
-    imageDefaults: { rights: string | null; attribution: string | null };
   };
   pages: WorkbenchPageRow[];
   /** The works the transcription's text is assigned to, in the order they first occur in it. */
@@ -314,7 +309,6 @@ export async function loadWorkbench(
       siglum: witness.siglum,
       name: witness.name,
       hands: witness.hands,
-      imageDefaults: { rights: witness.imageRights, attribution: witness.imageAttribution },
     },
     pages: pageRows,
     works: workRows,
@@ -349,8 +343,6 @@ async function witnessPages(db: Database, witnessId: string): Promise<WorkbenchP
       width: pages.imageWidth,
       height: pages.imageHeight,
       updatedAt: pages.updatedAt,
-      rights: pages.rights,
-      attribution: pages.attribution,
     })
     .from(pages)
     .where(eq(pages.witnessId, witnessId))

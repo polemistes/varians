@@ -52,7 +52,7 @@ A **segment** is one address in a work: Iliad 1.5, a Stephanus section. It is wh
 
 A **witness** is a carrier of the text. Its **category** is manuscript, inscription, edition, indirect or other; the material (papyrus, parchment, paper, or other with free text) and the format (codex, roll, sheet, unknown) are fields of their own, so a papyrus is a manuscript on papyrus. It has a siglum, a name, optional descriptive fields, typed identifiers (Diktyon, Trismegistos, Wikidata, VIAF, URL, other), and a list of **hands**: each with an id, a label, a description, and whether it is the scribe.
 
-A witness has an ordered list of **pages**, each with a label. Fragments are pages. A page may have an image, uploaded and tiled on the server or shown from a library's IIIF server. The IIIF address is set on the Pages screen only. Every image carries a **rights statement** from a fixed list, a credit line and a source; the witness holds defaults for new images, and a IIIF import keeps what the manifest states. An upload without a statement is refused.
+A witness has an ordered list of **pages**, each with a label. Fragments are pages. A page may have an image, uploaded and tiled on the server or shown from a library's IIIF server. The IIIF address is set on the Pages screen only. An image is under a **rights statement** from a fixed list, with a credit line: its own, where it has one; else its witness's, which the witness holds for all its images and which applies, live, to every image without one of its own; else, for an image uploaded here, the installation's data licence. An image shown from a library's IIIF server for which nothing is stated is under none, not being the installation's to license. An image's own statement, credit line and source are set in its Image Properties; nothing asks for a statement, and an upload never waits for one. A IIIF import keeps what the manifest states, and stores nothing where it states nothing. The credit line and the statement stand under the image in the reader only, not on the screens where the work is done, and the cards of the pages do not show them.
 
 A **box** (a zone in the data) is a region of an image linked to one or more tokens, or carrying a feature with no token. Boxes belong to their page.
 
@@ -304,7 +304,7 @@ One **package** format serves every scope (a work, an edition, a transcript, a s
 - The application is AGPL-3.0-or-later; `packages/core` is Apache-2.0; the specification is CC BY 4.0 and its schemas, ODD and RelaxNG are BSD-2-Clause. The footer links the source of the running version.
 - Scholarly records carry the installation's data licence (`DATA_LICENCE`; CC BY-SA 4.0 by default), fixed on a record at its first publication. Registry entries are CC0.
 - **Registration names the licence and asks for nothing.** One line above the button of the form says that what is published here is published under the installation's data licence, as a link to its text, and that making an account means agreeing to that. Nothing is ticked or stored of it, and nothing is held back on it: an account reads, edits and publishes at once. Nothing else on the form speaks of licences, and no screen asks again.
-- An image is copied into archives and packages only when its rights statement allows copying; otherwise only its source address travels.
+- An image is copied into archives and packages unless the statement it is under, chosen for it or for its witness, does not allow copying (In Copyright and the like); then only its source address travels. An uploaded image for which nothing is stated is under the installation's licence and is copied, and keeps that licence as a statement of its own when it goes to an installation with another.
 
 ### 3.16 The dictionaries
 
@@ -398,7 +398,7 @@ Known gaps in what is built:
 - In an edition's TEI a variant at a point between two segments, whose witnesses have words of both, stands once, at the end of the first.
 - A merged or deleted work's archive directory stays on disk.
 - Client-only packages are runtime dependencies, which enlarges the production install.
-- Records published before licences existed have none until published again; images uploaded before rights statements existed stay out of archives until given one.
+- Records published before licences existed have none until published again.
 - A word that the edition and a transcript both divide at the edge of a range copied from the transcript is two words afterwards, to be joined by hand.
 - The window for copying text offers every transcript of the conspectus, also one the person may not see, which the server then refuses.
 - The Work field lists every work of the registry, which will want a search when there are many.

@@ -65,7 +65,7 @@ export const pageStrings = {
     removeImage: 'Remove Image…',
     moveImage: 'Move Image to Another Page…',
     shiftImages: 'Shift Images from Here…',
-    rights: 'Rights of the Image…',
+    properties: 'Image Properties…',
     remove: 'Remove Page…',
     /** Why an item is disabled. */
     busy: 'A change is under way.',
@@ -160,28 +160,36 @@ export const pageStrings = {
         : `${(bytes / (1024 * 1024)).toFixed(bytes < 10 * 1024 * 1024 ? 1 : 0)} MB`,
   },
 
-  /** The rights statement, credit line and source of an image. */
+  /** The rights statement, credit line and source of an image or of a witness's images. */
   rights: {
     statement: 'Rights Statement',
-    choose: 'Choose a statement',
     credit: 'Credit Line',
     source: 'Source',
     sourceHint: 'The address the image was obtained from.',
     notCopyable:
       'An image under this statement is shown here but not copied into archives or downloads.',
-    required: 'Choose the rights statement of the image.',
     notListed: 'Choose a statement from the list.',
     creditTooLong: (max: number) => `A credit line may have at most ${max} characters.`,
     sourceInvalid:
       'Enter a full address beginning with http:// or https://, or leave the source empty.',
-    missing: 'No rights statement',
-    title: (label: string) => `Rights of the Image of ${label}`,
+  },
+
+  /** The window of one image's own properties. */
+  properties: {
+    title: (label: string) => `Properties of the Image of ${label}`,
+    /** The first choice of its statement: none of its own, and what it then goes by. */
+    inherited: (statement: string) => `As the witness: ${statement}`,
+    inheritedNone: 'As the witness: none',
+    /** The installation's licence, which an upload goes by where the witness has no statement. */
+    licence: (name: string) => `${name}, the licence of this installation`,
+    upload: 'Uploaded here',
+    iiif: 'Shown from a IIIF server',
     submit: 'Save',
-    saved: (label: string) => `The rights of the image of ${label} have been saved.`,
+    saved: (label: string) => `The properties of the image of ${label} have been saved.`,
     noImage: (label: string) => `${label} has no image.`,
   },
 
-  /** Giving one page an image, with its rights. */
+  /** Giving one page an image. */
   image: {
     addTitle: (label: string) => `An Image for ${label}`,
     replaceTitle: (label: string) => `Replace the Image of ${label}`,
@@ -352,15 +360,13 @@ export const pageStrings = {
       `Canvas "${label}" has a plain image without a IIIF image service; its page was made without an image.`,
     rights: 'Rights',
     credit: 'Credit Line',
-    noRights: 'The manifest gives no rights statement; the pages are imported without one.',
-    fallbackRights: (label: string) =>
-      `The manifest gives no rights statement; the pages take the witness’s, ${label}.`,
+    noRights: 'The manifest gives no rights statement; the pages go by the witness’s.',
     ownStatements: (n: number) =>
       n === 1
         ? '1 canvas has a statement of its own.'
         : `${n} canvases have a statement of their own.`,
     unlistedRights: (uri: string) =>
-      `The rights statement ${uri} is not among those Varians lists; the pages it covers are imported without a statement, and with the address as their credit line where the manifest gives none.`,
+      `The rights statement ${uri} is not among those Varians lists; the pages it covers go by the witness’s, with the address as their credit line where the manifest gives none.`,
     errors: {
       invalid: 'This is not a IIIF manifest that can be read.',
       unsupported: 'This is not a IIIF Presentation manifest of version 2 or 3.',

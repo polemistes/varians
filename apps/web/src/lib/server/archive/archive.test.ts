@@ -178,11 +178,13 @@ describe('archive', () => {
     expect(bytes.length).toBeGreaterThan(1000);
   });
 
-  it('copies an image only when its rights statement allows it, and names its rights in any case', async () => {
+  it('copies an image only when the statement it is under allows it: its own, else that of its witness, else the licence of the installation', async () => {
     await db.delete(works).where(eq(works.slug, 'iliad'));
     await db.delete(witnesses).where(inArray(witnesses.slug, SLUGS));
     const sample = await seedSample(db, userId);
     const storage = await mkdtemp(path.join(os.tmpdir(), 'varians-images-'));
+    const IN_COPYRIGHT = 'http://rightsstatements.org/vocab/InC/1.0/';
+    const CC_BY = 'https://creativecommons.org/licenses/by/4.0/';
     try {
       const [page] = await db
         .select()
@@ -192,14 +194,10 @@ describe('archive', () => {
         .limit(1);
       await mkdir(path.join(storage, 'originals'), { recursive: true });
       await writeFile(path.join(storage, 'originals', 'a.jpg'), 'not really an image');
+      // Nothing set, on the image or the witness: under the installation's licence, and copied.
       await db
         .update(pages)
-        .set({
-          imageKind: 'upload',
-          imagePath: 'originals/a.jpg',
-          rights: 'http://rightsstatements.org/vocab/InC/1.0/',
-          attribution: 'By courtesy of the library',
-        })
+        .set({ imageKind: 'upload', imagePath: 'originals/a.jpg' })
         .where(eq(pages.id, page!.id));
       const dir = await writeArchive(db, sample.workId, root, { storageRoot: storage });
       const read = async () =>
@@ -209,27 +207,57 @@ describe('archive', () => {
           ) as {
             pages: {
               id: string;
-              image: { file: string | null; rights: string; attribution: string } | null;
+              image: {
+                file: string | null;
+                rights: string | null;
+                attribution: string | null;
+              } | null;
             }[];
           }
         ).pages.find((p) => p.id === page!.id)!;
-      const closed = await read();
-      expect(closed.image).toMatchObject({
-        file: null,
-        rights: 'http://rightsstatements.org/vocab/InC/1.0/',
-        attribution: 'By courtesy of the library',
-      });
-      expect(existsSync(path.join(dir, 'witnesses', 'venetus-a', 'images'))).toBe(false);
-      await db
-        .update(pages)
-        .set({ rights: 'https://creativecommons.org/licenses/by/4.0/' })
-        .where(eq(pages.id, page!.id));
-      await writeArchive(db, sample.workId, root, { storageRoot: storage });
-      const open = await read();
-      expect(open.image!.file).toMatch(/^images\/12r-/);
-      expect(existsSync(path.join(dir, 'witnesses', 'venetus-a', open.image!.file!))).toBe(true);
+      const unset = await read();
+      expect(unset.image).toMatchObject({ rights: null, attribution: null });
+      expect(unset.image!.file).toMatch(/^images\/12r-/);
+      expect(existsSync(path.join(dir, 'witnesses', 'venetus-a', unset.image!.file!))).toBe(true);
       const licences = await readFile(path.join(dir, 'LICENSE.md'), 'utf8');
       expect(licences).toContain('CC0 1.0');
+      expect(licences).toContain("else under its witness's");
+
+      // The witness's statement, set later, applies: In Copyright keeps the image out.
+      await db
+        .update(witnesses)
+        .set({ imageRights: IN_COPYRIGHT, imageAttribution: 'By courtesy of the library' })
+        .where(eq(witnesses.id, sample.witnessIds.A!));
+      await writeArchive(db, sample.workId, root, { storageRoot: storage });
+      const closed = await read();
+      expect(closed.image).toMatchObject({ file: null, rights: null, attribution: null });
+      expect(existsSync(path.join(dir, 'witnesses', 'venetus-a', 'images'))).toBe(false);
+      const witness = JSON.parse(
+        await readFile(path.join(dir, 'witnesses', 'venetus-a', 'witness.json'), 'utf8'),
+      );
+      expect(witness).toMatchObject({
+        imageRights: IN_COPYRIGHT,
+        imageAttribution: 'By courtesy of the library',
+      });
+
+      // A statement of the image's own that allows copying is what counts.
+      await db
+        .update(pages)
+        .set({ rights: CC_BY, attribution: 'Photograph by the editor' })
+        .where(eq(pages.id, page!.id));
+      await writeArchive(db, sample.workId, root, { storageRoot: storage });
+      const own = await read();
+      expect(own.image).toMatchObject({ rights: CC_BY, attribution: 'Photograph by the editor' });
+      expect(own.image!.file).toMatch(/^images\/12r-/);
+
+      // And the witness's, where it allows copying.
+      await db.update(pages).set({ rights: null, attribution: null }).where(eq(pages.id, page!.id));
+      await db
+        .update(witnesses)
+        .set({ imageRights: CC_BY })
+        .where(eq(witnesses.id, sample.witnessIds.A!));
+      await writeArchive(db, sample.workId, root, { storageRoot: storage });
+      expect((await read()).image!.file).toMatch(/^images\/12r-/);
     } finally {
       await rm(storage, { recursive: true, force: true });
     }

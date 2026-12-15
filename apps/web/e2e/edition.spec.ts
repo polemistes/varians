@@ -235,7 +235,6 @@ test('shows the page where a witness’s words stand, mapped to the image or not
   await dialog
     .locator('input[type=file]')
     .setInputFiles({ name: 'venetus-12r.png', mimeType: 'image/png', buffer: png });
-  await dialog.getByLabel(t.rights.statement).selectOption({ label: 'Public Domain Mark' });
   await dialog.getByRole('button', { name: t.image.submit }).click();
   await expect(card.locator('img')).toBeVisible({ timeout: 20_000 });
 
@@ -246,6 +245,8 @@ test('shows the page where a witness’s words stand, mapped to the image or not
   await pane.getByRole('tab', { name: ed.witness.image }).click();
   await expect(pane.getByText('12r', { exact: true })).toBeVisible({ timeout: 15_000 });
   await expect(pane.getByText(ed.witness.noImage)).toHaveCount(0);
+  // The credit line and statement stand under an image in the reader only.
+  await expect(pane.locator('[data-image-credit]')).toHaveCount(0);
   // The arrows browse the witness's pages: 12v has no image.
   await pane.getByRole('button', { name: ed.witness.nextPage }).click();
   await expect(pane.getByText(ed.witness.noImageOf('12v'))).toBeVisible();

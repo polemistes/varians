@@ -9,7 +9,7 @@
  */
 
 import { adoptConjecture as adoptedWords, newId, siteKey } from '@varians/core';
-import { conjectures, createDatabase, pages, users } from '@varians/db';
+import { conjectures, createDatabase, pages, users, witnesses } from '@varians/db';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { eq } from 'drizzle-orm';
@@ -34,7 +34,7 @@ export const EXAMPLE_ORIGIN = 'https://varians.eu';
 
 const EXAMPLE_README = `# The example archive
 
-\`iliad/\` is a complete archive in the Varians Data Format, version 2: the opening of Iliad 1 in three transcribed witnesses and one known from a reported reading, an edition with its apparatus, a conjecture adopted and one not, a note citing the literature, a zone on a page with a small image, an alignment constraint, sites looked at and classed, one place judged minor, review positions, a named moment, a collaborator, and a version of the edition with its note and of each transcript it compares, each in its directory under \`versions/\`.
+\`iliad/\` is a complete archive in the Varians Data Format, version 2: the opening of Iliad 1 in three transcribed witnesses and one known from a reported reading, an edition with its apparatus, a conjecture adopted and one not, a note citing the literature, a zone on a page with a small image under the rights its witness states for its images, an alignment constraint, sites looked at and classed, one place judged minor, review positions, a named moment, a collaborator, and a version of the edition with its note and of each transcript it compares, each in its directory under \`versions/\`.
 
 \`iliad.zip\` is the same work as a package: a BagIt bag with RO-Crate metadata, as one installation sends a work to another.
 
@@ -157,15 +157,16 @@ export async function writeExample(serverUrl: string, outDir: string): Promise<s
         .toFile(path.join(storage, imagePath));
       await db
         .update(pages)
-        .set({
-          imageKind: 'upload',
-          imagePath,
-          imageWidth: 64,
-          imageHeight: 96,
-          rights: 'https://creativecommons.org/publicdomain/zero/1.0/',
-          attribution: 'An example image, made by Varians',
-        })
+        .set({ imageKind: 'upload', imagePath, imageWidth: 64, imageHeight: 96 })
         .where(eq(pages.id, page!.id));
+      // The image goes by the rights its witness states for its images, having none of its own.
+      await db
+        .update(witnesses)
+        .set({
+          imageRights: 'https://creativecommons.org/publicdomain/zero/1.0/',
+          imageAttribution: 'An example image, made by Varians',
+        })
+        .where(eq(witnesses.id, sample.witnessIds.A!));
 
       await rm(outDir, { recursive: true, force: true });
       await mkdir(outDir, { recursive: true });

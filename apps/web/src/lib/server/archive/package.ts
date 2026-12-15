@@ -7,7 +7,7 @@
  * anything is read.
  */
 
-import { licenceInfo, orcidUrl } from '@varians/core';
+import { imageRightsInForce, licenceInfo, orcidUrl } from '@varians/core';
 import {
   editionSigla,
   editions,
@@ -178,6 +178,15 @@ const FORMATS: Record<string, string> = {
   '.webp': 'image/webp',
 };
 
+/** A JSON file of the payload, or null where it is missing or not JSON. */
+async function readJson<T>(file: string): Promise<T | null> {
+  try {
+    return JSON.parse(await readFile(file, 'utf8')) as T;
+  } catch {
+    return null;
+  }
+}
+
 /** The RO-Crate 1.2 metadata of the payload (Data Format 2, 9.2). */
 async function roCrate(
   dataDir: string,
@@ -213,7 +222,15 @@ async function roCrate(
           }
         }
         if (file.endsWith('/pages.json')) {
-          // Images not included are named by their source, with their rights.
+          // Images not included are named by their source, with the rights they are under: their own, else their witness's, else the archive's licence.
+          const witnessDir = path.join(dataDir, path.dirname(file));
+          const witness = await readJson<{
+            imageRights?: string | null;
+            imageAttribution?: string | null;
+          }>(path.join(witnessDir, 'witness.json'));
+          const work = await readJson<{ licence?: string | null }>(
+            path.join(witnessDir, '..', '..', 'work.json'),
+          );
           for (const p of (data.pages as {
             id: string;
             image: {
@@ -227,12 +244,19 @@ async function roCrate(
           }[]) ?? []) {
             if (!p.image || p.image.file) continue;
             const source = p.image.iiif ? `${p.image.iiif}/full/max/0/default.jpg` : p.image.source;
+            const rights = imageRightsInForce(
+              p.image,
+              witness
+                ? { rights: witness.imageRights, attribution: witness.imageAttribution }
+                : null,
+              work?.licence,
+            );
             extra.push({
               '@id': source ?? `#image-${p.id}`,
               '@type': 'ImageObject',
               ...(source ? { contentUrl: source } : {}),
-              ...(p.image.rights ? { license: { '@id': p.image.rights } } : {}),
-              ...(p.image.attribution ? { creditText: p.image.attribution } : {}),
+              ...(rights.rights ? { license: { '@id': rights.rights } } : {}),
+              ...(rights.attribution ? { creditText: rights.attribution } : {}),
             });
           }
         }

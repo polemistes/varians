@@ -118,7 +118,6 @@
         {#if tool === 'upload'}
           <UploadImages
             {lastLabel}
-            defaults={wb.imageDefaults}
             maxBytes={wb.maxUploadBytes}
             base={wb.pagesBase}
             onchanged={changed}
@@ -152,7 +151,6 @@
       <PageGrid
         {pages}
         maxUploadBytes={wb.maxUploadBytes}
-        defaults={wb.imageDefaults}
         readonly={!canMaintain}
         current={wb.pageId}
         base={wb.pagesBase}

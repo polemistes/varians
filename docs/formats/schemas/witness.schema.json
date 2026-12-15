@@ -141,13 +141,15 @@
       ]
     },
     "imageRights": {
-      "$ref": "https://varians.eu/formats/2/common.schema.json#/$defs/rights"
+      "$ref": "https://varians.eu/formats/2/common.schema.json#/$defs/rights",
+      "description": "The rights statement of the witness's images: the one an image without a statement of its own is under (specification 10.3)."
     },
     "imageAttribution": {
       "type": [
         "string",
         "null"
-      ]
+      ],
+      "description": "The credit line of the witness's images."
     },
     "maintainers": {
       "type": "array",

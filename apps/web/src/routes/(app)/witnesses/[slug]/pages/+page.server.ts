@@ -76,7 +76,10 @@ function filesOf(form: FormData, name = 'file'): File[] {
     .filter((value): value is File => value instanceof File && value.size > 0);
 }
 
-/** The rights statement, credit line and source an upload or a page's rights form sends. */
+/**
+ * The image's own rights statement, credit line and source, as Image
+ * Properties sends them; an upload may send them too, and needs none.
+ */
 function rightsOf(form: FormData) {
   return parseImageRights({
     rights: text(form, 'rights'),
@@ -105,7 +108,6 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
       siglum: witness.siglum,
       iiifManifest: witness.iiifManifest,
       roll: witness.category === 'manuscript' && witness.format === 'roll',
-      imageDefaults: { rights: witness.imageRights, attribution: witness.imageAttribution },
     },
     pages,
     maxUploadBytes: DEFAULT_MAX_UPLOAD_BYTES,
@@ -289,30 +291,34 @@ export const actions: Actions = {
     };
   },
 
-  /** The rights statement, credit line and source of a page's image. */
-  rights: async ({ request, locals, params }) => {
+  /** The image's own rights statement, credit line and source; an empty statement makes it go by the witness's. */
+  imageProperties: async ({ request, locals, params }) => {
     const witness = await maintainedWitness(locals, params.slug);
     const form = await readForm(request);
     if (!form)
-      return fail(400, { action: 'rights' as const, ok: false as const, error: t.upload.network });
+      return fail(400, {
+        action: 'imageProperties' as const,
+        ok: false as const,
+        error: t.upload.network,
+      });
     const page = await pageOfWitness(locals.db, witness.id, text(form, 'pageId'));
     if (!page)
       return fail(404, {
-        action: 'rights' as const,
+        action: 'imageProperties' as const,
         ok: false as const,
         error: t.errors.pageNotFound,
       });
     if (!page.imageKind)
       return fail(400, {
-        action: 'rights' as const,
+        action: 'imageProperties' as const,
         ok: false as const,
         pageId: page.id,
-        error: t.rights.noImage(page.label),
+        error: t.properties.noImage(page.label),
       });
     const rights = rightsOf(form);
     if (!rights.ok) {
       return fail(400, {
-        action: 'rights' as const,
+        action: 'imageProperties' as const,
         ok: false as const,
         pageId: page.id,
         error: rights.error,
@@ -322,11 +328,15 @@ export const actions: Actions = {
     const updated = await updatePageRights(locals.db, page.id, rights.value);
     if (!updated)
       return fail(404, {
-        action: 'rights' as const,
+        action: 'imageProperties' as const,
         ok: false as const,
         error: t.errors.pageNotFound,
       });
-    return { action: 'rights' as const, ok: true as const, message: t.rights.saved(page.label) };
+    return {
+      action: 'imageProperties' as const,
+      ok: true as const,
+      message: t.properties.saved(page.label),
+    };
   },
 
   /** The image of one page to another page of the witness; the two change places when both have one. */
@@ -568,7 +578,7 @@ export const actions: Actions = {
     }
     try {
       const existing = await pagesOfWitness(locals.db, witness.id);
-      const found = await previewManifest(manifestUrl, existing, witness.imageRights);
+      const found = await previewManifest(manifestUrl, existing);
       const preview: ManifestPreviewView = {
         url: found.url,
         label: found.label,

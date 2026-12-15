@@ -21,6 +21,7 @@ import { withoutLatin } from '$lib/edition/conventions';
 import { normalizeSiglum } from '../sigla.ts';
 import { markOfBasis } from '../site-marks.ts';
 import {
+  imageRightsInForce,
   isDataLicence,
   licenceCompatible,
   licenceInfo,
@@ -701,6 +702,8 @@ async function importInto(
     } | null;
     maintainers?: { id: string; name: string | null; since?: string | null }[];
     mergedIds?: { id: string; label: string; mergedBy?: string | null; mergedAt?: string | null }[];
+    /** The licence of what has none of its own, uploaded images with no statement among them. */
+    licence?: unknown;
     createdBy?: string | null;
     createdAt?: string | null;
   }>(path.join(dir, 'work.json'));
@@ -996,7 +999,37 @@ async function importInto(
         } | null;
         createdAt?: string;
       }>(path.join(wdir, 'pages.json'), 'pages')) ?? [];
+    const [witnessHere] = await db
+      .select({ imageRights: witnesses.imageRights, imageAttribution: witnesses.imageAttribution })
+      .from(witnesses)
+      .where(eq(witnesses.id, w.id));
+    /**
+     * An image does not change its rights by travelling: one that goes by its
+     * witness's statement or the archive's licence there, and would go by
+     * another statement here (another licence of this installation, another
+     * statement of the witness here), is given the one it came under as its own.
+     */
+    const cameUnder = (image: NonNullable<(typeof pageList)[number]['image']>) => {
+      const own = { kind: image.kind, attribution: image.attribution ?? null };
+      const there = imageRightsInForce(
+        { ...own, rights: normalizeRights(image.rights) },
+        { rights: normalizeRights(w.imageRights), attribution: w.imageAttribution ?? null },
+        isDataLicence(work.licence) ? work.licence : null,
+      );
+      if (there.from !== 'witness' && there.from !== 'licence') return null;
+      const here = imageRightsInForce(
+        own,
+        witnessHere
+          ? { rights: witnessHere.imageRights, attribution: witnessHere.imageAttribution }
+          : null,
+        dataLicence(),
+      );
+      return here.rights === there.rights
+        ? null
+        : { rights: there.rights, attribution: there.attribution };
+    };
     for (const p of pageList) {
+      const kept = p.image ? cameUnder(p.image) : null;
       const values = {
         id: p.id,
         witnessId: w.id,
@@ -1008,8 +1041,8 @@ async function importInto(
         imageWidth: p.image?.width ?? null,
         imageHeight: p.image?.height ?? null,
         tilesPath: storedPath(p.id, p.image?.tiles),
-        rights: normalizeRights(p.image?.rights),
-        attribution: p.image?.attribution ?? null,
+        rights: kept?.rights ?? normalizeRights(p.image?.rights),
+        attribution: kept ? kept.attribution : (p.image?.attribution ?? null),
         imageSource: p.image?.source ?? null,
         createdAt: when(p.createdAt),
       };

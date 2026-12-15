@@ -2,10 +2,11 @@
   /**
    * The pages of a witness in order, as cards, and what can be done to one
    * of them: open it, rename it, move it, give it an image or take its image,
-   * move its image to another page, remove it. Every change goes to a form
-   * action of the witness's pages screen (`base` names it from elsewhere)
-   * and is followed by `onchanged`, which loads the list again. Read only,
-   * the grid only shows the pages and opens them.
+   * move its image to another page, change the image's properties, remove
+   * it. Every change goes to a form action of the witness's pages screen
+   * (`base` names it from elsewhere) and is followed by `onchanged`, which
+   * loads the list again. Read only, the grid only shows the pages and opens
+   * them.
    */
   import { enhance } from '$app/forms';
   import { invalidateAll } from '$app/navigation';
@@ -19,13 +20,12 @@
   import PageImageDialog, { type ImageChoice, type ImageRequest } from './PageImageDialog.svelte';
   import PageViewerDialog from './PageViewerDialog.svelte';
   import RightsFields from './RightsFields.svelte';
-  import type { ImageDefaults, PageView } from './types';
+  import { inheritedChoice } from './rights';
+  import type { PageView } from './types';
 
   interface Props {
     pages: PageView[];
     maxUploadBytes: number;
-    /** The witness's rights statement and credit line for new images. */
-    defaults?: ImageDefaults;
     /** Nothing may be changed. */
     readonly?: boolean;
     /** The id of the page shown in the text, marked on its card. */
@@ -46,7 +46,6 @@
   let {
     pages,
     maxUploadBytes,
-    defaults = { rights: null, attribution: null },
     readonly = false,
     current = null,
     base = '',
@@ -103,22 +102,17 @@
 
   // Images
 
-  /** A page waiting for its image to be chosen, or its rights. */
+  /** A page waiting for its image to be chosen, or for the word on its zones. */
   let imageRequest = $state<ImageRequest | null>(null);
 
   /**
-   * Give a page an image. A file dropped on it goes straight up with the
-   * witness's rights statement when the witness has one and no zones are at
-   * stake; otherwise the dialog asks for the file, the rights or both.
+   * Give a page an image. A file dropped on it goes straight up unless zones
+   * drawn on its present image are at stake; otherwise the dialog asks for
+   * the file, or says what becomes of the zones, or both.
    */
   function requestImage(page: PageView, file: File | null) {
-    if (file && defaults.rights && !(page.imageKind && page.zones > 0)) {
-      void sendImage(page, {
-        file,
-        rights: defaults.rights,
-        attribution: defaults.attribution ?? '',
-        imageSource: '',
-      });
+    if (file && !(page.imageKind && page.zones > 0)) {
+      void sendImage(page, { file });
       return;
     }
     imageRequest = {
@@ -126,8 +120,6 @@
       label: page.label,
       imageKind: page.imageKind,
       zones: page.zones,
-      rights: page.rights,
-      attribution: page.attribution,
       file,
     };
   }
@@ -145,9 +137,6 @@
     const body = new FormData();
     body.append('pageId', page.id);
     body.append('file', file);
-    body.append('rights', choice.rights);
-    body.append('attribution', choice.attribution);
-    body.append('imageSource', choice.imageSource);
     busy[page.id] = { kind: 'uploading', progress: 0 };
     const upload = uploadToAction(
       'replaceImage',
@@ -222,21 +211,28 @@
     shiftDirection = before && !before.imageKind && page.imageKind ? 'earlier' : 'later';
   }
 
-  // The rights of a page's image
+  // The properties of a page's image: its own rights, credit line and source
 
-  let rightsOf = $state<PageView | null>(null);
+  let propertiesOf = $state<PageView | null>(null);
   let rightsDraft = $state('');
   let attributionDraft = $state('');
   let sourceDraft = $state('');
-  let rightsErrors = $state<Record<string, string[] | undefined>>({});
-  let rightsSubmitting = $state(false);
+  let propertiesErrors = $state<Record<string, string[] | undefined>>({});
+  let propertiesSubmitting = $state(false);
 
-  function openRights(page: PageView) {
-    rightsOf = page;
+  function openProperties(page: PageView) {
+    propertiesOf = page;
     rightsDraft = page.rights ?? '';
     attributionDraft = page.attribution ?? '';
     sourceDraft = page.imageSource ?? '';
-    rightsErrors = {};
+    propertiesErrors = {};
+  }
+
+  /** What the window says of the image itself: where it is kept, and its size. */
+  function aboutImage(page: PageView): string {
+    const parts = [page.imageKind === 'iiif' ? t.properties.iiif : t.properties.upload];
+    if (page.width && page.height) parts.push(t.card.size(page.width, page.height));
+    return parts.join(' · ');
   }
 
   // Taking an image away, and removing a page: each asks in the application's window.
@@ -278,7 +274,7 @@
         onreplaceimage={(p) => requestImage(p, null)}
         onmoveimage={openMoveImage}
         onshiftimages={openShift}
-        onrights={openRights}
+        onproperties={openProperties}
         onremoveimage={(p) => (unimaging = p)}
         onremove={openRemove}
         ondropimage={requestImage}
@@ -292,67 +288,64 @@
 {#if !readonly}
   <PageImageDialog
     bind:request={imageRequest}
-    {defaults}
     maxBytes={maxUploadBytes}
     onconfirm={(request, choice) => void sendImage(request, choice)}
   />
 
   <Dialog
     bind:open={
-      () => rightsOf !== null,
+      () => propertiesOf !== null,
       (open) => {
-        if (!open) rightsOf = null;
+        if (!open) propertiesOf = null;
       }
     }
-    title={rightsOf ? t.rights.title(rightsOf.label) : ''}
+    title={propertiesOf ? t.properties.title(propertiesOf.label) : ''}
     size="md"
   >
-    {#if rightsOf}
-      {@const page = rightsOf}
+    {#if propertiesOf}
+      {@const page = propertiesOf}
       <form
-        id="rights-form"
+        id="properties-form"
         method="post"
-        action={actionUrl('rights', base)}
+        action={actionUrl('imageProperties', base)}
         novalidate
-        use:enhance={({ cancel }) => {
-          if (!rightsDraft) {
-            rightsErrors = { rights: [t.rights.required] };
-            cancel();
-            return;
-          }
-          rightsSubmitting = true;
+        class="flex flex-col gap-4"
+        use:enhance={() => {
+          propertiesSubmitting = true;
           return async ({ result }) => {
-            rightsSubmitting = false;
+            propertiesSubmitting = false;
             if (result.type === 'success') {
-              rightsOf = null;
+              propertiesOf = null;
               await onchanged();
               succeeded(result.data);
             } else if (
               result.type === 'failure' &&
               (result.data as { errors?: Record<string, string[]> } | undefined)?.errors
             ) {
-              rightsErrors = (result.data as { errors: Record<string, string[]> }).errors;
+              propertiesErrors = (result.data as { errors: Record<string, string[]> }).errors;
             } else {
-              rightsOf = null;
+              propertiesOf = null;
               toasts.error(failureMessage(result));
             }
           };
         }}
       >
         <input type="hidden" name="pageId" value={page.id} />
+        <p class="text-sm text-ink-soft tabular-nums" data-image-about>{aboutImage(page)}</p>
         <RightsFields
           bind:rights={rightsDraft}
           bind:attribution={attributionDraft}
           bind:source={sourceDraft}
-          required
-          errors={rightsErrors}
+          emptyLabel={inheritedChoice(page.inherited)}
+          inheritedRights={page.inherited?.rights ?? null}
+          errors={propertiesErrors}
         />
       </form>
     {/if}
     {#snippet footer()}
-      <Button onclick={() => (rightsOf = null)}>{s.common.cancel}</Button>
-      <Button type="submit" form="rights-form" variant="primary" loading={rightsSubmitting}
-        >{t.rights.submit}</Button
+      <Button onclick={() => (propertiesOf = null)}>{s.common.cancel}</Button>
+      <Button type="submit" form="properties-form" variant="primary" loading={propertiesSubmitting}
+        >{t.properties.submit}</Button
       >
     {/snippet}
   </Dialog>

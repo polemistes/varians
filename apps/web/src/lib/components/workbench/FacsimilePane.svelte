@@ -18,11 +18,6 @@
   import { rectOf, type Id, type Rect, type ZoneGeometry } from '@varians/core';
   import FacsimileViewer from '$lib/components/facsimile/FacsimileViewer.svelte';
   import BoxGroup from '$lib/components/facsimile/BoxGroup.svelte';
-  import ImageCredit from '$lib/components/facsimile/ImageCredit.svelte';
-  import PageImageDialog, {
-    type ImageChoice,
-    type ImageRequest,
-  } from '$lib/components/pages/PageImageDialog.svelte';
   import {
     Button,
     Checkbox,
@@ -598,35 +593,14 @@
     if (file) void giveImage(file);
   }
 
-  /** A file for a page without an image, waiting for its rights statement when the witness has no default. */
-  let imageRequest = $state<ImageRequest | null>(null);
-
+  /** A file for the page shown, which has no image: it goes up at once, under the witness's rights. */
   function giveImage(file: File) {
     const target = page;
     if (!target || !wb.canMaintainWitness) return;
-    const defaults = wb.imageDefaults;
-    if (defaults.rights) {
-      void sendImage(target.id, {
-        file,
-        rights: defaults.rights,
-        attribution: defaults.attribution ?? '',
-        imageSource: '',
-      });
-      return;
-    }
-    imageRequest = {
-      id: target.id,
-      label: target.label,
-      imageKind: null,
-      zones: 0,
-      rights: null,
-      attribution: null,
-      file,
-    };
+    void sendImage(target.id, file);
   }
 
-  async function sendImage(pageId: string, choice: ImageChoice) {
-    const { file } = choice;
+  async function sendImage(pageId: string, file: File) {
     if (!isImageFile(file)) {
       toasts.error(pageStrings.upload.notImage);
       return;
@@ -638,9 +612,6 @@
     const body = new FormData();
     body.append('pageId', pageId);
     body.append('file', file);
-    body.append('rights', choice.rights);
-    body.append('attribution', choice.attribution);
-    body.append('imageSource', choice.imageSource);
     upload = { progress: 0, processing: false };
     const result = await uploadToAction(
       'replaceImage',
@@ -938,22 +909,8 @@
         </FacsimileViewer>
       {/if}
     </div>
-    <ImageCredit
-      rights={page.rights}
-      attribution={page.attribution}
-      class="shrink-0 truncate border-t border-line px-3 py-1"
-    />
   {/if}
 </div>
-
-{#if wb.canMaintainWitness}
-  <PageImageDialog
-    bind:request={imageRequest}
-    defaults={wb.imageDefaults}
-    maxBytes={wb.maxUploadBytes}
-    onconfirm={(request, choice) => void sendImage(request.id, choice)}
-  />
-{/if}
 
 <Dialog
   bind:open={confirmAll}

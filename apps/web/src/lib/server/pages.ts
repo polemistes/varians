@@ -14,15 +14,19 @@
  * consistent when two maintainers work at once.
  */
 
-import { newId, normalizeRights, rightsStatement } from '@varians/core';
+import {
+  imageRightsInForce,
+  newId,
+  normalizeRights,
+  rightsStatement,
+  type ImageRightsInForce,
+} from '@varians/core';
 import {
   and,
   asc,
   count,
   eq,
   inArray,
-  isNotNull,
-  isNull,
   max,
   pages,
   sql,
@@ -68,6 +72,7 @@ import {
   UploadError,
   acceptUpload,
 } from '$lib/server/images/tiles';
+import { dataLicence } from '$lib/server/settings';
 import { pageStrings } from '$lib/strings/pages';
 import { conformTranscription, wordsOnPage, type ConformOutcome } from '$lib/server/conform';
 
@@ -431,10 +436,13 @@ export const MAX_ATTRIBUTION_LENGTH = 500;
 /** The longest source address taken. */
 export const MAX_SOURCE_LENGTH = 2000;
 
-/** What an image carries besides itself: its rights statement, the credit line asked for, and where it was obtained. */
+/**
+ * What an image carries besides itself: its own rights statement and credit
+ * line, where they differ from its witness's, and where it was obtained.
+ */
 export interface ImageRights {
-  /** One of the listed statements (IMAGE_RIGHTS), by its address. */
-  rights: string;
+  /** One of the listed statements (IMAGE_RIGHTS), by its address; null where the image goes by its witness's. */
+  rights: string | null;
   attribution: string | null;
   imageSource: string | null;
 }
@@ -466,13 +474,15 @@ function oneLine(value: string | null | undefined): string | null {
 }
 
 /**
- * Checks a rights statement, credit line and source: the statement must be
- * one of the listed ones (in any of the forms `normalizeRights` reads), the
- * credit line not too long, the source empty or an http(s) address.
+ * Checks an image's own rights statement, credit line and source, none of
+ * which is required: the statement empty or one of the listed ones (in any
+ * of the forms `normalizeRights` reads), the credit line not too long, the
+ * source empty or an http(s) address.
  */
 export function parseImageRights(input: ImageRightsInput): ImageRightsResult {
-  const rights = normalizeRights(input.rights ?? null);
-  if (!rights) return { ok: false, field: 'rights', error: pageStrings.rights.required };
+  const given = oneLine(input.rights);
+  const rights = given ? normalizeRights(given) : null;
+  if (given && !rights) return { ok: false, field: 'rights', error: pageStrings.rights.notListed };
   const attribution = oneLine(input.attribution);
   if (attribution && attribution.length > MAX_ATTRIBUTION_LENGTH) {
     return {
@@ -496,9 +506,10 @@ function checkedRights(input: ImageRightsInput): ImageRights {
 }
 
 /**
- * Changes the rights statement, credit line and source of a page's image.
- * Throws PageError('invalid-rights') for a statement that is missing or not
- * listed. Null when the page does not exist.
+ * Changes the image's own rights statement, credit line and source; an
+ * empty statement makes the image go by its witness's. Throws
+ * PageError('invalid-rights') for a statement that is not listed. Null when
+ * the page does not exist.
  */
 export async function updatePageRights(
   db: Database,
@@ -510,21 +521,22 @@ export async function updatePageRights(
   return row ?? null;
 }
 
-export interface WitnessImageDefaults {
+/** The rights of a witness's images: those an image goes by where it has no statement of its own. */
+export interface WitnessImageRights {
   /** A listed statement, or null for none. */
   imageRights: string | null;
   imageAttribution: string | null;
 }
 
-export type WitnessDefaultsResult =
-  | { ok: true; value: WitnessImageDefaults }
+export type WitnessImageRightsResult =
+  | { ok: true; value: WitnessImageRights }
   | { ok: false; field: 'imageRights' | 'imageAttribution'; error: string };
 
-/** Checks a witness's defaults for its images: the statement empty or listed, the credit line not too long. */
-export function parseWitnessImageDefaults(input: {
+/** Checks the rights of a witness's images: the statement empty or listed, the credit line not too long. */
+export function parseWitnessImageRights(input: {
   imageRights?: string | null;
   imageAttribution?: string | null;
-}): WitnessDefaultsResult {
+}): WitnessImageRightsResult {
   const given = oneLine(input.imageRights);
   const imageRights = given ? normalizeRights(given) : null;
   if (given && !imageRights)
@@ -540,47 +552,35 @@ export function parseWitnessImageDefaults(input: {
   return { ok: true, value: { imageRights, imageAttribution } };
 }
 
-/** How many pages of a witness have an image without a rights statement. */
-export async function pagesWithoutRights(db: Db, witnessId: string): Promise<number> {
-  const [row] = await db
-    .select({ n: count() })
-    .from(pages)
-    .where(and(eq(pages.witnessId, witnessId), isNotNull(pages.imageKind), isNull(pages.rights)));
-  return row?.n ?? 0;
-}
-
 /**
- * Stores the defaults new images of a witness are given, and with `apply`
- * gives them to its pages whose image has no rights statement yet (a page's
- * own credit line is kept where it has one). Returns how many pages took
- * them. Throws PageError('invalid-rights') for a statement not listed.
+ * Stores the rights of a witness's images, which every image of it without
+ * a statement of its own goes by from then on. Throws
+ * PageError('invalid-rights') for a statement not listed.
  */
-export async function setWitnessImageDefaults(
+export async function setWitnessImageRights(
   db: Database,
   witnessId: string,
   input: { imageRights?: string | null; imageAttribution?: string | null },
-  apply = false,
-): Promise<number> {
-  const parsed = parseWitnessImageDefaults(input);
+): Promise<void> {
+  const parsed = parseWitnessImageRights(input);
   if (!parsed.ok) throw new PageError('invalid-rights', parsed.error);
-  const { imageRights, imageAttribution } = parsed.value;
-  return db.transaction(async (tx) => {
-    await lockWitness(tx, witnessId);
-    await tx
-      .update(witnesses)
-      .set({ imageRights, imageAttribution })
-      .where(eq(witnesses.id, witnessId));
-    if (!apply || !imageRights) return 0;
-    const updated = await tx
-      .update(pages)
-      .set({
-        rights: imageRights,
-        attribution: sql`coalesce(${pages.attribution}, ${imageAttribution})`,
-      })
-      .where(and(eq(pages.witnessId, witnessId), isNotNull(pages.imageKind), isNull(pages.rights)))
-      .returning({ id: pages.id });
-    return updated.length;
-  });
+  await db.update(witnesses).set(parsed.value).where(eq(witnesses.id, witnessId));
+}
+
+/**
+ * The rights an image of a witness is under: its own statement and credit
+ * line, else its witness's, else for an upload the installation's data
+ * licence (imageRightsInForce).
+ */
+export function rightsInForce(
+  page: Pick<Page, 'imageKind' | 'rights' | 'attribution'>,
+  witness: Pick<Witness, 'imageRights' | 'imageAttribution'> | null,
+): ImageRightsInForce {
+  return imageRightsInForce(
+    { kind: page.imageKind, rights: page.rights, attribution: page.attribution },
+    witness ? { rights: witness.imageRights, attribution: witness.imageAttribution } : null,
+    dataLicence(),
+  );
 }
 
 /** The label of a listed statement, or null. */
@@ -598,16 +598,16 @@ export interface UploadOptions {
 /**
  * Gives a page an uploaded image: the original is stored and tiled (throws
  * UploadError when the file is not an acceptable image) and the page records
- * it with its rights statement, credit line and source, replacing whatever
- * image it had. Throws PageError('invalid-rights') before anything is stored
- * when the statement is missing or not listed. Null when the page does not
- * exist.
+ * it, replacing whatever image it had, with the rights of its own given, if
+ * any; without them it goes by its witness's. Throws
+ * PageError('invalid-rights') before anything is stored when a statement
+ * given is not listed. Null when the page does not exist.
  */
 export async function attachUpload(
   db: Database,
   pageId: string,
   file: File | Buffer | Uint8Array,
-  rights: ImageRightsInput,
+  rights: ImageRightsInput = {},
   storageRoot: string = storageDir(),
   options: UploadOptions = {},
 ): Promise<Page | null> {
@@ -640,16 +640,17 @@ export async function attachUpload(
 }
 
 /**
- * A new page at the end of the witness with an uploaded image and its
- * rights. The rights and the image are checked first, so that a missing
- * statement or a file that is not an image makes no page.
+ * A new page at the end of the witness with an uploaded image, and the
+ * rights of its own given, if any. The rights and the image are checked
+ * first, so that a statement not listed or a file that is not an image
+ * makes no page.
  */
 export async function addImagePage(
   db: Database,
   witnessId: string,
   label: string,
   file: File | Buffer | Uint8Array,
-  rights: ImageRightsInput,
+  rights: ImageRightsInput = {},
   storageRoot: string = storageDir(),
   options: UploadOptions = {},
 ): Promise<Page> {
@@ -931,9 +932,6 @@ export interface ManifestRights {
   attribution: string | null;
   /** Canvases whose own statement differs from the manifest's. */
   ownStatements: number;
-  /** The witness's statement, which pages take when the manifest gives none. */
-  fallback: string | null;
-  fallbackLabel: string | null;
 }
 
 export interface ManifestPreview {
@@ -959,14 +957,11 @@ type ExistingPage = Pick<Page, 'label' | 'imageKind' | 'imageIiif'>;
 /**
  * Reads a manifest for the import dialog: its canvases with thumbnails (the
  * first few), how many there are, its rights, and, given the pages a witness
- * has, how many of them are already there. `fallback` is the witness's
- * default statement, which pages take when the manifest gives none. Throws
- * ManifestError.
+ * has, how many of them are already there. Throws ManifestError.
  */
 export async function previewManifest(
   url: string,
   existing: ExistingPage[] = [],
-  fallback: string | null = null,
 ): Promise<ManifestPreview> {
   const manifest = await loadManifest(url);
   const manifestRights = normalizeRights(manifest.rights ?? null);
@@ -1017,8 +1012,6 @@ export async function previewManifest(
       unlisted: manifest.rights && !manifestRights ? manifest.rights : null,
       attribution: manifest.attribution ?? null,
       ownStatements,
-      fallback: normalizeRights(fallback),
-      fallbackLabel: rightsLabel(normalizeRights(fallback)),
     },
     warnings: [...manifest.warnings, ...manifestRightsWarnings(manifest)],
   };
@@ -1086,10 +1079,10 @@ export function mergeOrder(previous: string[], sequence: string[], taken: Set<st
  * an image takes the image of the canvas with its label; the new pages are
  * placed in the manifest's order around the pages already there. With
  * `replace`, the pages nothing refers to are removed first, then the same.
- * Each page with an image keeps the rights of its canvas (canvasRights), or
- * takes the witness's defaults when the manifest states none, and the
- * manifest's URL as its source. The manifest's URL is stored on the
- * witness. Throws ManifestError.
+ * Each page with an image keeps the rights of its canvas (canvasRights),
+ * and where the manifest states none has none of its own, going by the
+ * witness's; its source is the manifest's URL. The manifest's URL is stored
+ * on the witness. Throws ManifestError.
  */
 export async function importManifest(
   db: Database,
@@ -1104,20 +1097,10 @@ export async function importManifest(
 
   const summary = await db.transaction(async (tx) => {
     await lockWitness(tx, witnessId);
-    const [defaults] = await tx
-      .select({ rights: witnesses.imageRights, attribution: witnesses.imageAttribution })
-      .from(witnesses)
-      .where(eq(witnesses.id, witnessId));
-    const fallback = normalizeRights(defaults?.rights ?? null);
-    /** A canvas's rights, credit line and source: the manifest's, else the witness's defaults when the manifest states nothing. */
+    /** A canvas's rights and credit line as the manifest states them, and the manifest as its source. */
     const rightsFor = (canvas: IiifCanvas) => {
       const found = canvasRights(manifest, canvas);
-      const useDefault = !found.rights && !found.unlisted && fallback !== null;
-      return {
-        rights: found.rights ?? (useDefault ? fallback : null),
-        attribution: found.attribution ?? (useDefault ? (defaults?.attribution ?? null) : null),
-        imageSource: manifestUrl,
-      };
+      return { rights: found.rights, attribution: found.attribution, imageSource: manifestUrl };
     };
     let existing = await pagesOfWitness(tx, witnessId);
 
@@ -1335,11 +1318,19 @@ export function thumbnailOf(page: ImageFields): string | null {
   return null;
 }
 
-/** The pages of a witness as the screens show them: in order, with thumbnails, viewer sources and what refers to them. */
+/**
+ * The pages of a witness as the screens show them: in order, with
+ * thumbnails, viewer sources and what refers to them, and each image's own
+ * rights with those it goes by where it has none of its own.
+ */
 export async function pageViewsOf(db: Db, witnessId: string): Promise<PageView[]> {
-  const [rows, references] = await Promise.all([
+  const [rows, references, [witness]] = await Promise.all([
     pagesOfWitness(db, witnessId),
     referenceCounts(db, witnessId),
+    db
+      .select({ imageRights: witnesses.imageRights, imageAttribution: witnesses.imageAttribution })
+      .from(witnesses)
+      .where(eq(witnesses.id, witnessId)),
   ]);
   return rows.map((page, i) => ({
     id: page.id,
@@ -1357,6 +1348,12 @@ export async function pageViewsOf(db: Db, witnessId: string): Promise<PageView[]
     rights: page.rights,
     attribution: page.attribution,
     imageSource: page.imageSource,
+    inherited: page.imageKind
+      ? rightsInForce(
+          { imageKind: page.imageKind, rights: null, attribution: null },
+          witness ?? null,
+        )
+      : null,
   }));
 }
 

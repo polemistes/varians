@@ -9,7 +9,6 @@
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import ListOrdered from '@lucide/svelte/icons/list-ordered';
   import { isNotTranscribed, type Item, type ZoneGeometry } from '@varians/core';
-  import ImageCredit from '$lib/components/facsimile/ImageCredit.svelte';
   import { IconButton, Select, Spinner, Tabs, type Tab } from '$lib/components/ui';
   import type { FacsimileSource, FacsimileZone } from '$lib/facsimile/types';
   import { gapSign } from '$lib/reader/marks';
@@ -100,8 +99,6 @@
         label: string;
         source: FacsimileSource;
         zones: FacsimileZone[];
-        rights: string | null;
-        attribution: string | null;
       };
   let image = $state<Shown>({ kind: 'none' });
   let imageLoading = $state(false);
@@ -180,8 +177,6 @@
             id: string;
             label: string;
             source: FacsimileSource | null;
-            rights?: string | null;
-            attribution?: string | null;
           }[];
         }) => {
           const page = data.pages.find((p) => p.id === pageId);
@@ -199,8 +194,6 @@
             pageId,
             source: page.source,
             label: page.label,
-            rights: page.rights ?? null,
-            attribution: page.attribution ?? null,
             zones: data.zones.map((z) => ({
               id: z.id,
               geometry: z.geometry,
@@ -409,12 +402,5 @@
         </div>
       {/if}
     </div>
-    {#if image.kind === 'image' && !imageLoading}
-      <ImageCredit
-        rights={image.rights}
-        attribution={image.attribution}
-        class="shrink-0 truncate border-t border-line px-3 py-1"
-      />
-    {/if}
   {/if}
 </div>

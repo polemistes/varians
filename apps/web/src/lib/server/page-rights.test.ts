@@ -1,19 +1,29 @@
 /**
- * The form actions that take rights of images: uploads refused
- * without a statement, the rights of a page, and the witness's defaults,
+ * The form actions that take rights of images: uploads, which ask for
+ * none, the properties of an image, and the rights of a witness's images,
  * each for the maintainers of the witness only.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import sharp from 'sharp';
 import type pg from 'pg';
-import { newId } from '@varians/core';
-import { createDatabase, eq, pages, users, witnesses, type Database } from '@varians/db';
+import { licenceInfo, newId } from '@varians/core';
+import {
+  createDatabase,
+  eq,
+  pages,
+  transcriptions,
+  users,
+  witnesses,
+  type Database,
+} from '@varians/db';
 import type { CurrentUser } from '$lib/types';
 import { pageStrings } from '$lib/strings/pages';
 import { actions as editActions } from '../../routes/(app)/witnesses/[slug]/edit/+page.server';
 import { actions as pageActions } from '../../routes/(app)/witnesses/[slug]/pages/+page.server';
+import { GET as zonesOfPage } from '../../routes/api/transcriptions/[id]/zones/+server';
 import { removePageFiles, storageDir } from './images/storage';
 import { addPages, attachUpload, pagesOfWitness } from './pages';
+import { dataLicence } from './settings';
 
 const url = process.env.DATABASE_URL_TEST ?? 'postgres://varians@127.0.0.1:54329/varians_test';
 const CC_BY = 'https://creativecommons.org/licenses/by/4.0/';
@@ -93,64 +103,50 @@ afterAll(async () => {
 });
 
 describe('uploads', () => {
-  it('refuses new pages from images without a rights statement, and keeps the one given', async () => {
-    const refused = await run(pageActions.upload, owner, { file: await image(), label: 'f1r' });
-    expect(refused).toMatchObject({ status: 400, data: { error: pageStrings.rights.required } });
+  it('make new pages from images without asking for rights, and refuse only a statement not listed', async () => {
     const unlisted = await run(pageActions.upload, owner, {
       file: await image(),
       label: 'f1r',
       rights: 'https://example.org/licence',
     });
-    expect(unlisted).toMatchObject({ status: 400 });
+    expect(unlisted).toMatchObject({ status: 400, data: { error: pageStrings.rights.notListed } });
     expect(await pagesOfWitness(db, ids.witness)).toHaveLength(0);
 
-    const added = await run(pageActions.upload, owner, {
-      file: await image(),
-      label: 'f1r',
-      rights: CC_BY,
-      attribution: 'Library',
-      imageSource: 'https://library.example.org/f1r',
-    });
+    const added = await run(pageActions.upload, owner, { file: await image(), label: 'f1r' });
     expect(added).toMatchObject({ ok: true, labels: ['f1r'] });
     const [page] = await pagesOfWitness(db, ids.witness);
     expect(page).toMatchObject({
       label: 'f1r',
       imageKind: 'upload',
-      rights: CC_BY,
-      attribution: 'Library',
-      imageSource: 'https://library.example.org/f1r',
+      rights: null,
+      attribution: null,
+      imageSource: null,
     });
   });
 
-  it('refuses an image for a page without a rights statement', async () => {
+  it('give a page an image without asking for rights', async () => {
     const [page] = await addPages(db, ids.witness, ['f1v']);
-    const refused = await run(pageActions.replaceImage, owner, {
-      pageId: page!.id,
-      file: await image(),
-    });
-    expect(refused).toMatchObject({ status: 400, data: { error: pageStrings.rights.required } });
     const accepted = await run(pageActions.replaceImage, owner, {
       pageId: page!.id,
       file: await image(),
-      rights: IN_COPYRIGHT,
     });
     expect(accepted).toMatchObject({ ok: true });
     const [row] = await db.select().from(pages).where(eq(pages.id, page!.id));
-    expect(row).toMatchObject({ imageKind: 'upload', rights: IN_COPYRIGHT, attribution: null });
+    expect(row).toMatchObject({ imageKind: 'upload', rights: null, attribution: null });
   });
 
   it('lets no one but the maintainers upload', async () => {
     await expect(
-      run(pageActions.upload, stranger, { file: await image(), label: 'x', rights: CC_BY }),
+      run(pageActions.upload, stranger, { file: await image(), label: 'x' }),
     ).rejects.toMatchObject({ status: 403 });
     await expect(
-      run(pageActions.upload, null, { file: await image(), label: 'x', rights: CC_BY }),
+      run(pageActions.upload, null, { file: await image(), label: 'x' }),
     ).rejects.toMatchObject({ status: 303 });
   });
 });
 
-describe('the rights of a page', () => {
-  it('changes them for the maintainers, and refuses everyone else', async () => {
+describe('the properties of an image', () => {
+  it('changes its own rights for the maintainers, clears them, and refuses everyone else', async () => {
     const [page] = await addPages(db, ids.witness, ['f2r']);
     await attachUpload(
       db,
@@ -166,17 +162,24 @@ describe('the rights of a page', () => {
       imageSource: 'https://example.org/f2r',
     };
 
-    await expect(run(pageActions.rights, stranger, fields)).rejects.toMatchObject({ status: 403 });
-    await expect(run(pageActions.rights, null, fields)).rejects.toMatchObject({ status: 303 });
+    await expect(run(pageActions.imageProperties, stranger, fields)).rejects.toMatchObject({
+      status: 403,
+    });
+    await expect(run(pageActions.imageProperties, null, fields)).rejects.toMatchObject({
+      status: 303,
+    });
     let [row] = await db.select().from(pages).where(eq(pages.id, page!.id));
     expect(row).toMatchObject({ rights: CC_BY, attribution: null });
 
-    const missing = await run(pageActions.rights, owner, { ...fields, rights: '' });
-    expect(missing).toMatchObject({
-      status: 400,
-      data: { errors: { rights: [pageStrings.rights.required] } },
+    const unlisted = await run(pageActions.imageProperties, owner, {
+      ...fields,
+      rights: 'https://example.org/licence',
     });
-    const badSource = await run(pageActions.rights, owner, {
+    expect(unlisted).toMatchObject({
+      status: 400,
+      data: { errors: { rights: [pageStrings.rights.notListed] } },
+    });
+    const badSource = await run(pageActions.imageProperties, owner, {
       ...fields,
       imageSource: 'not an address',
     });
@@ -185,12 +188,27 @@ describe('the rights of a page', () => {
       data: { errors: { imageSource: [pageStrings.rights.sourceInvalid] } },
     });
 
-    const saved = await run(pageActions.rights, owner, fields);
-    expect(saved).toMatchObject({ ok: true, message: pageStrings.rights.saved('f2r') });
+    const saved = await run(pageActions.imageProperties, owner, fields);
+    expect(saved).toMatchObject({ ok: true, message: pageStrings.properties.saved('f2r') });
     [row] = await db.select().from(pages).where(eq(pages.id, page!.id));
     expect(row).toMatchObject({
       rights: IN_COPYRIGHT,
       attribution: 'Holder',
+      imageSource: 'https://example.org/f2r',
+    });
+
+    // No statement: the image goes by its witness's again.
+    const cleared = await run(pageActions.imageProperties, owner, {
+      pageId: page!.id,
+      rights: '',
+      attribution: '',
+      imageSource: 'https://example.org/f2r',
+    });
+    expect(cleared).toMatchObject({ ok: true });
+    [row] = await db.select().from(pages).where(eq(pages.id, page!.id));
+    expect(row).toMatchObject({
+      rights: null,
+      attribution: null,
       imageSource: 'https://example.org/f2r',
     });
   });
@@ -198,28 +216,21 @@ describe('the rights of a page', () => {
   it('refuses a page without an image, and a page of another witness', async () => {
     const [bare] = await addPages(db, ids.witness, ['f3r']);
     const [elsewhere] = await addPages(db, ids.other, ['f1r']);
-    expect(await run(pageActions.rights, owner, { pageId: bare!.id, rights: CC_BY })).toMatchObject(
-      { status: 400 },
-    );
     expect(
-      await run(pageActions.rights, owner, { pageId: elsewhere!.id, rights: CC_BY }),
+      await run(pageActions.imageProperties, owner, { pageId: bare!.id, rights: CC_BY }),
+    ).toMatchObject({ status: 400 });
+    expect(
+      await run(pageActions.imageProperties, owner, { pageId: elsewhere!.id, rights: CC_BY }),
     ).toMatchObject({ status: 404 });
   });
 });
 
-describe('the defaults of a witness', () => {
-  it('stores them for the maintainers, and gives them to the images without a statement when asked', async () => {
+describe("the rights of a witness's images", () => {
+  it('stores them for the maintainers, and writes nothing onto the images', async () => {
     const [bare] = await addPages(db, ids.other, ['f2r']);
-    await attachUpload(
-      db,
-      bare!.id,
-      new Uint8Array(await (await image()).arrayBuffer()),
-      { rights: CC_BY },
-      root,
-    );
-    await db.update(pages).set({ rights: null }).where(eq(pages.id, bare!.id));
+    await attachUpload(db, bare!.id, new Uint8Array(await (await image()).arrayBuffer()), {}, root);
     const otherSlug = `w-${ids.other}`;
-    const fields = { imageRights: IN_COPYRIGHT, imageAttribution: 'Our photographs', apply: 'on' };
+    const fields = { imageRights: IN_COPYRIGHT, imageAttribution: 'Our photographs' };
 
     await expect(run(editActions.images, stranger, fields, otherSlug)).rejects.toMatchObject({
       status: 403,
@@ -243,6 +254,42 @@ describe('the defaults of a witness', () => {
       imageAttribution: 'Our photographs',
     });
     const [row] = await db.select().from(pages).where(eq(pages.id, bare!.id));
-    expect(row).toMatchObject({ rights: IN_COPYRIGHT, attribution: 'Our photographs' });
+    expect(row).toMatchObject({ rights: null, attribution: null });
+  });
+});
+
+describe('what the reader is told', () => {
+  it("gives each image under the page the rights it is under, its witness's where it has none of its own", async () => {
+    const [page] = await addPages(db, ids.witness, ['f9r']);
+    await attachUpload(db, page!.id, new Uint8Array(await (await image()).arrayBuffer()), {}, root);
+    const transcription = newId();
+    await db
+      .insert(transcriptions)
+      .values({ id: transcription, witnessId: ids.witness, name: 'Reader', ownerId: ids.owner });
+    const shown = async () => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const response = (await (zonesOfPage as any)({
+        locals: { db, user: owner },
+        params: { id: transcription },
+        url: new URL(`http://localhost/zones?page=${page!.id}`),
+      })) as Response;
+      const body = (await response.json()) as {
+        pages: { id: string; rights: string | null; attribution: string | null }[];
+      };
+      return body.pages.find((p) => p.id === page!.id);
+    };
+    // Nothing set anywhere: an upload is under the installation's licence.
+    expect(await shown()).toMatchObject({
+      rights: licenceInfo(dataLicence())!.url,
+      attribution: null,
+    });
+    await db
+      .update(witnesses)
+      .set({ imageRights: IN_COPYRIGHT, imageAttribution: 'The Library' })
+      .where(eq(witnesses.id, ids.witness));
+    expect(await shown()).toMatchObject({ rights: IN_COPYRIGHT, attribution: 'The Library' });
+    await db.update(pages).set({ rights: CC_BY, attribution: null }).where(eq(pages.id, page!.id));
+    expect(await shown()).toMatchObject({ rights: CC_BY, attribution: null });
+    await db.delete(transcriptions).where(eq(transcriptions.id, transcription));
   });
 });

@@ -4,7 +4,7 @@
   import type { SubmitFunction } from '@sveltejs/kit';
   import RightsFields from '$lib/components/pages/RightsFields.svelte';
   import { PageFrame } from '$lib/components/shell';
-  import { Button, Checkbox, toasts } from '$lib/components/ui';
+  import { Button, toasts } from '$lib/components/ui';
   import { FormSection, MaintainersEditor, WitnessFields } from '$lib/components/registry';
   import { registry as t } from '$lib/strings/registry';
   import type { PageProps } from './$types';
@@ -25,7 +25,7 @@
 
   let saving = $state(false);
 
-  // The defaults for images
+  // The rights of the witness's images
   const imagesFailed = $derived(
     form && 'form' in form && form.form === 'images' && 'errors' in form ? form : null,
   );
@@ -34,17 +34,14 @@
   );
   let imageRights = $state(untrack(() => data.images.imageRights));
   let imageAttribution = $state(untrack(() => data.images.imageAttribution));
-  let applyToPages = $state(false);
   let savingImages = $state(false);
 
   const saveImages: SubmitFunction = () => {
     savingImages = true;
     return async ({ result, update }) => {
       savingImages = false;
-      if (result.type === 'success' && result.data?.message) {
+      if (result.type === 'success' && result.data?.message)
         toasts.success(String(result.data.message));
-        applyToPages = false;
-      }
       await update({ reset: false });
     };
   };
@@ -88,14 +85,9 @@
         withSource={false}
         names={{ rights: 'imageRights', attribution: 'imageAttribution', source: '' }}
         rightsLabel={s.imageRights}
-        emptyLabel={s.imageRightsNone}
+        emptyLabel={s.imageRightsNone(data.images.licence)}
         errors={imageErrors}
       />
-      {#if data.images.withoutRights > 0}
-        <Checkbox name="apply" bind:checked={applyToPages} disabled={!imageRights}
-          >{s.applyToPages(data.images.withoutRights)}</Checkbox
-        >
-      {/if}
       <div>
         <Button type="submit" variant="primary" loading={savingImages}>{s.imagesSave}</Button>
       </div>

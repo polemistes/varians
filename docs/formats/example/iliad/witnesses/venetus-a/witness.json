@@ -1,6 +1,6 @@
 {
   "$schema": "https://varians.eu/formats/2/witness.schema.json",
-  "id": "01M9VQA8WECJXTMR5DH90BZRTR",
+  "id": "01M9VRD7J851Z7P2NY26XB9NAD",
   "slug": "venetus-a",
   "siglum": "A",
   "name": "Venetus A",
@@ -20,16 +20,16 @@
   "provenance": null,
   "description": "The principal manuscript of the Iliad, with scholia.",
   "iiifManifest": null,
-  "imageRights": null,
-  "imageAttribution": null,
-  "createdBy": "01M9VQA8S2NZDQWSTK3B9FMZ9W",
-  "createdAt": "2026-12-15T02:08:15.247Z",
-  "updatedAt": "2026-12-15T02:08:15.247Z",
+  "imageRights": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "imageAttribution": "An example image, made by Varians",
+  "createdBy": "01M9VRD7G9VVP5HVFWB3Y71W5A",
+  "createdAt": "2026-12-15T02:27:20.777Z",
+  "updatedAt": "2026-12-15T02:27:21.054Z",
   "maintainers": [
     {
-      "id": "01M9VQA8S2NZDQWSTK3B9FMZ9W",
+      "id": "01M9VRD7G9VVP5HVFWB3Y71W5A",
       "name": "Example Editor",
-      "since": "2026-12-15T02:08:15.275Z"
+      "since": "2026-12-15T02:27:20.781Z"
     }
   ],
   "mergedIds": []

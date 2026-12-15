@@ -25,7 +25,7 @@ describe('the menu of a page card', () => {
       '|',
       'image',
       'moveImage',
-      'rights',
+      'imageProperties',
       'removeImage',
       'shiftImages',
       '|',
@@ -47,7 +47,7 @@ describe('the menu of a page card', () => {
   it('offers the image items of a page that has one only, and Add an Image for one without', () => {
     const without = pageActions({ ...middle, hasImage: false }).menu;
     expect(shape(without)).not.toContain('moveImage');
-    expect(shape(without)).not.toContain('rights');
+    expect(shape(without)).not.toContain('imageProperties');
     expect(shape(without)).not.toContain('removeImage');
     expect(without).toContainEqual(
       expect.objectContaining({ id: 'image', label: 'Add an Image…' }),

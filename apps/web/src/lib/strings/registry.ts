@@ -252,19 +252,13 @@ export const registry = {
     maintainersHint:
       'Maintainers edit the description, the pages and the images. Transcribing needs no permission.',
     imagesSection: 'Images',
-    imagesHint:
-      'The rights statement and credit line new images of the witness are given, unless another is chosen for them.',
+    imagesHint: 'The rights of the witness’s images, except where an image has its own.',
     imageRights: 'Rights of Images',
-    imageRightsNone: 'None',
+    /** The empty choice: what an uploaded image is then under. */
+    imageRightsNone: (licence: string) => `${licence}, the licence of this installation`,
     imageAttribution: 'Credit Line',
-    applyToPages: (n: number) =>
-      n === 1
-        ? 'Also give them to the image that has no rights statement'
-        : `Also give them to the ${n} images that have no rights statement`,
     imagesSave: 'Save',
-    imagesSaved: 'The defaults for images have been saved.',
-    imagesApplied: (n: number) =>
-      `The defaults for images have been saved and given to ${n === 1 ? '1 image' : `${n} images`}.`,
+    imagesSaved: 'The rights of the images have been saved.',
     pages: 'Pages',
     noPages: 'No pages yet.',
     managePages: 'Manage Pages',

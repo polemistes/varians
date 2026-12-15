@@ -1,8 +1,10 @@
 /**
  * Managing the pages of a witness from the transcription workbench: the
  * Pages tab, pages added by their labels, an image given from a card and
- * from the facsimile pane, an image moved to another page, and a run of
- * images shifted by one page. Screenshots go to E2E_SHOTS when it is set.
+ * from the facsimile pane without a word on rights, an image moved to
+ * another page, a run of images shifted by one page, and the rights of the
+ * images: the witness's, and one image's own in Image Properties.
+ * Screenshots go to E2E_SHOTS when it is set.
  */
 import { expect, test, type Page } from '@playwright/test';
 import sharp from 'sharp';
@@ -10,6 +12,7 @@ import { createDatabase, pages as pagesTable, transcriptions, users, witnesses }
 import { asc, eq } from 'drizzle-orm';
 import { s } from '../src/lib/strings/en';
 import { pageStrings as t } from '../src/lib/strings/pages';
+import { registry as r } from '../src/lib/strings/registry';
 import { workbench as w } from '../src/lib/strings/workbench';
 
 const DATABASE_URL = 'postgres://varians@127.0.0.1:54329/varians_test';
@@ -30,16 +33,15 @@ async function image(width: number): Promise<{ name: string; mimeType: string; b
   return { name: `scan-${width}.png`, mimeType: 'image/png', buffer };
 }
 
-/** In the dialog for one page's image: the file, when it asks for one, a rights statement and a credit line; then the upload. */
+/** In the dialog for one page's image: the file, and the upload. It asks nothing about rights. */
 async function uploadInDialog(
   page: Page,
   label: string,
-  file?: { name: string; mimeType: string; buffer: Buffer },
+  file: { name: string; mimeType: string; buffer: Buffer },
 ) {
   const dialog = page.getByRole('dialog', { name: t.image.addTitle(label) });
-  if (file) await dialog.locator('input[type=file]').setInputFiles(file);
-  await dialog.getByLabel(t.rights.statement).selectOption({ label: 'CC BY 4.0' });
-  await dialog.getByLabel(t.rights.credit).fill('Bibliotheca Testiana');
+  await dialog.locator('input[type=file]').setInputFiles(file);
+  await expect(dialog.getByLabel(t.rights.statement)).toHaveCount(0);
   await dialog.getByRole('button', { name: t.image.submit }).click();
 }
 
@@ -118,12 +120,12 @@ test('pages are managed from the transcription workbench', async ({ page }) => {
   await expect(pane.getByText(t.summary(4, 0))).toBeVisible();
   await shot(page, '1-pages-added');
 
-  // An image from the card of 1r, with its rights statement: the witness has no default, so the dialog asks.
+  // An image from the card of 1r: nothing is asked about its rights, and the card says nothing of them.
   const card = (label: string) => grid.getByRole('article', { name: label, exact: true });
   await card('1r').getByRole('button', { name: t.card.addImage }).click();
   await uploadInDialog(page, '1r', await image(401));
   await expect(card('1r').locator('img')).toBeVisible({ timeout: 20_000 });
-  await expect(card('1r').getByText('CC BY 4.0')).toBeVisible();
+  await expect(card('1r')).not.toContainText(/CC BY|rights statement/i);
   await expect(pane.getByText(t.summary(4, 1))).toBeVisible();
 
   // A click on a card goes to that page; the facsimile there offers an image for it.
@@ -139,15 +141,16 @@ test('pages are managed from the transcription workbench', async ({ page }) => {
   );
   await expect(pane.getByText(w.facsimile.noImage('1v'))).toBeVisible();
   await shot(page, '2-facsimile-no-image');
-  let chooser = page.waitForEvent('filechooser');
+  // The file chosen goes up at once, with no window.
+  const chooser = page.waitForEvent('filechooser');
   await pane.getByRole('button', { name: w.facsimile.addImage }).click();
   await (await chooser).setFiles(await image(402));
-  await uploadInDialog(page, '1v');
   await expect(pane.getByRole('toolbar', { name: w.facsimile.tools })).toBeVisible({
     timeout: 20_000,
   });
-  // The credit line and the statement under the image.
-  await expect(pane.locator('[data-image-credit]')).toHaveText(/Bibliotheca Testiana · CC BY 4\.0/);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  // No credit line or statement under the image where the work is done.
+  await expect(pane.locator('[data-image-credit]')).toHaveCount(0);
   await shot(page, '3-facsimile-image');
 
   // Back on the tab: 2r gets 2r's image, but on 2v by mistake; then it is moved.
@@ -243,22 +246,59 @@ test('pages are managed from the transcription workbench', async ({ page }) => {
   await expect(page.getByRole('list', { name: t.gridLabel }).getByRole('listitem')).toHaveCount(5);
   await shot(page, '7-pages-screen');
 
-  // The rights went with the images; one page's are changed from its menu.
+  // The rights of the images: the witness's, set on its Edit page, which every image goes by.
   const screenCard = (label: string) =>
     page
       .getByRole('list', { name: t.gridLabel })
       .getByRole('article', { name: label, exact: true });
-  await expect(screenCard('2v').getByText('CC BY 4.0')).toBeVisible();
-  await screenCard('2v')
-    .getByRole('button', { name: t.card.menu('2v') })
-    .click();
-  await page.getByRole('menuitem', { name: t.menu.rights }).click();
-  const rights = page.getByRole('dialog', { name: t.rights.title('2v') });
-  await expect(rights.getByLabel(t.rights.credit)).toHaveValue('Bibliotheca Testiana');
-  await rights.getByLabel(t.rights.statement).selectOption({ label: 'In Copyright' });
-  await expect(rights.getByText(t.rights.notCopyable)).toBeVisible();
-  await rights.getByRole('button', { name: t.rights.submit }).click();
-  await expect(page.getByText(t.rights.saved('2v'))).toBeVisible();
-  await expect(screenCard('2v').getByText('In Copyright')).toBeVisible();
+  const properties = async (label: string) => {
+    await screenCard(label)
+      .getByRole('button', { name: t.card.menu(label) })
+      .click();
+    await page.getByRole('menuitem', { name: t.menu.properties }).click();
+    return page.getByRole('dialog', { name: t.properties.title(label) });
+  };
+  // Nothing set yet: an uploaded image goes by the installation's licence, which the first choice names.
+  let props = await properties('2v');
+  const statement = props.getByLabel(t.rights.statement);
+  await expect(statement).toHaveValue('');
+  await expect(statement.locator('option').first()).toHaveText(
+    t.properties.inherited(t.properties.licence('CC BY-SA 4.0')),
+  );
+  await expect(props.getByText(t.properties.upload)).toBeVisible();
+  await props.getByRole('button', { name: s.common.cancel }).click();
+
+  await page.goto(`/witnesses/${witnessSlug}/edit`);
+  await page.waitForLoadState('networkidle');
+  const images = page.locator('form[action="?/images"]');
+  await expect(images.getByLabel(r.witness.imageRights).locator('option').first()).toHaveText(
+    r.witness.imageRightsNone('CC BY-SA 4.0'),
+  );
+  await images.getByLabel(r.witness.imageRights).selectOption({ label: 'In Copyright' });
+  await images.getByLabel(r.witness.imageAttribution).fill('Bibliotheca Testiana');
+  await images.getByRole('button', { name: r.witness.imagesSave }).click();
+  await expect(page.getByText(r.witness.imagesSaved)).toBeVisible();
+
+  await page.goto(`/witnesses/${witnessSlug}/pages`);
+  await page.waitForLoadState('networkidle');
+  // The cards say nothing of rights; the props names the witness's statement, and says such an image is not copied.
+  await expect(screenCard('2v')).not.toContainText(/In Copyright|Bibliotheca Testiana/);
+  props = await properties('2v');
+  await expect(props.getByLabel(t.rights.statement).locator('option').first()).toHaveText(
+    t.properties.inherited('In Copyright'),
+  );
+  await expect(props.getByText(t.rights.notCopyable)).toBeVisible();
+  // One image's own statement, credit line and source.
+  await props.getByLabel(t.rights.statement).selectOption({ label: 'CC BY 4.0' });
+  await expect(props.getByText(t.rights.notCopyable)).toHaveCount(0);
+  await props.getByLabel(t.rights.credit).fill('Photograph by the tester');
+  await props.getByRole('button', { name: t.properties.submit }).click();
+  await expect(page.getByText(t.properties.saved('2v'))).toBeVisible();
+  await expect(screenCard('2v')).not.toContainText(/CC BY|Photograph/);
+  props = await properties('2v');
+  await expect(props.getByLabel(t.rights.statement)).toHaveValue(
+    'https://creativecommons.org/licenses/by/4.0/',
+  );
+  await expect(props.getByLabel(t.rights.credit)).toHaveValue('Photograph by the tester');
   await shot(page, '8-page-rights');
 });

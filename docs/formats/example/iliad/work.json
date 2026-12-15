@@ -1,14 +1,14 @@
 {
   "$schema": "https://varians.eu/formats/2/work.schema.json",
   "formatVersion": 2,
-  "id": "01M9VQA8SPP5NAGMM52M2Z4NTD",
+  "id": "01M9VRD7GT5AHGYX4MXRNHC3NH",
   "slug": "iliad",
   "title": "Iliad",
   "author": "Homer",
   "identifier": "urn:cts:greekLit:tlg0012.tlg001",
   "description": null,
   "scheme": {
-    "id": "01M9VQA8SJP3HKX0R3JNJW06G4",
+    "id": "01M9VRD7GQF3G2Q3FNG0F71BES",
     "name": "Book and line (epic)",
     "levels": [
       {
@@ -24,18 +24,18 @@
         "separator": "."
       }
     ],
-    "createdBy": "01M9VQA8S2NZDQWSTK3B9FMZ9W",
-    "createdAt": "2026-12-15T02:08:15.154Z"
+    "createdBy": "01M9VRD7G9VVP5HVFWB3Y71W5A",
+    "createdAt": "2026-12-15T02:27:20.727Z"
   },
   "licence": "CC-BY-SA-4.0",
   "maintainers": [
     {
-      "id": "01M9VQA8S2NZDQWSTK3B9FMZ9W",
+      "id": "01M9VRD7G9VVP5HVFWB3Y71W5A",
       "name": "Example Editor",
-      "since": "2026-12-15T02:08:15.162Z"
+      "since": "2026-12-15T02:27:20.734Z"
     }
   ],
   "mergedIds": [],
-  "createdBy": "01M9VQA8S2NZDQWSTK3B9FMZ9W",
-  "createdAt": "2026-12-15T02:08:15.158Z"
+  "createdBy": "01M9VRD7G9VVP5HVFWB3Y71W5A",
+  "createdAt": "2026-12-15T02:27:20.730Z"
 }

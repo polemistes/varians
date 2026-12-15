@@ -1,13 +1,9 @@
 import { error, fail, redirect } from '@sveltejs/kit';
+import { licenceInfo } from '@varians/core';
 import { canMaintainWitness, type Actor } from '$lib/server/authz';
 import { requireUser } from '$lib/server/guards';
 import { removePageFiles } from '$lib/server/images/storage';
-import {
-  PageError,
-  pagesWithoutRights,
-  parseWitnessImageDefaults,
-  setWitnessImageDefaults,
-} from '$lib/server/pages';
+import { PageError, parseWitnessImageRights, setWitnessImageRights } from '$lib/server/pages';
 import {
   addMaintainer,
   deleteWitness,
@@ -17,14 +13,9 @@ import {
   updateWitness,
   witnessBySlug,
 } from '$lib/server/registry';
+import { dataLicence } from '$lib/server/settings';
 import { storageRoot } from '$lib/server/startup';
-import {
-  checked,
-  describeDependents,
-  field,
-  parseEmail,
-  parseWitnessForm,
-} from '$lib/registry/forms';
+import { describeDependents, field, parseEmail, parseWitnessForm } from '$lib/registry/forms';
 import { materialFormValues } from '$lib/registry/witness';
 import { recordActions } from '$lib/strings/record-actions';
 import { registry as t } from '$lib/strings/registry';
@@ -69,7 +60,8 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
     images: {
       imageRights: witness.imageRights ?? '',
       imageAttribution: witness.imageAttribution ?? '',
-      withoutRights: await pagesWithoutRights(locals.db, witness.id),
+      /** What an image goes by where neither it nor the witness has a statement: uploads only. */
+      licence: licenceInfo(dataLicence())!.name,
     },
     maintainers,
     can: { govern: governs(user, witness) },
@@ -87,7 +79,7 @@ export const actions: Actions = {
     return { form: 'details' as const, message: t.witness.saved };
   },
 
-  /** The rights statement and credit line new images are given, and, if asked, the images without a statement. */
+  /** The rights statement and credit line of the witness's images, which every image without its own goes by. */
   images: async ({ locals, params, request }) => {
     const user = requireUser(locals);
     const { witness } = await maintained(locals, params.slug, user);
@@ -96,7 +88,7 @@ export const actions: Actions = {
       imageRights: field(form, 'imageRights'),
       imageAttribution: field(form, 'imageAttribution'),
     };
-    const parsed = parseWitnessImageDefaults(input);
+    const parsed = parseWitnessImageRights(input);
     if (!parsed.ok) {
       return fail(400, {
         form: 'images' as const,
@@ -105,16 +97,8 @@ export const actions: Actions = {
       });
     }
     try {
-      const applied = await setWitnessImageDefaults(
-        locals.db,
-        witness.id,
-        input,
-        checked(form, 'apply'),
-      );
-      return {
-        form: 'images' as const,
-        message: applied > 0 ? t.witness.imagesApplied(applied) : t.witness.imagesSaved,
-      };
+      await setWitnessImageRights(locals.db, witness.id, input);
+      return { form: 'images' as const, message: t.witness.imagesSaved };
     } catch (cause) {
       if (!(cause instanceof PageError)) throw cause;
       return fail(400, {

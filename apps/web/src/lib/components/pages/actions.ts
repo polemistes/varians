@@ -19,7 +19,7 @@ export type PageActionId =
   | 'moveTo'
   | 'image'
   | 'moveImage'
-  | 'rights'
+  | 'imageProperties'
   | 'removeImage'
   | 'shiftImages'
   | 'remove';
@@ -68,7 +68,7 @@ export function pageActions(state: PageMenuState): RecordActions {
     ...(hasImage
       ? [
           action('moveImage', t.moveImage, working ?? (count < 2 ? t.onlyPage : null)),
-          action('rights', t.rights, working),
+          action('imageProperties', t.properties, working),
           action('removeImage', t.removeImage, working),
         ]
       : []),

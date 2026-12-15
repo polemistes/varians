@@ -26,7 +26,6 @@
   import { pageStrings as t } from '$lib/strings/pages';
   import { pageActions } from './actions';
   import { actionUrl, failureMessage } from './client';
-  import { rightsLabel } from './rights';
   import type { PageView } from './types';
 
   interface Props {
@@ -54,8 +53,8 @@
     onreplaceimage: (page: PageView) => void;
     onmoveimage: (page: PageView) => void;
     onshiftimages: (page: PageView) => void;
-    /** The rights of the page's image. */
-    onrights: (page: PageView) => void;
+    /** The properties of the page's image: its own rights, credit line and source. */
+    onproperties: (page: PageView) => void;
     onremoveimage: (page: PageView) => void;
     onremove: (page: PageView) => void;
     /** An image file was dropped on the card. */
@@ -78,7 +77,7 @@
     onreplaceimage,
     onmoveimage,
     onshiftimages,
-    onrights,
+    onproperties,
     onremoveimage,
     onremove,
     ondropimage,
@@ -102,8 +101,6 @@
     if (page.imageKind === 'iiif') parts.push(t.card.iiif);
     return parts.join(' · ');
   });
-  /** The image's rights statement, or that it has none. */
-  const rights = $derived(page.imageKind ? (rightsLabel(page.rights) ?? t.rights.missing) : null);
   const references = $derived.by(() => {
     const parts: string[] = [];
     if (page.zones > 0) parts.push(t.card.zones(page.zones));
@@ -140,7 +137,7 @@
       else if (id === 'moveTo') onmoveto(page);
       else if (id === 'image') onreplaceimage(page);
       else if (id === 'moveImage') onmoveimage(page);
-      else if (id === 'rights') onrights(page);
+      else if (id === 'imageProperties') onproperties(page);
       else if (id === 'removeImage') onremoveimage(page);
       else if (id === 'shiftImages') onshiftimages(page);
       else if (id === 'remove') onremove(page);
@@ -384,14 +381,6 @@
       {/if}
       {#if meta}
         <p class="mt-0.5 truncate text-xs text-ink-muted tabular-nums">{meta}</p>
-      {/if}
-      {#if rights}
-        <p
-          class={['mt-0.5 truncate text-xs', page.rights ? 'text-ink-muted' : 'text-warning']}
-          title={[rights, page.attribution].filter(Boolean).join(' · ')}
-        >
-          {rights}
-        </p>
       {/if}
       {#if text}
         <p class="mt-0.5 truncate text-xs text-ink-muted">{text}</p>

@@ -184,11 +184,7 @@
           {/if}
         </dl>
         {#if !preview.rights.rights && !preview.rights.unlisted}
-          <p class="text-sm text-ink-soft">
-            {preview.rights.fallbackLabel
-              ? t.manifest.fallbackRights(preview.rights.fallbackLabel)
-              : t.manifest.noRights}
-          </p>
+          <p class="text-sm text-ink-soft">{t.manifest.noRights}</p>
         {/if}
         {#if preview.rights.ownStatements > 0}
           <p class="text-sm text-ink-soft">

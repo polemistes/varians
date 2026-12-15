@@ -112,11 +112,11 @@ A conjecture and a reported reading have no visibility: each is public from the 
 
 ### 4.6 `witness.json`
 
-The witness: `id`, `slug`, `siglum` (proposed for conspectus), `name`, `category` (`manuscript`, `inscription`, `edition`, `indirect`, `other`), `format` (`codex`, `roll`, `sheet`, `unknown`, or null), `sourceAuthor`, `sourceWork` (for an indirect source), `repository`, `settlement`, `shelfmark`, `identifier` (a catalogue number), `identifiers` (section 7), `dateText`, `material`, `extent`, `hands` (`{ id, label, description, main }`; corrections in transcripts name a hand by `id`), `provenance`, `description`, `iiifManifest`, `imageRights`, `imageAttribution` (the defaults for new pages, section 10.3), `maintainers` (`{ id, name, since }`), `createdBy`, `createdAt`, `updatedAt`.
+The witness: `id`, `slug`, `siglum` (proposed for conspectus), `name`, `category` (`manuscript`, `inscription`, `edition`, `indirect`, `other`), `format` (`codex`, `roll`, `sheet`, `unknown`, or null), `sourceAuthor`, `sourceWork` (for an indirect source), `repository`, `settlement`, `shelfmark`, `identifier` (a catalogue number), `identifiers` (section 7), `dateText`, `material`, `extent`, `hands` (`{ id, label, description, main }`; corrections in transcripts name a hand by `id`), `provenance`, `description`, `iiifManifest`, `imageRights`, `imageAttribution` (the rights statement and credit line of the witness's images, which an image without a statement of its own is under, section 10.3), `maintainers` (`{ id, name, since }`), `createdBy`, `createdAt`, `updatedAt`.
 
 ### 4.7 `pages.json`
 
-`{ "pages": [ { "id", "label", "position", "image", "createdAt" } ] }` in order. `image` is null or `{ kind, path, file, iiif, width, height, tiles, rights, attribution, source }`: `kind` is `upload` or `iiif`; `file` is the image's path in the archive (`images/12r-a1b2c3.jpg`) or null when the image is not copied; `path` and `tiles` are where the installation keeps the original and its tiles (informative); `iiif` is the base address of a IIIF Image API service; `rights` a rights statement (section 10.3), `attribution` the credit line the rights holder asks for, `source` where the image was obtained.
+`{ "pages": [ { "id", "label", "position", "image", "createdAt" } ] }` in order. `image` is null or `{ kind, path, file, iiif, width, height, tiles, rights, attribution, source }`: `kind` is `upload` or `iiif`; `file` is the image's path in the archive (`images/12r-a1b2c3.jpg`) or null when the image is not copied; `path` and `tiles` are where the installation keeps the original and its tiles (informative); `iiif` is the base address of a IIIF Image API service; `rights` and `attribution` are the image's own rights statement and the credit line the rights holder asks for, each null where the image goes by its witness's (section 10.3); `source` is where the image was obtained.
 
 ### 4.8 `transcription.json` and the stream
 
@@ -271,7 +271,7 @@ A reader must verify the checksums before reading, and must refuse a package who
 
 ### 9.2 RO-Crate metadata
 
-`data/ro-crate-metadata.json` is an RO-Crate 1.2 metadata document. Its root dataset has `name`, `datePublished`, `license`, `creator` (persons, with their ORCID as `@id` where known), `conformsTo` `https://varians.eu/formats/2/package`, and `hasPart` for every file, each with `encodingFormat` and, for the JSON files, `conformsTo` its schema's `$id`. An image that is not included is an entity with its source address and rights.
+`data/ro-crate-metadata.json` is an RO-Crate 1.2 metadata document. Its root dataset has `name`, `datePublished`, `license`, `creator` (persons, with their ORCID as `@id` where known), `conformsTo` `https://varians.eu/formats/2/package`, and `hasPart` for every file, each with `encodingFormat` and, for the JSON files, `conformsTo` its schema's `$id`. An image that is not included is an entity with its source address and the rights it is under (section 10.3).
 
 ### 9.3 Scopes
 
@@ -293,13 +293,17 @@ Records under CC0-1.0 may go to any installation; CC-BY-4.0 to installations who
 
 ### 10.3 Images
 
-Every image has its own rights statement, `rights`, one of these addresses:
+An image is under a rights statement, one of these addresses:
 
 - `https://creativecommons.org/publicdomain/zero/1.0/`, `https://creativecommons.org/publicdomain/mark/1.0/`;
 - `https://creativecommons.org/licenses/by/4.0/`, `by-sa`, `by-nd`, `by-nc`, `by-nc-sa`, `by-nc-nd` (all `/4.0/`);
 - `http://rightsstatements.org/vocab/<statement>/1.0/` with `<statement>` one of `InC`, `InC-EDU`, `InC-NC`, `NoC-NC`, `NoC-OKLR`, `CNE`, `UND`, `NKC`.
 
-The CC0 dedication, the Public Domain Mark, the Creative Commons licences and the `NoC` statements allow an image to be copied: an archive or package must copy only such images into `images/`. For any other statement, `file` is null and `source` says where the image is; the zones are written in every case.
+The statement an image is under is, in this order: its own, `rights` in `pages.json`, with its own credit line `attribution`; else its witness's, `imageRights` in `witness.json`, with `imageAttribution` where the image has no credit line of its own; else, for an image uploaded to the installation (`kind` `upload`), the archive's `licence` in `work.json`, as the address of that licence, which is among those listed. An image shown from a IIIF server for which neither it nor its witness states anything is under no statement, its holder's not being known. A statement set for a witness applies to every image of it without one of its own, also those added before it was set.
+
+The CC0 dedication, the Public Domain Mark, the Creative Commons licences and the `NoC` statements allow an image to be copied: an archive or package must copy only images under such a statement into `images/`. An uploaded image for which nothing is stated is under the archive's licence and is copied. For any other statement, and for an image under none, `file` is null and `source` says where the image is; the zones are written in every case.
+
+An image does not change its rights by travelling. A reader that takes in an image going by its witness's statement or the archive's licence, where it would here go by another (a witness here that states other rights for its images, a data licence of the installation other than the archive's), gives the image the statement it is under in the archive, with its credit line, as its own.
 
 ## 11. Sync between installations
 

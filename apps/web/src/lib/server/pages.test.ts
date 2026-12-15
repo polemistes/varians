@@ -4,7 +4,7 @@ import { mkdtemp, readdir, rm, stat } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import pg from 'pg';
-import { newId, type Item } from '@varians/core';
+import { licenceInfo, newId, type Item } from '@varians/core';
 import {
   changesets,
   createDatabase,
@@ -27,6 +27,7 @@ import type { IiifManifest } from '$lib/server/images/iiif';
 import { loadManifest } from '$lib/server/images/iiif';
 import { undoChangeset } from '$lib/server/history';
 import { UploadError } from '$lib/server/images/tiles';
+import { dataLicence } from '$lib/server/settings';
 import {
   PageError,
   addImagePage,
@@ -41,9 +42,10 @@ import {
   movePage,
   canvasRights,
   pageSource,
-  pagesWithoutRights,
   parseImageRights,
-  setWitnessImageDefaults,
+  parseWitnessImageRights,
+  rightsInForce,
+  setWitnessImageRights,
   updatePageRights,
   pageViewsOf,
   pagesOfWitness,
@@ -235,6 +237,8 @@ const CC_BY = 'https://creativecommons.org/licenses/by/4.0/';
 const PDM = 'https://creativecommons.org/publicdomain/mark/1.0/';
 const IN_COPYRIGHT = 'http://rightsstatements.org/vocab/InC/1.0/';
 const RIGHTS = { rights: CC_BY, attribution: 'Test Library', imageSource: null };
+/** The installation's data licence as a statement: what an upload with nothing set is under. */
+const LICENCE = licenceInfo(dataLicence())!.url;
 
 async function testImage(width = 1300, height = 900): Promise<Buffer> {
   const channels = 3;
@@ -542,7 +546,7 @@ describe('uploaded images', () => {
 });
 
 describe('rights of images', () => {
-  it('checks a statement, credit line and source', () => {
+  it('checks a statement, credit line and source, and needs none of them', () => {
     expect(
       parseImageRights({
         rights: 'http://creativecommons.org/licenses/by/4.0/deed.de',
@@ -552,7 +556,11 @@ describe('rights of images', () => {
       ok: true,
       value: { rights: CC_BY, attribution: 'Biblioteca Laurenziana', imageSource: null },
     });
-    expect(parseImageRights({})).toMatchObject({ ok: false, field: 'rights' });
+    expect(parseImageRights({})).toEqual({
+      ok: true,
+      value: { rights: null, attribution: null, imageSource: null },
+    });
+    expect(parseImageRights({ rights: '  ' })).toMatchObject({ ok: true, value: { rights: null } });
     expect(
       parseImageRights({ rights: 'https://creativecommons.org/licenses/by/3.0/' }),
     ).toMatchObject({ ok: false, field: 'rights' });
@@ -571,20 +579,38 @@ describe('rights of images', () => {
     });
   });
 
-  it('refuses an upload without a valid statement, and stores the one given', async () => {
+  it('stores an upload without rights of its own, refuses only a statement not listed, and keeps one given', async () => {
     const [page] = await addPages(db, ids.witness, ['R1']);
-    for (const rights of [{}, { rights: '' }, { rights: 'https://example.org/my-licence' }]) {
-      await expect(
-        attachUpload(db, page!.id, await testImage(40, 40), rights, root),
-      ).rejects.toMatchObject({ code: 'invalid-rights' });
-    }
+    await expect(
+      attachUpload(
+        db,
+        page!.id,
+        await testImage(40, 40),
+        { rights: 'https://example.org/my-licence' },
+        root,
+      ),
+    ).rejects.toMatchObject({ code: 'invalid-rights' });
     expect(await exists(path.join(root, 'images', page!.id))).toBe(false);
     const before = await labels(ids.witness);
     await expect(
-      addImagePage(db, ids.witness, 'R2', await testImage(40, 40), {}, root),
+      addImagePage(
+        db,
+        ids.witness,
+        'R2',
+        await testImage(40, 40),
+        { rights: 'https://example.org/my-licence' },
+        root,
+      ),
     ).rejects.toBeInstanceOf(PageError);
     expect(await labels(ids.witness)).toEqual(before);
 
+    const bare = await attachUpload(db, page!.id, await testImage(40, 40), undefined, root);
+    expect(bare).toMatchObject({
+      imageKind: 'upload',
+      rights: null,
+      attribution: null,
+      imageSource: null,
+    });
     const attached = await attachUpload(
       db,
       page!.id,
@@ -601,18 +627,13 @@ describe('rights of images', () => {
       attribution: 'Owner',
       imageSource: 'https://example.org/r1.jpg',
     });
-    const added = await addImagePage(db, ids.witness, 'R2', await testImage(40, 40), RIGHTS, root);
-    expect(added).toMatchObject({ rights: CC_BY, attribution: 'Test Library', imageSource: null });
+    const added = await addImagePage(db, ids.witness, 'R2', await testImage(40, 40), {}, root);
+    expect(added).toMatchObject({ rights: null, attribution: null, imageSource: null });
 
     // A new image replaces the rights of the old; taking the image away takes them too.
-    const replaced = await attachUpload(
-      db,
-      page!.id,
-      await testImage(40, 40),
-      { rights: PDM },
-      root,
-    );
-    expect(replaced).toMatchObject({ rights: PDM, attribution: null, imageSource: null });
+    const replaced = await attachUpload(db, page!.id, await testImage(40, 40), {}, root);
+    expect(replaced).toMatchObject({ rights: null, attribution: null, imageSource: null });
+    await updatePageRights(db, page!.id, { rights: PDM });
     const detached = await detachImage(db, page!.id, root);
     expect(detached).toMatchObject({ rights: null, attribution: null, imageSource: null });
     await removePage(db, page!.id, root);
@@ -634,7 +655,7 @@ describe('rights of images', () => {
     await removePage(db, b!.id, root);
   });
 
-  it('changes the rights of a page', async () => {
+  it('changes the rights of a page, and clears them so that it goes by its witness', async () => {
     const [page] = await addPages(db, ids.other, ['U1']);
     await attachUpload(db, page!.id, await testImage(40, 40), RIGHTS, root);
     const updated = await updatePageRights(db, page!.id, {
@@ -650,16 +671,25 @@ describe('rights of images', () => {
     await expect(updatePageRights(db, page!.id, { rights: 'nonsense' })).rejects.toMatchObject({
       code: 'invalid-rights',
     });
+    expect(
+      await updatePageRights(db, page!.id, { rights: '', imageSource: 'https://example.org/u1' }),
+    ).toMatchObject({ rights: null, attribution: null, imageSource: 'https://example.org/u1' });
     expect(await updatePageRights(db, 'no-such-page', RIGHTS)).toBeNull();
     await removePage(db, page!.id, root);
   });
 
-  it('stores the witness defaults and gives them to the images without a statement', async () => {
+  it("puts an image under its own rights, else its witness's, live, else for an upload the installation's licence", async () => {
     const witness = newId();
     await db
       .insert(witnesses)
-      .values({ id: witness, slug: `w-${witness}`, siglum: 'D', name: 'Defaults' });
-    const [stated, bare, credited, imageless] = await addPages(db, witness, ['1', '2', '3', '4']);
+      .values({ id: witness, slug: `w-${witness}`, siglum: 'D', name: 'Rights' });
+    const [stated, bare, credited, iiif, imageless] = await addPages(db, witness, [
+      '1',
+      '2',
+      '3',
+      '4',
+      '5',
+    ]);
     await attachUpload(
       db,
       stated!.id,
@@ -667,54 +697,74 @@ describe('rights of images', () => {
       { rights: PDM, attribution: 'Own' },
       root,
     );
-    await attachUpload(db, bare!.id, await testImage(40, 40), RIGHTS, root);
-    await attachUpload(db, credited!.id, await testImage(40, 40), RIGHTS, root);
-    // As an import leaves them: images without a statement, one of them with a credit line of its own.
-    await db.update(pages).set({ rights: null, attribution: null }).where(eq(pages.id, bare!.id));
+    await attachUpload(db, bare!.id, await testImage(40, 40), {}, root);
+    await attachUpload(db, credited!.id, await testImage(40, 40), {}, root);
+    // As an import leaves them: a credit line of its own without a statement, and a library's image.
     await db
       .update(pages)
-      .set({ rights: null, attribution: 'From the manifest' })
+      .set({ attribution: 'From the manifest' })
       .where(eq(pages.id, credited!.id));
-    expect(await pagesWithoutRights(db, witness)).toBe(2);
+    await db
+      .update(pages)
+      .set({ imageKind: 'iiif', imageIiif: 'https://iiif.example.org/iiif/4' })
+      .where(eq(pages.id, iiif!.id));
 
-    // Without applying, only the witness changes.
-    expect(
-      await setWitnessImageDefaults(db, witness, {
-        imageRights: IN_COPYRIGHT,
-        imageAttribution: 'Library',
-      }),
-    ).toBe(0);
-    let [row] = await db.select().from(witnesses).where(eq(witnesses.id, witness));
-    expect(row).toMatchObject({ imageRights: IN_COPYRIGHT, imageAttribution: 'Library' });
-    expect(await pagesWithoutRights(db, witness)).toBe(2);
+    const inForce = async () => {
+      const [w] = await db.select().from(witnesses).where(eq(witnesses.id, witness));
+      return (await pagesOfWitness(db, witness)).map((p) => rightsInForce(p, w!));
+    };
+    // The witness states nothing: uploads are under the installation's licence, a library's image under nothing.
+    expect(await inForce()).toEqual([
+      { rights: PDM, attribution: 'Own', from: 'image' },
+      { rights: LICENCE, attribution: null, from: 'licence' },
+      { rights: LICENCE, attribution: 'From the manifest', from: 'licence' },
+      { rights: null, attribution: null, from: null },
+      { rights: null, attribution: null, from: null },
+    ]);
+    const views = await pageViewsOf(db, witness);
+    expect(views.map((v) => v.inherited)).toEqual([
+      { rights: LICENCE, attribution: null, from: 'licence' },
+      { rights: LICENCE, attribution: null, from: 'licence' },
+      { rights: LICENCE, attribution: null, from: 'licence' },
+      { rights: null, attribution: null, from: null },
+      null,
+    ]);
+    expect(views[0]).toMatchObject({ rights: PDM, attribution: 'Own' });
 
-    expect(
-      await setWitnessImageDefaults(
-        db,
-        witness,
-        { imageRights: 'http://rightsstatements.org/vocab/InC/1.0', imageAttribution: 'Library' },
-        true,
-      ),
-    ).toBe(2);
-    const after = new Map((await pagesOfWitness(db, witness)).map((p) => [p.id, p]));
-    expect(after.get(stated!.id)).toMatchObject({ rights: PDM, attribution: 'Own' });
-    expect(after.get(bare!.id)).toMatchObject({ rights: IN_COPYRIGHT, attribution: 'Library' });
-    expect(after.get(credited!.id)).toMatchObject({
-      rights: IN_COPYRIGHT,
-      attribution: 'From the manifest',
+    // Set later, the witness's statement applies at once to every image without one of its own.
+    await setWitnessImageRights(db, witness, {
+      imageRights: 'http://rightsstatements.org/vocab/InC/1.0',
+      imageAttribution: 'Library',
     });
-    expect(after.get(imageless!.id)).toMatchObject({ rights: null, attribution: null });
-    expect(await pagesWithoutRights(db, witness)).toBe(0);
+    const [row] = await db.select().from(witnesses).where(eq(witnesses.id, witness));
+    expect(row).toMatchObject({ imageRights: IN_COPYRIGHT, imageAttribution: 'Library' });
+    expect(await inForce()).toEqual([
+      { rights: PDM, attribution: 'Own', from: 'image' },
+      { rights: IN_COPYRIGHT, attribution: 'Library', from: 'witness' },
+      { rights: IN_COPYRIGHT, attribution: 'From the manifest', from: 'witness' },
+      { rights: IN_COPYRIGHT, attribution: 'Library', from: 'witness' },
+      { rights: IN_COPYRIGHT, attribution: 'Library', from: 'witness' },
+    ]);
+    // Nothing was written onto the pages.
+    expect((await pagesOfWitness(db, witness)).map((p) => p.rights)).toEqual([
+      PDM,
+      null,
+      null,
+      null,
+      null,
+    ]);
 
-    // An empty statement clears the default; a statement not listed is refused.
-    expect(
-      await setWitnessImageDefaults(db, witness, { imageRights: '', imageAttribution: '' }, true),
-    ).toBe(0);
-    [row] = await db.select().from(witnesses).where(eq(witnesses.id, witness));
-    expect(row).toMatchObject({ imageRights: null, imageAttribution: null });
+    // An empty statement clears the witness's; a statement not listed is refused.
+    await setWitnessImageRights(db, witness, { imageRights: '', imageAttribution: '' });
+    const [cleared] = await db.select().from(witnesses).where(eq(witnesses.id, witness));
+    expect(cleared).toMatchObject({ imageRights: null, imageAttribution: null });
     await expect(
-      setWitnessImageDefaults(db, witness, { imageRights: 'https://example.org/licence' }),
+      setWitnessImageRights(db, witness, { imageRights: 'https://example.org/licence' }),
     ).rejects.toMatchObject({ code: 'invalid-rights' });
+    expect(
+      parseWitnessImageRights({ imageRights: '', imageAttribution: 'x'.repeat(501) }),
+    ).toMatchObject({ ok: false, field: 'imageAttribution' });
+    void imageless;
     for (const page of await pagesOfWitness(db, witness)) await removePage(db, page.id, root);
     await db.delete(witnesses).where(eq(witnesses.id, witness));
   });
@@ -1130,15 +1180,13 @@ describe('IIIF manifests', () => {
       rights: 'https://creativecommons.org/licenses/by/4.0/',
       attribution: 'Library',
     });
-    const preview = await previewManifest('https://iiif.example.org/r.json', [], null);
+    const preview = await previewManifest('https://iiif.example.org/r.json', []);
     expect(preview.rights).toEqual({
       rights: CC_BY,
       label: 'CC BY 4.0',
       unlisted: null,
       attribution: 'Library',
       ownStatements: 2,
-      fallback: null,
-      fallbackLabel: null,
     });
     expect(preview.warnings).toEqual([
       expect.stringContaining('https://library.example.org/terms'),
@@ -1157,20 +1205,16 @@ describe('IIIF manifests', () => {
       ['2r', null, 'Library', 'https://iiif.example.org/r.json'],
     ]);
 
-    // A manifest that states nothing: the pages take the witness's defaults, a blank page taking an image too.
+    // A manifest that states nothing: the pages store nothing of their own and go by the witness's, a blank page taking an image too.
     for (const page of stored) await removePage(db, page.id, root);
-    await setWitnessImageDefaults(db, witness, {
+    await setWitnessImageRights(db, witness, {
       imageRights: IN_COPYRIGHT,
       imageAttribution: 'Our photographs',
     });
     await addPages(db, witness, ['1v']);
     mockedLoad.mockResolvedValue(manifest(['1r', '1v']));
-    const fallback = await previewManifest('https://iiif.example.org/s.json', [], IN_COPYRIGHT);
-    expect(fallback.rights).toMatchObject({
-      rights: null,
-      fallback: IN_COPYRIGHT,
-      fallbackLabel: 'In Copyright',
-    });
+    const silent = await previewManifest('https://iiif.example.org/s.json', []);
+    expect(silent.rights).toMatchObject({ rights: null, unlisted: null, attribution: null });
     await importManifest(db, witness, 'https://iiif.example.org/s.json', {
       onlyNew: true,
       storageRoot: root,
@@ -1183,8 +1227,12 @@ describe('IIIF manifests', () => {
         p.attribution,
       ]),
     ).toEqual([
-      ['1r', 'iiif', IN_COPYRIGHT, 'Our photographs'],
-      ['1v', 'iiif', IN_COPYRIGHT, 'Our photographs'],
+      ['1r', 'iiif', null, null],
+      ['1v', 'iiif', null, null],
+    ]);
+    expect((await pageViewsOf(db, witness)).map((p) => p.inherited)).toEqual([
+      { rights: IN_COPYRIGHT, attribution: 'Our photographs', from: 'witness' },
+      { rights: IN_COPYRIGHT, attribution: 'Our photographs', from: 'witness' },
     ]);
     for (const page of await pagesOfWitness(db, witness)) await removePage(db, page.id, root);
     await db.delete(witnesses).where(eq(witnesses.id, witness));

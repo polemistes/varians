@@ -176,6 +176,13 @@
       "when": 1797299593031,
       "tag": "0024_terms_gone",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797301626300,
+      "tag": "0025_image_rights_follow_witness",
+      "breakpoints": true
     }
   ]
 }
