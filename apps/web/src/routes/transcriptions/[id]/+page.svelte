@@ -29,6 +29,7 @@
   import TextBar from '$lib/components/workbench/TextBar.svelte';
   import WorkbenchHeader from '$lib/components/workbench/WorkbenchHeader.svelte';
   import { pageOf, UNPLACED, WHOLE } from '$lib/workbench/pages';
+  import { selectedLines } from '$lib/workbench/numbering';
   import { Workbench } from '$lib/components/workbench/workbench.svelte';
   import { uncheckedIn } from '$lib/workbench/normalization';
   import type { CorrectionAttrs, CorrectionFound, VariantAttrs } from '$lib/editor/marks';
@@ -63,7 +64,7 @@
   let copyOpen = $state(false);
   let numberOpen = $state(false);
   let proposalsOpen = $state(false);
-  let segmentRequest = $state<{ tokenId: Id; current: string | null } | null>(null);
+  let segmentRequest = $state<{ tokenId: Id; current: string | null; lines?: Id[] } | null>(null);
   let variantOpen = $state(false);
   let variantWords = $state('');
   let variantInitial = $state<VariantAttrs | null>(null);
@@ -123,10 +124,19 @@
     });
   }
 
-  /** The selection toolbar's Segment…: the segment that begins at the first selected word. */
+  /**
+   * The selection toolbar's Segment…: the segment that begins at the first
+   * selected word, or, where the selection covers several lines, a segment
+   * for each of them, beginning at its first word.
+   */
   function segmentOfSelection() {
     const first = wb.selection.ids[0] ?? wb.selection.caret;
     if (!first) return;
+    const lines = selectedLines(wb.pageStream, wb.selection.ids);
+    if (lines.length > 1) {
+      requestSegment(lines[0]!, currentLabel(lines[0]!), lines);
+      return;
+    }
     const item = wb.stream.items.find((i) => i.id === first);
     const start = item && item.kind !== 'break' ? item.segment : undefined;
     requestSegment(
@@ -191,9 +201,17 @@
     remeasure();
   }
 
-  function requestSegment(tokenId: Id, current: string | null) {
+  function requestSegment(tokenId: Id, current: string | null, lines?: Id[]) {
     if (!wb.canEdit || wb.view === WHOLE) return;
-    segmentRequest = { tokenId, current };
+    segmentRequest = { tokenId, current, lines };
+  }
+
+  /** The label of the segment that begins at a word, null where text of no segment begins there. */
+  function currentLabel(tokenId: Id): string | null {
+    const item = wb.stream.items.find((i) => i.id === tokenId);
+    const start = item && item.kind !== 'break' ? item.segment : undefined;
+    if (!start || start.segmentId === null) return null;
+    return wb.segmentLabels[start.segmentId] ?? null;
   }
 
   function map() {

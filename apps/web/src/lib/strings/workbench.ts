@@ -253,6 +253,10 @@ export const workbench = {
     title: 'Segment',
     label: 'Label',
     hint: (example: string) => `As the work numbers it, for example ${example}.`,
+    linesHint: (n: number, first: string, last: string) =>
+      `Each of the ${n} selected lines begins a segment: ${first} to ${last}.`,
+    linesHintStart: (n: number) =>
+      `Each of the ${n} selected lines begins a segment, numbered on from the label.`,
     part: 'Part',
     partHint: (n: number) =>
       `This segment already begins elsewhere in the text; this is its part ${n}.`,

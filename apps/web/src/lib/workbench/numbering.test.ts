@@ -7,7 +7,7 @@ import {
   type Scheme,
   type Token,
 } from '@varians/core';
-import { labelSequence, lineStarts, numberingOps } from './numbering.ts';
+import { labelSequence, lineStarts, numberingOps, selectedLines } from './numbering.ts';
 
 const bookLine: Scheme = {
   levels: [
@@ -37,6 +37,22 @@ describe('lineStarts', () => {
 
   it('is empty for an item not on the page', () => {
     expect(lineStarts(page(), 'zz')).toEqual([]);
+  });
+});
+
+describe('selectedLines', () => {
+  // t1 t2 / (empty) / t5 t6 / t8 / t10 t11
+  const page = () => fromText('a b\n\nc d\ne\nf g', { lang: 'en', ids: sequentialIds() });
+
+  it('takes the first word of every line the selection touches, from wherever in a line it begins', () => {
+    expect(selectedLines(page(), ['t2', 't5', 't6', 't8'])).toEqual(['t1', 't5', 't8']);
+    expect(selectedLines(page(), ['t6', 't8'])).toEqual(['t5', 't8']);
+  });
+
+  it('gives one line for a selection within a line, and none for nothing selected', () => {
+    expect(selectedLines(page(), ['t10', 't11'])).toEqual(['t10']);
+    expect(selectedLines(page(), [])).toEqual([]);
+    expect(selectedLines(page(), ['zz'])).toEqual([]);
   });
 });
 

@@ -38,6 +38,28 @@ export function lineStarts(stream: Stream, fromItemId: Id, count?: number): Id[]
   return out;
 }
 
+/**
+ * The first token of each line a selection touches, in a page's `stream`:
+ * the lines from the first selected word's to the last's, those without a
+ * word of their own to begin a segment passed over as in `lineStarts`.
+ */
+export function selectedLines(stream: Stream, selectedIds: Id[]): Id[] {
+  if (selectedIds.length === 0) return [];
+  const selected = new Set(selectedIds);
+  let first = -1;
+  let last = -1;
+  stream.items.forEach((item, i) => {
+    if (!selected.has(item.id)) return;
+    if (first < 0) first = i;
+    last = i;
+  });
+  if (first < 0) return [];
+  const starts = lineStarts(stream, stream.items[first]!.id);
+  const index = new Map(stream.items.map((item, i) => [item.id, i] as const));
+  // A line whose first word comes after the last selected word is not touched.
+  return starts.filter((id) => (index.get(id) ?? Infinity) <= last);
+}
+
 /** Whether the token at `index` is the continuation of a word divided at a line's end. */
 function continuesWord(stream: Stream, index: number): boolean {
   for (let i = index - 1; i >= 0; i--) {

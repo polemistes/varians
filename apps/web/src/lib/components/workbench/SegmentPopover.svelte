@@ -6,11 +6,15 @@
    * chosen last in this visit, else the first the text is assigned to, else
    * none, and Set waits for one to be chosen), and
    * the two other answers, "unassigned from here" and "remove this start".
+   * Asked for the lines of a selection, it gives each of them a segment at
+   * its first word, the labels counting on from the one given, as Number
+   * Lines does. It stands at the word, kept within the visible text.
    */
   import { untrack } from 'svelte';
   import { Popover } from 'bits-ui';
-  import { parseLabel, segmentStartOf, type Id } from '@varians/core';
-  import { Button, Field, Input } from '$lib/components/ui';
+  import { nextLabel, parseLabel, segmentStartOf, type Id } from '@varians/core';
+  import { Button, Field, Input, toasts } from '$lib/components/ui';
+  import { labelSequence, numberingOps } from '$lib/workbench/numbering';
   import { otherRuns, partFor, proposeLabel, segmentOp } from '$lib/workbench/segments';
   import { workbench as t } from '$lib/strings/workbench';
   import WorkField from './WorkField.svelte';
@@ -18,8 +22,11 @@
 
   interface Props {
     wb: Workbench;
-    /** The word asked about; null when closed. */
-    request: { tokenId: Id; current: string | null } | null;
+    /**
+     * The word asked about, and the first word of each line where several
+     * selected lines are asked about; null when closed.
+     */
+    request: { tokenId: Id; current: string | null; lines?: Id[] } | null;
     /** Where the editor's words are, to anchor the popover at the word. */
     root: HTMLElement | undefined;
     onclose: () => void;
@@ -37,6 +44,8 @@
   let anchor = $state<HTMLElement | { getBoundingClientRect: () => DOMRect } | null>(null);
 
   const open = $derived(request !== null);
+  /** The first word of each selected line, where several are asked about. */
+  const lines = $derived(request?.lines && request.lines.length > 1 ? request.lines : null);
   const token = $derived(
     request ? wb.stream.items.find((i) => i.id === request.tokenId) : undefined,
   );
@@ -56,7 +65,20 @@
     )?.[0] ?? null,
   );
   const elsewhere = $derived(
-    known && request ? otherRuns(wb.stream, known, request.tokenId).length > 0 : false,
+    known && request && !lines ? otherRuns(wb.stream, known, request.tokenId).length > 0 : false,
+  );
+  /** The labels the selected lines get, from the one typed, where it is one of the work's. */
+  const sequence = $derived.by(() => {
+    const first = label.trim();
+    if (!lines || !scheme || !first || !parseLabel(scheme, first)) return [];
+    return labelSequence(first, lines.length, (l) => nextLabel(scheme, l));
+  });
+  const linesHint = $derived(
+    lines
+      ? sequence.length
+        ? t.segment.linesHint(lines.length, sequence[0]!, sequence[sequence.length - 1]!)
+        : t.segment.linesHintStart(lines.length)
+      : undefined,
   );
 
   // Fill the form when a word is asked about (and only then: later edits leave what is typed alone).
@@ -79,16 +101,43 @@
       part = partFor(wb.stream, known, request.tokenId) ?? null;
   });
 
+  /**
+   * Where the popover stands: the word, kept within the part of the text that
+   * is in view, so that a word scrolled out of sight (the first of a long
+   * selection) does not carry the popover off the screen.
+   */
   function findAnchor(tokenId: Id) {
     const element = root?.querySelector<HTMLElement>(`[data-token="${CSS.escape(tokenId)}"]`);
-    if (element) return element;
+    if (element)
+      return {
+        contextElement: element,
+        getBoundingClientRect: () => withinView(element.getBoundingClientRect()),
+      };
     const rect = wb.api?.selectionRect();
     if (rect)
       return {
         getBoundingClientRect: () =>
-          new DOMRect(rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top),
+          withinView(
+            new DOMRect(rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top),
+          ),
       };
-    return root ?? null;
+    // Nothing to stand at: the top of the text in view.
+    return {
+      getBoundingClientRect: () => {
+        const area = root?.getBoundingClientRect();
+        return withinView(new DOMRect(area?.left ?? 0, -1, 0, 0));
+      },
+    };
+  }
+
+  /** A rectangle moved, where it lies outside it, to the edge of the text in view. */
+  function withinView(rect: DOMRect): DOMRect {
+    const area = root?.getBoundingClientRect();
+    const top = Math.max(area?.top ?? 0, 0);
+    const bottom = Math.min(area?.bottom ?? window.innerHeight, window.innerHeight);
+    if (rect.bottom < top) return new DOMRect(rect.left, top, rect.width, 0);
+    if (rect.top > bottom) return new DOMRect(rect.left, bottom, rect.width, 0);
+    return rect;
   }
 
   function close() {
@@ -103,6 +152,22 @@
     if (!text || !workId || loadingWork) return;
     if (!scheme || !parseLabel(scheme, text)) {
       error = t.segment.invalid(text);
+      return;
+    }
+    if (lines) {
+      const labels = labelSequence(text, lines.length, (l) => nextLabel(scheme, l));
+      busy = true;
+      const resolved = await wb.resolveLabels(workId, labels);
+      busy = false;
+      if (!resolved.ok) {
+        error = resolved.message || t.segment.failed;
+        return;
+      }
+      wb.workId = workId;
+      wb.apply(numberingOps(lines, resolved.ids));
+      if (labels.length < lines.length)
+        toasts.info(t.numbering.stopped(labels[labels.length - 1]!));
+      close();
       return;
     }
     busy = true;
@@ -150,7 +215,11 @@
     >
       <form class="flex flex-col gap-3" onsubmit={submit} aria-label={t.segment.title}>
         <p class="font-medium">{t.segment.title}</p>
-        <Field label={t.segment.label} hint={example ? t.segment.hint(example) : undefined} {error}>
+        <Field
+          label={t.segment.label}
+          hint={linesHint ?? (example ? t.segment.hint(example) : undefined)}
+          {error}
+        >
           {#snippet children(control)}
             <Input
               {...control}
