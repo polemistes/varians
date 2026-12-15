@@ -45,7 +45,6 @@ function person(role: Role, name: string): CurrentUser {
     name: `${name} ${tag}`,
     role,
     preferences: {} as CurrentUser['preferences'],
-    termsVersion: 1,
   };
 }
 

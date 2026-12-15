@@ -124,7 +124,6 @@ test('text on no page is placed page by page, and goes back when its page is rem
   await page.getByLabel(s.auth.name).fill('Placing Tester');
   await page.getByLabel(s.auth.email).fill(email);
   await page.getByLabel(s.auth.password, { exact: true }).fill(password);
-  await page.getByRole('checkbox', { name: new RegExp(s.auth.termsLink) }).check();
   await page.getByRole('button', { name: s.auth.registerAction }).click();
   await page.waitForURL((url) => !url.pathname.startsWith('/register'));
 

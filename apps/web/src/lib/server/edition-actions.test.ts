@@ -62,7 +62,6 @@ function person(id: string, name: string, role: Role = 'member'): CurrentUser {
     name,
     role,
     preferences: {} as CurrentUser['preferences'],
-    termsVersion: 1,
   };
 }
 

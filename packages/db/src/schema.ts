@@ -78,9 +78,6 @@ export const users = pgTable(
     passwordHash: text().notNull(),
     role: text({ enum: ROLES }).notNull().default('member'),
     emailVerifiedAt: timestamp({ withTimezone: true }),
-    /** The version of the terms of contribution the person accepted, and when. */
-    termsVersion: integer(),
-    termsAcceptedAt: timestamp({ withTimezone: true }),
     preferences: jsonb()
       .$type<{ font?: string; theme?: 'light' | 'dark' | 'system' }>()
       .notNull()

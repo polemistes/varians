@@ -1,5 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { z } from 'zod';
+import { licenceInfo } from '@varians/core';
 import {
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
@@ -10,7 +11,7 @@ import {
 import { sendVerification } from '$lib/server/account-mail';
 import { mailer, siteOf } from '$lib/server/mail';
 import { limits } from '$lib/server/rate-limit';
-import { TERMS_VERSION } from '$lib/server/terms';
+import { dataLicence } from '$lib/server/settings';
 import { s } from '$lib/strings';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -27,13 +28,17 @@ type RegisterErrors = {
   name?: string[];
   email?: string[];
   password?: string[];
-  terms?: string[];
   form?: string;
 };
 
 export const load: PageServerLoad = ({ locals }) => {
   if (locals.user) redirect(303, '/');
-  return { crumb: { label: s.auth.registerTitle } };
+  // The licence of what is published here, which the form names: making an account is agreeing to it.
+  const licence = licenceInfo(dataLicence())!;
+  return {
+    crumb: { label: s.auth.registerTitle },
+    licence: { name: licence.name, url: licence.url },
+  };
 };
 
 export const actions: Actions = {
@@ -46,10 +51,8 @@ export const actions: Actions = {
     };
     const values = { name: raw.name, email: raw.email };
     const parsed = schema.safeParse(raw);
-    const accepted = form.get('terms') === 'accepted';
-    if (!parsed.success || !accepted) {
-      const errors: RegisterErrors = parsed.success ? {} : z.flattenError(parsed.error).fieldErrors;
-      if (!accepted) errors.terms = [s.auth.termsRequired];
+    if (!parsed.success) {
+      const errors: RegisterErrors = z.flattenError(parsed.error).fieldErrors;
       return fail(400, { values, errors });
     }
     const address = getClientAddress();
@@ -65,7 +68,6 @@ export const actions: Actions = {
     const send = mailer();
     const result = await register(parsed.data.email, parsed.data.name, parsed.data.password, {
       session: !send,
-      termsVersion: TERMS_VERSION,
     });
     if (!result.ok) {
       const errors: RegisterErrors = { email: [s.auth.emailTaken] };

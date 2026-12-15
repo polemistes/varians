@@ -303,7 +303,7 @@ describe('confirming the address', () => {
   it('at registration with mail: no session, a link to confirm instead', async () => {
     const outcome = await act(
       register.actions.default as AnyAction,
-      { name: 'New Reader', email: registered[0]!, password: 'long enough', terms: 'accepted' },
+      { name: 'New Reader', email: registered[0]!, password: 'long enough' },
       { address: '198.51.100.60' },
     );
     expect(data(outcome)).toEqual({ confirm: { email: registered[0], sent: true } });
@@ -318,12 +318,31 @@ describe('confirming the address', () => {
     withoutMail();
     const outcome = await act(
       register.actions.default as AnyAction,
-      { name: 'Plain Reader', email: registered[1]!, password: 'long enough', terms: 'accepted' },
+      { name: 'Plain Reader', email: registered[1]!, password: 'long enough' },
       { address: '198.51.100.61' },
     );
     expect((outcome.thrown as { status: number }).status).toBe(303);
     expect(outcome.jar.jar.get('varians_session')).toBeTruthy();
     expect(state.sent).toHaveLength(0);
+  });
+
+  it('the form names the licence of what is published, as the installation has chosen it', async () => {
+    try {
+      vi.stubEnv('DATA_LICENCE', '');
+      const byDefault = await (register.load as AnyAction)({ locals: { user: null } });
+      expect(byDefault.licence).toEqual({
+        name: 'CC BY-SA 4.0',
+        url: 'https://creativecommons.org/licenses/by-sa/4.0/',
+      });
+      vi.stubEnv('DATA_LICENCE', 'CC0-1.0');
+      const chosen = await (register.load as AnyAction)({ locals: { user: null } });
+      expect(chosen.licence).toEqual({
+        name: 'CC0 1.0',
+        url: 'https://creativecommons.org/publicdomain/zero/1.0/',
+      });
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('at login: a wrong password says nothing of confirmation; the right one sends a new link', async () => {

@@ -91,8 +91,6 @@ describe('emails and users', () => {
       passwordHash: 'secret',
       role: 'member',
       emailVerifiedAt: null,
-      termsVersion: null,
-      termsAcceptedAt: null,
       preferences: { font: 'cardo' },
       createdAt: now,
       updatedAt: now,
@@ -103,7 +101,6 @@ describe('emails and users', () => {
       name: 'Test User',
       role: 'member',
       preferences: { font: 'cardo', theme: 'system' },
-      termsVersion: null,
     });
     expect('passwordHash' in current).toBe(false);
   });

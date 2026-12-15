@@ -31,7 +31,6 @@ const person = (id: string, name: string): CurrentUser => ({
   name,
   role: 'member',
   preferences: {} as CurrentUser['preferences'],
-  termsVersion: 1,
 });
 const owner = person(ids.owner, 'Owner');
 const stranger = person(ids.stranger, 'Stranger');

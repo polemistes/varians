@@ -1,11 +1,11 @@
 <script lang="ts">
   import AuthForm from '$lib/components/auth/AuthForm.svelte';
   import { PageFrame } from '$lib/components/shell';
-  import { Checkbox, Field, Input, Notice } from '$lib/components/ui';
+  import { Field, Input, Notice } from '$lib/components/ui';
   import { s } from '$lib/strings';
   import type { PageProps } from './$types';
 
-  let { form }: PageProps = $props();
+  let { data, form }: PageProps = $props();
 </script>
 
 {#if form?.confirm}
@@ -51,15 +51,15 @@
           />
         {/snippet}
       </Field>
-      <Field label="" error={form?.errors?.terms}>
-        {#snippet children()}
-          <Checkbox name="terms" value="accepted" required
-            >{s.auth.acceptTerms}
-            <a href="/terms" target="_blank" class="text-accent underline">{s.auth.termsLink}</a
-            ></Checkbox
-          >
-        {/snippet}
-      </Field>
+      <p class="font-sans text-sm text-ink-soft">
+        {s.auth.licenceBefore}
+        <a
+          href={data.licence.url}
+          target="_blank"
+          rel="external noopener"
+          class="text-accent underline">{data.licence.name}</a
+        >{s.auth.licenceAfter}
+      </p>
       {#snippet aside()}
         {s.auth.haveAccount}
         <a href="/login" class="text-accent underline">{s.auth.logInLink}</a>

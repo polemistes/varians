@@ -299,11 +299,11 @@ One **package** format serves every scope (a work, an edition, a transcript, a s
 
 **Sync between installations is explicit**: a maintainer pulls a work from another installation, or pushes with a token, and reads the report. There is no live replication. Licence compatibility is checked before anything is written.
 
-### 3.15 Licences, terms, rights
+### 3.15 Licences and rights
 
 - The application is AGPL-3.0-or-later; `packages/core` is Apache-2.0; the specification is CC BY 4.0 and its schemas, ODD and RelaxNG are BSD-2-Clause. The footer links the source of the running version.
 - Scholarly records carry the installation's data licence (`DATA_LICENCE`; CC BY-SA 4.0 by default), fixed on a record at its first publication. Registry entries are CC0.
-- **Terms of contribution** ([terms.md](terms.md)) are versioned, accepted at registration and again when they change. Until an account accepts the current version it reads and changes nothing.
+- **Registration names the licence and asks for nothing.** One line above the button of the form says that what is published here is published under the installation's data licence, as a link to its text, and that making an account means agreeing to that. Nothing is ticked or stored of it, and nothing is held back on it: an account reads, edits and publishes at once. Nothing else on the form speaks of licences, and no screen asks again.
 - An image is copied into archives and packages only when its rights statement allows copying; otherwise only its source address travels.
 
 ### 3.16 The dictionaries

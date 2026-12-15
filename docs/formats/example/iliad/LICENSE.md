@@ -1,6 +1,6 @@
 # Licences of the files in this archive
 
-Written by Varians. The records are licensed by the people who made them, on the terms of contribution of the installation that published them.
+Written by Varians. Each record names its licence.
 
 - **Transcriptions and editions** (transcription.json, edition.json and the files beside them): the licence each names in `licence`, fixed when it was first published: CC BY-SA 4.0 (<https://creativecommons.org/licenses/by-sa/4.0/>). One whose `licence` is null has not been published under a licence; `rightsNote` adds what its maker says about rights.
 - **Conjectures, reported readings and notes**: CC BY-SA 4.0 (<https://creativecommons.org/licenses/by-sa/4.0/>), the licence of the installation's records, named in `licence` in work.json.

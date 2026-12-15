@@ -35,7 +35,6 @@ const owner: CurrentUser = {
   name: 'Editor',
   role: 'member',
   preferences: {} as CurrentUser['preferences'],
-  termsVersion: 1,
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

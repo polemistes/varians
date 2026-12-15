@@ -24,7 +24,7 @@ What may be done with a record stands beside its name, in the same place for eve
 
 ## Your account
 
-**Register** in the header makes an account. Where the installation sends mail, a link to confirm the address is sent first, valid for a day, and the account can be used once the address is confirmed; logging in before then sends a new link. **Forgotten your password?** on the login page sends a link to set a new one, valid for an hour; where the installation sends no mail, its administrator gives you such a link. Setting a new password ends every other session of the account.
+**Register** in the header makes an account. The form says in one line which licence what you publish here is published under (see _Licences and rights_); making the account is agreeing to it, and nothing else is accepted, now or later. Where the installation sends mail, a link to confirm the address is sent first, valid for a day, and the account can be used once the address is confirmed; logging in before then sends a new link. **Forgotten your password?** on the login page sends a link to set a new one, valid for an hour; where the installation sends no mail, its administrator gives you such a link. Setting a new password ends every other session of the account.
 
 The footer of every page names the version of Varians that runs the site and links its source code.
 
@@ -448,7 +448,7 @@ The files follow the **Varians Data Format**, whose specification, JSON Schemas 
 
 Publishing a version of an edition or a transcript licenses it under the data licence of the installation: CC BY-SA 4.0 on varians.eu, or CC0 1.0 or CC BY 4.0 where an installation has chosen so. The licence is fixed at the first publication and stays with the record: withdrawing a version and publishing again, later versions, or a later change of the installation's licence do not change it. Conjectures and reported readings, which are public from the moment they are entered, and the notes published with an edition fall under the same licence. The reader names the licence, linked to its text, and the TEI and the archive carry it with every published record. What you write in the **Note on Rights** of a transcript or an edition is shown beside the licence: the rights in a text you started from, say, or a request about how the work is to be credited. It adds to the licence and cannot take anything from it.
 
-You keep the rights you have in what you contribute; the licence is non-exclusive. The **terms of contribution**, at [/terms](/terms), say this and the rest in full: what publishing licenses, that a text you start from must be in the public domain or openly licensed (its history is published with your work), and what you promise about images. They are accepted at registration, and again before you next edit or publish when a new version of them comes into force.
+You keep the rights you have in what you contribute; the licence is non-exclusive. Publishing a text publishes its history with it, every change and who made it, back to the text you started from, so a text you start from must be in the public domain or under an open licence that allows it to be published again under this one; say where it comes from under **Sources** in the settings. Upload an image only when you may have it shown here.
 
 ### The registry
 

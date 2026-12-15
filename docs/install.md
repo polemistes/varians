@@ -246,10 +246,6 @@ Varians is free software under the GNU Affero General Public License, version 3 
 
 Security problems are reported privately, as [SECURITY.md](../SECURITY.md) describes.
 
-## Terms of contribution
-
-`docs/terms.md` holds the terms every account accepts before it edits or publishes, with their version in the front matter (`version: 1`). Read them before opening an installation, and change them to suit it: they speak of "the operator of this installation", which is you. When you change their substance, raise the version; every account is then asked to accept the new version at its next edit, and can go on reading meanwhile. The terms are part of the release: change them in your checkout or image, not on the server.
-
 ## Other installations
 
 Works move between installations as packages (see "The archive" in guide.md): downloaded from a work's, edition's or transcript's page and brought in under **Import…**, or pulled and pushed from a work's page under **Other installations** by its maintainers. Pulling a work's published records needs nothing; pulling drafts, and pushing, need a token of an account on the other installation (made on that account's page) and `SECRET_KEY` here to keep it. A pull can be repeated every so many hours; conflicts it meets are reported and left for a maintainer. From the command line: `varians cli pull <work-slug> <address there> --user <email> [--token <token>]` and `varians cli push <work-slug> <address there> --user <email> --token <token>`.

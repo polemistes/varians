@@ -846,7 +846,7 @@ function licenceNotes(ctx: WorkContext): string {
   return [
     `# Licences of the files in this archive`,
     '',
-    `Written by ${siteName()}. The records are licensed by the people who made them, on the terms of contribution of the installation that published them.`,
+    `Written by ${siteName()}. Each record names its licence.`,
     '',
     `- **Transcriptions and editions** (transcription.json, edition.json and the files beside them): the licence each names in \`licence\`, fixed when it was first published${named.length ? `: ${named.map((l) => `${l.name} (<${l.url}>)`).join(', ')}` : ''}. One whose \`licence\` is null has not been published under a licence; \`rightsNote\` adds what its maker says about rights.`,
     `- **Conjectures, reported readings and notes**: ${work.name} (<${work.url}>), the licence of the installation's records, named in \`licence\` in work.json.`,

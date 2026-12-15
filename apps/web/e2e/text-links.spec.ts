@@ -61,6 +61,14 @@ test('the registration page has its heading in Title Case and the link to log in
   await expect(
     page.getByRole('main').getByRole('link', { name: 'Log in', exact: true }),
   ).toBeVisible();
+  // One line names the licence of what is published, as a link; there is nothing to tick.
+  const notice = page.getByRole('main').locator('p', { hasText: s.auth.licenceBefore });
+  await expect(notice).toContainText(s.auth.licenceAfter);
+  await expect(notice.getByRole('link', { name: /^CC/u })).toHaveAttribute(
+    'href',
+    /creativecommons/u,
+  );
+  await expect(page.getByRole('checkbox')).toHaveCount(0);
   await page.screenshot({ path: `${SHOTS}/register.png`, fullPage: true });
   expect(problems).toEqual([]);
 });
@@ -85,7 +93,6 @@ async function expectFooter(page: Page) {
   await expect(footer.getByRole('link')).toHaveText([
     'Guide',
     'Sources and licences',
-    'Terms',
     'Data format',
     'Source code',
   ]);

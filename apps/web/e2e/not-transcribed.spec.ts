@@ -52,7 +52,6 @@ test('a stretch is marked as not transcribed from the Insert menu', async ({ pag
   await page.getByLabel(s.auth.name).fill('Untranscribed Tester');
   await page.getByLabel(s.auth.email).fill(email);
   await page.getByLabel(s.auth.password, { exact: true }).fill(password);
-  await page.getByRole('checkbox', { name: new RegExp(s.auth.termsLink) }).check();
   await page.getByRole('button', { name: s.auth.registerAction }).click();
   await page.waitForURL((url) => !url.pathname.startsWith('/register'));
 

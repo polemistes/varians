@@ -104,7 +104,6 @@ export function toCurrentUser(user: User): CurrentUser {
     name: user.name,
     role: user.role,
     preferences: normalizePreferences(user.preferences),
-    termsVersion: user.termsVersion ?? null,
   };
 }
 
@@ -180,7 +179,7 @@ export async function register(
   email: string,
   name: string,
   password: string,
-  options: { session?: boolean; termsVersion?: number } = {},
+  options: { session?: boolean } = {},
 ): Promise<RegisterResult> {
   const passwordHash = await hashPassword(password);
   const normalized = normalizeEmail(email);
@@ -203,9 +202,6 @@ export async function register(
         name: name.trim(),
         passwordHash,
         role,
-        ...(options.termsVersion !== undefined
-          ? { termsVersion: options.termsVersion, termsAcceptedAt: new Date() }
-          : {}),
       })
       .returning();
     if (!user) throw new Error('insert returned no row');
