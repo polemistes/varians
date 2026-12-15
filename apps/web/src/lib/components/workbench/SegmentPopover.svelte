@@ -3,7 +3,8 @@
    * Setting the segment that begins at a word, in a small
    * popover at the word: the label (the one shown, else the one after the
    * previous start), the work (that of the segment before, else the one
-   * chosen last in this visit, else the first the text is assigned to), and
+   * chosen last in this visit, else the first the text is assigned to, else
+   * none, and Set waits for one to be chosen), and
    * the two other answers, "unassigned from here" and "remove this start".
    */
   import { untrack } from 'svelte';
@@ -31,6 +32,8 @@
   let part = $state<number | null>(null);
   let error = $state<string | null>(null);
   let busy = $state(false);
+  /** True while a work just chosen is being learnt: Set waits for its scheme. */
+  let loadingWork = $state(false);
   let anchor = $state<HTMLElement | { getBoundingClientRect: () => DOMRect } | null>(null);
 
   const open = $derived(request !== null);
@@ -97,7 +100,7 @@
     event.preventDefault();
     if (!request || busy) return;
     const text = label.trim();
-    if (!text || !workId) return;
+    if (!text || !workId || loadingWork) return;
     if (!scheme || !parseLabel(scheme, text)) {
       error = t.segment.invalid(text);
       return;
@@ -158,7 +161,7 @@
             />
           {/snippet}
         </Field>
-        <WorkField {wb} bind:value={workId} />
+        <WorkField {wb} bind:value={workId} bind:loading={loadingWork} />
         {#if elsewhere}
           <Field label={t.segment.part} hint={t.segment.partHint(part ?? 2)}>
             {#snippet children(control)}
@@ -171,8 +174,8 @@
             type="submit"
             variant="primary"
             size="sm"
-            loading={busy}
-            disabled={!label.trim() || !workId}>{t.segment.set}</Button
+            loading={busy || loadingWork}
+            disabled={!label.trim() || !workId || loadingWork}>{t.segment.set}</Button
           >
           <Button size="sm" variant="ghost" onclick={close}>{t.segment.cancel}</Button>
         </div>

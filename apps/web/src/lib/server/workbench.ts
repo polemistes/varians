@@ -113,6 +113,23 @@ export async function workbenchWorks(db: Database, ids: string[]): Promise<Workb
   return rows.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
 }
 
+/** A work of the registry as the Work field offers it. */
+export interface RegistryWork {
+  id: string;
+  title: string;
+  author: string | null;
+}
+
+/** Every work of the registry, by title: works are public, and text may be assigned to any. */
+export async function registryWorks(db: Database): Promise<RegistryWork[]> {
+  const rows = await db
+    .select({ id: works.id, title: works.title, author: works.author })
+    .from(works);
+  // By title as a reader sorts it, whatever the database's collation.
+  const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
+  return rows.sort((a, b) => collator.compare(a.title, b.title) || a.id.localeCompare(b.id));
+}
+
 export interface WorkbenchPageRow {
   id: string;
   label: string;
@@ -173,6 +190,8 @@ export interface WorkbenchData {
   pages: WorkbenchPageRow[];
   /** The works the transcription's text is assigned to, in the order they first occur in it. */
   works: WorkbenchWork[];
+  /** Every work of the registry, by title, for those who may assign text; empty for the others. */
+  registry: RegistryWork[];
   /** Label and work of every segment the content names. */
   segments: Record<string, { label: string; workId: string }>;
   canEdit: boolean;
@@ -301,6 +320,7 @@ export async function loadWorkbench(
     },
     pages: pageRows,
     works: workRows,
+    registry: access.canEdit && shownNumber === null ? await registryWorks(db) : [],
     segments: Object.fromEntries(
       segmentRows.map((s) => [s.id, { label: s.label, workId: s.workId }]),
     ),

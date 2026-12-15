@@ -26,6 +26,8 @@
   let workId = $state('');
   let error = $state<string | null>(null);
   let busy = $state(false);
+  /** True while a work just chosen is being learnt: the button waits for its scheme. */
+  let loadingWork = $state(false);
 
   /** The word numbering starts from: the caret's, else the page's first. */
   const from = $derived(wb.selection.caret ?? wb.pageStream.items.find(isToken)?.id ?? null);
@@ -44,7 +46,7 @@
 
   async function run(event: Event) {
     event.preventDefault();
-    if (busy || !from || !workId) return;
+    if (busy || loadingWork || !from || !workId) return;
     const scheme = wb.schemeOf(workId);
     const first = start.trim();
     if (!scheme || !parseLabel(scheme, first)) {
@@ -85,7 +87,7 @@
         <Input {...control} type="number" min="1" bind:value={count} class="w-28" />
       {/snippet}
     </Field>
-    <WorkField {wb} bind:value={workId} />
+    <WorkField {wb} bind:value={workId} bind:loading={loadingWork} />
   </form>
   {#snippet footer()}
     <Button variant="ghost" onclick={() => (open = false)}>{t.numbering.cancel}</Button>
@@ -93,8 +95,8 @@
       type="submit"
       form="wb-number-lines"
       variant="primary"
-      loading={busy}
-      disabled={!workId || !start.trim()}
+      loading={busy || loadingWork}
+      disabled={!workId || loadingWork || !start.trim()}
     >
       {t.numbering.run}
     </Button>

@@ -1,9 +1,9 @@
 /**
  * A transcript has no works of its own: the work is chosen where text is
- * assigned. In a new transcript the segment window's Work field offers no
- * work and its search is open; a work found there is selected, and once a
- * segment of it is set the work is offered by itself, with the next label,
- * and the work's page lists the transcript.
+ * assigned. In a new transcript the segment window's Work field offers the
+ * registry's works with none chosen, and nothing can be set until one is;
+ * once a segment of it is set the work is proposed by itself, with the next
+ * label, and the work's page lists the transcript.
  */
 import { expect, test, type Page } from '@playwright/test';
 import { fromText, newId, type Item } from '@varians/core';
@@ -119,27 +119,21 @@ test('the work is chosen in the segment window, and comes back by itself once te
   await page.waitForSelector('.cm-content');
   await page.waitForLoadState('networkidle');
 
-  // No work to offer: the select is empty, the search open, and nothing can be set yet.
+  // Nothing is assigned, so nothing is proposed: the select offers the registry's works, none chosen, and nothing can be set yet.
   await selectLine(page, 0);
   await page.getByRole('button', { name: w.toolbar.segment, exact: true }).click();
   let form = page.getByRole('form', { name: w.segment.title });
   const select = () => form.getByLabel(w.workField.label, { exact: true });
-  const another = () => form.getByRole('checkbox', { name: w.workField.another });
-  const search = () => form.getByRole('searchbox', { name: w.workField.search });
   const set = () => form.getByRole('button', { name: w.segment.set, exact: true });
+  const option = w.workField.option(workTitle, 'Vergilius');
   await expect(select()).toHaveValue('');
-  await expect(select().locator('option')).toHaveCount(0);
-  await expect(another()).toBeChecked();
-  await expect(search()).toBeVisible();
+  await expect(select().locator('option', { hasText: option })).toHaveCount(1);
   await form.getByLabel(w.segment.label, { exact: true }).fill('1.1');
   await expect(set()).toBeDisabled();
 
-  // Found in the registry: the work is selected and the search closes.
-  await search().fill(workTitle);
-  await form.getByRole('button', { name: new RegExp(workTitle) }).click();
-  await expect(select().locator('option:checked')).toHaveText(workTitle);
-  await expect(another()).not.toBeChecked();
-  await expect(search()).toHaveCount(0);
+  // Chosen in the select, with nothing typed: the work is learnt and the segment can be set.
+  await select().selectOption({ label: option });
+  await expect(select().locator('option:checked')).toHaveText(option);
   await set().click();
   await expect(form).toHaveCount(0);
   await saved(page);
@@ -151,8 +145,7 @@ test('the work is chosen in the segment window, and comes back by itself once te
   await selectLine(page, 1);
   await page.getByRole('button', { name: w.toolbar.segment, exact: true }).click();
   form = page.getByRole('form', { name: w.segment.title });
-  await expect(select().locator('option:checked')).toHaveText(workTitle);
-  await expect(another()).not.toBeChecked();
+  await expect(select().locator('option:checked')).toHaveText(option);
   await expect(form.getByLabel(w.segment.label, { exact: true })).toHaveValue('1.2');
   await set().click();
   await expect(form).toHaveCount(0);

@@ -267,8 +267,7 @@ export const workbench = {
   /** The work text is assigned to, where segments are named, lines numbered and text imported. */
   workField: {
     label: 'Work',
-    another: 'Choose another work',
-    search: 'Search the works',
+    option: (title: string, author?: string | null) => (author ? `${title} (${author})` : title),
     failed: 'The work could not be loaded.',
   },
 

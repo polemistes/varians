@@ -128,18 +128,12 @@ test('a TEI file is taken as a text to start from, or as a transcript of the wit
 
   // A text to start from: nothing is read before it is said what the file is.
   let dialog = await open();
-  // The transcript has no text assigned to a work yet, so the work is found in the registry: the search is open from the start.
-  await dialog
-    .getByRole('searchbox', { name: w.workField.search })
-    .filter({ visible: true })
-    .fill(workTitle);
-  await dialog
-    .getByRole('button', { name: new RegExp(workTitle) })
-    .filter({ visible: true })
-    .click();
-  await expect(
-    dialog.getByLabel(w.workField.label, { exact: true }).filter({ visible: true }),
-  ).toHaveValue(/.+/);
+  // The transcript has no text assigned to a work yet: the work is chosen among the registry's.
+  const workSelect = dialog
+    .getByLabel(w.workField.label, { exact: true })
+    .filter({ visible: true });
+  await workSelect.selectOption({ label: w.workField.option(workTitle, 'Aristophanes') });
+  await expect(workSelect).toHaveValue(/.+/);
   const read = dialog.getByRole('button', { name: w.importer.tei.preview });
   await expect(read).toBeDisabled();
   await dialog.getByRole('radio', { name: new RegExp(w.importer.kindText) }).check();

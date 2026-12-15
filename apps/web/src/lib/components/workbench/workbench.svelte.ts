@@ -96,6 +96,13 @@ export interface WorkbenchWork {
   levels: Level[];
 }
 
+/** A work of the registry as the Work field offers it. */
+export interface RegistryWork {
+  id: string;
+  title: string;
+  author: string | null;
+}
+
 export interface WorkbenchInput {
   transcription: {
     id: string;
@@ -120,6 +127,8 @@ export interface WorkbenchInput {
   };
   pages: WorkbenchPage[];
   works: WorkbenchWork[];
+  /** Every work of the registry, by title, offered where text is assigned. */
+  registry?: RegistryWork[];
   segments: Record<string, SegmentInfo>;
   canEdit: boolean;
   canDelete: boolean;
@@ -189,6 +198,8 @@ export class Workbench {
    * text is assigned.
    */
   works = $state.raw<WorkbenchWork[]>([]);
+  /** Every work of the registry, by title: any may be chosen where text is assigned. */
+  registry = $state.raw<RegistryWork[]>([]);
   /**
    * The work chosen last in this visit where text is assigned, proposed
    * there for the rest of the visit; stored nowhere. Null until one is
@@ -281,6 +292,7 @@ export class Workbench {
     this.pages = input.pages;
     this.imageDefaults = input.witness.imageDefaults ?? { rights: null, attribution: null };
     this.works = input.works;
+    this.registry = input.registry ?? [];
     this.segments = input.segments;
     this.stream = input.transcription.content;
     this.version = input.transcription.version;

@@ -66,6 +66,8 @@
   /** Where a transcript of this witness was made, to be recorded with the transcription's sources. A text to start from has no source. */
   let source = $state('');
   let workId = $state('');
+  /** True while a work just chosen is being learnt; the buttons wait for it. */
+  let loadingWork = $state(false);
   let busy = $state(false);
   let error = $state<string | null>(null);
   let done = $state<{ summary: string; warnings: string[] } | null>(null);
@@ -224,7 +226,7 @@
     declared={panel === 'tei' ? preview?.language : panel === 'leiden' ? leidenDeclared : null}
   />
   {#if tab !== 'leiden' && tab !== 'layout'}
-    <WorkField {wb} bind:value={workId} none={t.importer.noWork} />
+    <WorkField {wb} bind:value={workId} bind:loading={loadingWork} none={t.importer.noWork} />
   {/if}
   {#if wb.pages.length > 0 && tab !== 'layout'}
     <Field
@@ -313,7 +315,7 @@
             class={buttonClasses('secondary', 'sm')}
             formaction="?/teiPreview"
             bind:this={teiPreviewButton}
-            disabled={busy || !teiAs || (!teiSource.trim() && !teiFiles?.length)}
+            disabled={busy || loadingWork || !teiAs || (!teiSource.trim() && !teiFiles?.length)}
           >
             {#if busy && !preview}<Spinner size="sm" />{t.importer.tei.reading}{:else}{t.importer
                 .tei.preview}{/if}
@@ -389,7 +391,7 @@
             type="submit"
             variant="primary"
             loading={busy && !!preview}
-            disabled={busy || !preview}>{t.importer.run}</Button
+            disabled={busy || loadingWork || !preview}>{t.importer.run}</Button
           >
         </div>
       </form>
@@ -450,8 +452,11 @@
         {@render outcome()}
         <div class="flex justify-end gap-2">
           <Button variant="ghost" onclick={() => (open = false)}>{t.importer.cancel}</Button>
-          <Button type="submit" variant="primary" loading={busy} disabled={busy || !text.trim()}
-            >{t.importer.run}</Button
+          <Button
+            type="submit"
+            variant="primary"
+            loading={busy}
+            disabled={busy || loadingWork || !text.trim()}>{t.importer.run}</Button
           >
         </div>
       </form>

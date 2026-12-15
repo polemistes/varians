@@ -29,6 +29,7 @@ export function clientData(data: WorkbenchData) {
     witness: data.witness,
     pages: data.pages.map(clientPage),
     works: data.works,
+    registry: data.registry,
     segments: data.segments,
     canEdit: data.canEdit,
     canPublish: data.canPublish,

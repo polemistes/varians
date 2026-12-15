@@ -302,6 +302,11 @@ describe('loadWorkbench', () => {
     expect(data?.pages.map((p) => p.label)).toEqual(['12r', '12v']);
     // No text is assigned to a work yet, and a transcription has no other works.
     expect(data?.works).toEqual([]);
+    // Every work of the registry is offered where text is assigned, by title.
+    expect(data?.registry).toContainEqual({ id: ids.work, title: 'Iliad', author: null });
+    const titles = data!.registry.map((w) => w.title);
+    const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
+    expect(titles).toEqual([...titles].sort(collator.compare));
     expect(data?.canEdit).toBe(true);
     expect(data?.canDelete).toBe(true);
     expect(data?.canMaintainWitness).toBe(true);
