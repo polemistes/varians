@@ -41,7 +41,7 @@
     <DropdownMenu.Content
       align="start"
       sideOffset={4}
-      class="z-50 w-80 rounded-md border border-line bg-surface p-1 font-sans text-sm shadow-pop outline-none animate-fade-in"
+      class="z-50 w-[21rem] rounded-md border border-line bg-surface p-1 font-sans text-sm shadow-pop outline-none animate-fade-in"
       onCloseAutoFocus={(event) => {
         event.preventDefault();
         wb.api?.focus();
@@ -58,10 +58,12 @@
               {#if checked}<Check class="size-4" aria-hidden="true" />{/if}
             </span>
             <span class="flex min-w-0 flex-1 flex-col">
-              <span>{mark.label}</span>
+              <span class="flex items-baseline justify-between">
+                {mark.label}
+                {#if mark.key}<kbd class="font-sans text-xs text-ink-muted">{mark.key}</kbd>{/if}
+              </span>
               <span class="text-xs text-ink-muted">{mark.hint}</span>
             </span>
-            {#if mark.key}<kbd class="mt-0.5 font-sans text-xs text-ink-muted">{mark.key}</kbd>{/if}
           {/snippet}
         </DropdownMenu.CheckboxItem>
       {/each}

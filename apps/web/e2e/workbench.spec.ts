@@ -467,6 +467,7 @@ test.describe('bringing a text in', () => {
     await dialog.getByRole('button', { name: w.importer.run, exact: true }).click();
     await expect(dialog).toHaveCount(0);
     await expect(page.locator('.cm-line').filter({ hasText: 'ὁ 9' }).first()).toBeInViewport();
+    await page.locator('.cm-scroller').evaluate((el) => (el.scrollTop = el.scrollHeight));
     await expect(page.locator('.cm-segment-label').last()).toHaveText('48');
   });
 
@@ -620,6 +621,7 @@ test.describe('the row over a selection', () => {
     expect(await marks()).toEqual(['Λυσιστράτη del']);
 
     // Joining the line with the next is among the tools; the variant is removed in its window.
+    await page.keyboard.press('Escape');
     await word(page, 'γʼ').click();
     await page.getByRole('button', { name: w.tools.label, exact: true }).click();
     await page.getByRole('menuitem', { name: w.tools.join }).click();

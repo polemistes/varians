@@ -392,7 +392,7 @@
         onnumber={() => (numberOpen = true)}
       />
       <div
-        class="relative min-h-0 flex-1 bg-surface"
+        class="@container relative min-h-0 flex-1 bg-surface"
         bind:this={editorArea}
         onkeyup={keyup}
         onpointerdowncapture={pointerdown}

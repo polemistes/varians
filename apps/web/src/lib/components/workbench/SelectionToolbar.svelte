@@ -250,4 +250,20 @@
     margin-inline: 0.15rem;
     background: var(--color-line);
   }
+
+  /* One row also where the pane is narrow, as in a window of 1024 points. */
+  @container (max-width: 40rem) {
+    [data-selection-toolbar] {
+      gap: 0;
+      font-size: 0.76rem;
+    }
+
+    :global([data-selection-toolbar] .wb-tool) {
+      padding-inline: 0.3rem;
+    }
+
+    .wb-rule {
+      margin-inline: 0.05rem;
+    }
+  }
 </style>
