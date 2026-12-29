@@ -198,7 +198,7 @@ const rows = (page: Page) => grid(page).getByRole('row');
 const entry = (page: Page, name: string) =>
   rows(page).filter({ has: page.getByRole('checkbox', { name, exact: true }) });
 const box = (page: Page, name: string) => page.getByRole('checkbox', { name, exact: true });
-const all = (page: Page) => pane(page).locator('input[type=checkbox]').first();
+const all = (page: Page) => pane(page).getByRole('checkbox', { name: /^Tick all / });
 const search = (page: Page) => page.getByLabel(t.search);
 const choose = (page: Page, which: string, option: string) =>
   pane(page).getByLabel(which, { exact: true }).selectOption(option);
@@ -210,7 +210,7 @@ const active = (page: Page) => page.locator('.apparatus-band [data-active]');
 /** So many entries are listed, whatever is drawn of them. */
 async function listed(page: Page, n: number) {
   await expect(grid(page)).toHaveAttribute('aria-rowcount', String(n));
-  await expect(pane(page).getByText(t.tickAll(n), { exact: true })).toBeVisible();
+  await expect(pane(page).getByText(t.listed(n), { exact: true })).toBeVisible();
 }
 
 /** A picture in the light theme and in the dark. */
@@ -380,7 +380,7 @@ test('an entry goes to its variant, and the list follows what is done elsewhere'
     .dblclick();
   await page.keyboard.type('ἥκω');
   await expect(entry(page, '1 ἥκω')).toContainText('ἦλθον V R G', { timeout: 15_000 });
-  await expect(pane(page).getByText(t.tickAll(ALL + 1), { exact: true })).toBeVisible();
+  await expect(pane(page).getByText(t.listed(ALL + 1), { exact: true })).toBeVisible();
   // The kind is set in the band, and the list knows it.
   await choose(page, t.kind, ed.interpretative);
   await listed(page, 10);

@@ -102,11 +102,11 @@ export class VariantsList {
       this.ticked = new Set();
       const n = act?.changed.length ?? 0;
       const telling = { reviewed: s.kept, minor: s.markedMinor, notMinor: s.notMinor }[judgement];
-      const done = n ? telling(n) : s.already;
-      this.message = {
-        text: tooLong ? `${done}; ${s.tooLong(tooLong)}` : done,
-        act: n > 0 ? act : null,
-      };
+      const texts: string[] = [];
+      if (n) texts.push(telling(n));
+      if (tooLong) texts.push(s.tooLong(tooLong));
+      if (!texts.length) texts.push(s.already);
+      this.message = { text: texts.join('; '), act: n ? act : null };
     } catch {
       this.message = { text: s.notJudged, act: null };
     } finally {

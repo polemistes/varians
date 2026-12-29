@@ -167,17 +167,21 @@
       />
     </div>
     <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-      <label class="flex cursor-pointer items-center gap-2 text-xs text-ink">
+      <label
+        class="flex cursor-pointer items-center gap-2 text-xs text-ink"
+        title={s.tickAll(listed.length)}
+      >
         <input
           bind:this={all}
           type="checkbox"
           class="size-4 shrink-0 rounded border-line"
+          aria-label={s.tickAll(listed.length)}
           checked={ticked.length > 0 && ticked.length === listed.length}
           indeterminate={ticked.length > 0 && ticked.length < listed.length}
           onchange={(event) => list.tickAll(listed, event.currentTarget.checked)}
         />
         <span class="tabular-nums"
-          >{loading ? editor.workspace.counting : s.tickAll(listed.length)}</span
+          >{loading ? editor.workspace.counting : s.listed(listed.length)}</span
         >
       </label>
       <span class="text-xs text-ink-soft tabular-nums"

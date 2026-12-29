@@ -177,13 +177,14 @@ export const editor = {
     everyKind: 'Every Kind',
     witness: 'Witness',
     anyWitness: 'Any Witness',
-    /** Beside the box that ticks all that are listed. */
-    tickAll: (n: number) => `All ${n}`,
+    /** The box that ticks all that are listed, and what stands beside it. */
+    tickAll: (n: number) => `Tick all ${n} listed`,
+    listed: (n: number) => `${n} listed`,
     ticked: (n: number) => `${n} ticked`,
     failed: 'The variants could not be loaded.',
     /** Beside an entry that is reviewed. */
     reviewed: 'Reviewed',
-    noneTicked: 'No variant is ticked.',
+    noneTicked: 'No variant is ticked',
     kept: (n: number) => (n === 1 ? 'Text kept at 1 variant' : `Text kept at ${n} variants`),
     markedMinor: (n: number) => (n === 1 ? '1 variant marked minor' : `${n} variants marked minor`),
     notMinor: (n: number) =>
@@ -191,13 +192,13 @@ export const editor = {
     /** Said after what was done, of variants over more words than a judgement can name. */
     tooLong: (n: number) => `${n} too long to be judged`,
     /** Of the variants ticked nothing was left to change. */
-    already: 'Judged so already.',
+    already: 'Judged so already',
     undo: 'Undo',
     undone: (n: number) => (n === 1 ? '1 variant as it was' : `${n} variants as they were`),
-    /** After an undo, of variants another editor has judged since. */
+    /** After an undo, of variants that have been judged again since, here or by another editor. */
     left: (n: number) => (n === 1 ? '1 judged since, left alone' : `${n} judged since, left alone`),
-    notJudged: 'Not saved: the variants are as they were.',
-    notUndone: 'Not undone: the variants are as they were judged.',
+    notJudged: 'Not saved: the variants are as they were',
+    notUndone: 'Not undone: the variants are as they were judged',
   },
   workspace: {
     sidePane: 'Side Pane',
