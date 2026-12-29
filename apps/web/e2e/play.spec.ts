@@ -364,6 +364,35 @@ test('the editor shows the text and the image of the witness chosen, each asked 
   expect(errors).toEqual([]);
 });
 
+test('the bar over a selection goes when the word selected is typed over without key strokes', async ({
+  page,
+}) => {
+  await signIn(page);
+  // As dictation, a character palette or the keyboard of a tablet puts text in: with no key released after it.
+  const typeOver = (text: string) => page.keyboard.insertText(text);
+
+  // The workbench, on R's first page.
+  await page.goto(`/transcriptions/${transcriptOfR}`);
+  await page.waitForLoadState('networkidle');
+  const text = page.locator('.cm-content');
+  await text.getByText('πάρεστιν').dblclick();
+  const bar = page.locator('[data-selection-toolbar]');
+  await expect(bar).toBeVisible();
+  await typeOver('παρέσται');
+  await expect(text).toContainText('παρέσται');
+  await expect(bar).toHaveCount(0);
+
+  // The edition's editor has the same text editor, under a bar of its own.
+  await page.goto(`/editions/${EDITION}/edit`);
+  await page.waitForLoadState('networkidle');
+  await text.getByText('πάρεστιν').dblclick();
+  const marks = page.getByRole('toolbar', { name: ed.dialogs.insert.marks });
+  await expect(marks).toBeVisible();
+  await typeOver('παρέσται');
+  await expect(text).toContainText('παρέσται');
+  await expect(marks).toHaveCount(0);
+});
+
 test('a conjecture saved without a proposer is credited to nobody', async ({ page }) => {
   await page.setViewportSize({ width: 1300, height: 900 });
   await signIn(page);

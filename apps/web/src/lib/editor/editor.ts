@@ -751,10 +751,11 @@ export class VariansEditor implements EditorApi {
     this.callbacks.onops?.(ops, this.whole);
   }
 
+  /** Tell of a new selection: other words, or a stretch where there was a caret or the reverse, as when a word selected is typed over. */
   private emitSelection(): void {
     const main = this.view.state.selection.main;
     const { tokenIds, caret } = selectionTokens(this.model.ledger, main.from, main.to, main.head);
-    const key = `${tokenIds.join(',')}|${caret ?? ''}`;
+    const key = `${tokenIds.join(',')}|${caret ?? ''}|${main.empty ? '' : 'range'}`;
     if (key === this.lastSelection) return;
     this.lastSelection = key;
     this.callbacks.onselection?.(tokenIds, caret);
