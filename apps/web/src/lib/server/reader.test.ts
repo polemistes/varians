@@ -27,6 +27,8 @@ import {
 import { loadReader, readerDetail, readerSites } from './reader-pages.ts';
 import { forgetCollations } from './passages.ts';
 import { outlineOf } from '../edition/outline.ts';
+import { withReadings } from '../edition/variant-list.ts';
+import { EditionText } from '../reader/edition-text.ts';
 import { alignedUnits } from '../reader/sites.ts';
 import { detailOf, unpackReader, unpackSegments, withDetail } from '../reader/wire.ts';
 import { seedSample } from './seed/sample.ts';
@@ -317,6 +319,30 @@ describe('what a page needs of an edition, by stretches', () => {
     const [id] = Object.keys(whole.segments);
     const fresh = await refreshView(db, sample.editionId, [id!]);
     expect(asJson(outlineOf(fresh.segments[id!]!))).toEqual(asJson(outline[id!]));
+  });
+
+  it('gives the readings of every variant with the outline when they are asked for, as the page makes them of a passage it is given', async () => {
+    const sample = await seedSample(db, userId);
+    const view = await editionView(db, sample.editionId, null);
+    const plain = await editionOutline(db, sample.editionId);
+    const { outline } = await editionOutline(db, sample.editionId, { readings: true });
+    const context = {
+      sigla: view.sigla,
+      groups: view.edition.conventions.groups,
+      edition: new EditionText(view.content.items),
+      labelOf: view.labelOf,
+      passages: view.segments,
+    };
+    expect(Object.keys(outline)).toEqual(Object.keys(plain.outline));
+    for (const [id, segment] of Object.entries(view.segments))
+      expect(asJson(outline[id])).toEqual(
+        asJson(withReadings(plain.outline[id]!, segment, context)),
+      );
+    const sites = Object.values(outline).flatMap((o) => o.sites);
+    expect(sites.length).toBeGreaterThan(5);
+    expect(sites.every((site) => (site.readings?.length ?? 0) > 0)).toBe(true);
+    const words = sites.flatMap((site) => site.readings!.map((x) => x.words));
+    expect(words).toContain('συνέηκε');
   });
 
   it('sends the reader the places of every segment without the words of each text, and the detail of a segment brings them', async () => {

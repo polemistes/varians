@@ -90,8 +90,12 @@ export function siteLabel(
 ): string {
   const ids = segment.siteSegments?.[siteIndex];
   if (!ids?.length) return segment.label;
-  const labels: Record<string, string> = { ...labelOf };
-  for (const part of segment.segments ?? []) if (part.label) labels[part.segmentId] = part.label;
+  // The passage's own labels before those of the work, which are many: only the few asked for are looked up.
+  const labels: Record<string, string> = {};
+  for (const id of ids) {
+    const label = segment.segments?.find((p) => p.segmentId === id)?.label || labelOf[id];
+    if (label !== undefined) labels[id] = label;
+  }
   return labelOfSegments(ids, labels);
 }
 

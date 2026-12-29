@@ -10,7 +10,7 @@
    */
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
   import { reader as r } from '$lib/strings/reader';
-  import { whereText, type Row, type RowOrigin } from '$lib/reader/variant';
+  import { restText, whereText, type Row, type RowOrigin } from '$lib/reader/variant';
   import Sigla from './Sigla.svelte';
 
   interface Props {
@@ -60,11 +60,7 @@
         {#if row.chips.length}<span class="chips"><Sigla chips={row.chips} {onwitness} /></span
           >{/if}
         {#each row.rests as rest, n (n)}
-          <span class="rest"
-            >{#if rest.kind === 'editor'}{row.lead === 'notIn'
-                ? r.variant.theEdition
-                : r.variant.theEditor}{:else if rest.name === null}{r.variant[rest.what]}, {r
-                .variant.proposerNotNamed}{:else}{rest.name}, {r.variant[rest.what]}{/if}</span
+          <span class="rest">{restText(row, rest)}</span
           >{#if adoptedLabel && row.kind === 'edition' && rest.kind === 'conjecture'}<span
               class="adopted">{adoptedLabel}</span
             >{/if}

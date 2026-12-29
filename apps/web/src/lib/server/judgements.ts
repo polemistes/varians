@@ -7,12 +7,13 @@
  */
 import { editionSiteKinds, editionSiteReviews, segments, type Database } from '@varians/db';
 import { and, eq, isNull, sql, type AnyColumn, type SQL } from 'drizzle-orm';
-import type {
-  ActTakenBack,
-  JudgedVariant,
-  Judgement,
-  JudgementAct,
-  VariantState,
+import {
+  nameOfVariant,
+  type ActTakenBack,
+  type JudgedVariant,
+  type Judgement,
+  type JudgementAct,
+  type VariantState,
 } from '../edition/judgements.ts';
 
 /** Rows one statement inserts: a statement takes 65535 parameters. */
@@ -24,10 +25,8 @@ const MARK = { segmentId: editionSiteKinds.segmentId, siteKey: editionSiteKinds.
 
 /** The variants asked for, each once. */
 function eachOnce(variants: readonly JudgedVariant[]): JudgedVariant[] {
-  return [...new Map(variants.map((v) => [nameOf(v), v] as const)).values()];
+  return [...new Map(variants.map((v) => [nameOfVariant(v), v] as const)).values()];
 }
-
-const nameOf = (v: JudgedVariant) => `${v.segmentId}\u0000${v.siteKey}`;
 
 /** Whether a row is of one of these variants. */
 function among(
@@ -132,8 +131,8 @@ export async function takeBackJudgement(
         : act.judgement === 'minor'
           ? await minorBack(tx, editionId, variants, at, userId)
           : await notMinorBack(tx, editionId, variants, at, userId);
-    const done = new Set(back.map(nameOf));
-    const left = variants.filter((v) => !done.has(nameOf(v)));
+    const done = new Set(back.map(nameOfVariant));
+    const left = variants.filter((v) => !done.has(nameOfVariant(v)));
     return { left: await statesOf(tx, editionId, left) };
   });
 }
@@ -195,8 +194,8 @@ async function notMinorBack(
     .set({ minor: true, setBy: userId, setAt: new Date() })
     .where(and(ofAct(editionId, variants, at, userId), eq(editionSiteKinds.minor, false)))
     .returning(MARK);
-  const done = new Set(back.map(nameOf));
-  const others = variants.filter((v) => !done.has(nameOf(v)));
+  const done = new Set(back.map(nameOfVariant));
+  const others = variants.filter((v) => !done.has(nameOfVariant(v)));
   for (let i = 0; i < others.length; i += ROWS_AT_ONCE)
     back.push(
       ...(await tx
@@ -229,32 +228,30 @@ function ofAct(
 
 /** What is said now of some variants. */
 async function statesOf(
-  db: Tx,
+  tx: Tx,
   editionId: string,
   variants: readonly JudgedVariant[],
 ): Promise<VariantState[]> {
   if (variants.length === 0) return [];
-  const [reviews, kinds] = await Promise.all([
-    db
-      .select(REVIEW)
-      .from(editionSiteReviews)
-      .where(and(eq(editionSiteReviews.editionId, editionId), among(editionSiteReviews, variants))),
-    db
-      .select(MARK)
-      .from(editionSiteKinds)
-      .where(
-        and(
-          eq(editionSiteKinds.editionId, editionId),
-          eq(editionSiteKinds.minor, true),
-          among(editionSiteKinds, variants),
-        ),
+  const reviews = await tx
+    .select(REVIEW)
+    .from(editionSiteReviews)
+    .where(and(eq(editionSiteReviews.editionId, editionId), among(editionSiteReviews, variants)));
+  const kinds = await tx
+    .select(MARK)
+    .from(editionSiteKinds)
+    .where(
+      and(
+        eq(editionSiteKinds.editionId, editionId),
+        eq(editionSiteKinds.minor, true),
+        among(editionSiteKinds, variants),
       ),
-  ]);
-  const reviewed = new Set(reviews.map(nameOf));
-  const minor = new Set(kinds.map(nameOf));
+    );
+  const reviewed = new Set(reviews.map(nameOfVariant));
+  const minor = new Set(kinds.map(nameOfVariant));
   return variants.map((v) => ({
     ...v,
-    reviewed: reviewed.has(nameOf(v)),
-    minor: minor.has(nameOf(v)),
+    reviewed: reviewed.has(nameOfVariant(v)),
+    minor: minor.has(nameOfVariant(v)),
   }));
 }

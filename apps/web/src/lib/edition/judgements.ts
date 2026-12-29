@@ -12,6 +12,11 @@ export interface JudgedVariant {
   siteKey: string;
 }
 
+/** The one name of a variant, to know it by among others. */
+export function nameOfVariant({ segmentId, siteKey }: JudgedVariant): string {
+  return `${segmentId} ${siteKey}`;
+}
+
 /** The longest key a judgement can be kept under: that of a variant over more than some seventy words is longer. */
 export const LONGEST_SITE_KEY = 2000;
 

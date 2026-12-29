@@ -66,7 +66,11 @@ import { handLabel } from '../registry/witness.ts';
 import type { ReaderSiglumState } from '../reader/types.ts';
 import { reader as r } from '../strings/reader.ts';
 import { labelOfSegments, siglaOrderOf } from '../reader/sites.ts';
+import { EditionText } from '../reader/edition-text.ts';
+import { DEFAULT_SIGLA } from '../reader/marks.ts';
+import type { VariantContext } from '../reader/variant.ts';
 import { countNeeding, orderOutlines, outlineOf, type SegmentOutline } from '../edition/outline.ts';
+import { withReadings } from '../edition/variant-list.ts';
 import { segmentOrder, sitesInOrder } from '../edition/workspace.ts';
 
 /**
@@ -717,6 +721,22 @@ async function witnessesOf(
   return new Map(rows.map((w) => [w.id, w] as const));
 }
 
+/** The conspectus as the pages have it: each witness with its name, its transcript and its further states. */
+function conspectusOf(
+  context: EditionContext,
+  witnessById: Map<string, typeof witnesses.$inferSelect>,
+): EditionView['sigla'] {
+  return context.sigla.map((s) => ({
+    siglum: s.siglum,
+    witnessId: s.witnessId,
+    witnessName: witnessById.get(s.witnessId)?.name ?? s.siglum,
+    transcriptionId: s.transcriptionId,
+    description: witnessById.get(s.witnessId)?.description ?? null,
+    states: s.states.map((state) => readerState(state, witnessById.get(s.witnessId)?.hands ?? [])),
+    variantSiglum: s.variantSiglum,
+  }));
+}
+
 /** The parts of a segment's view that are made; all of them unless said otherwise. */
 interface ViewParts {
   /** The apparatus entries, which the reader's page makes for itself under the reader's settings. */
@@ -778,15 +798,7 @@ export async function viewOf(
   const labelOf: Record<string, string> = {};
   for (const s of segmentRows) labelOf[s.id] = s.label;
   const witnessById = await witnessesOf(db, context);
-  const sigla = context.sigla.map((s) => ({
-    siglum: s.siglum,
-    witnessId: s.witnessId,
-    witnessName: witnessById.get(s.witnessId)?.name ?? s.siglum,
-    transcriptionId: s.transcriptionId,
-    description: witnessById.get(s.witnessId)?.description ?? null,
-    states: s.states.map((state) => readerState(state, witnessById.get(s.witnessId)?.hands ?? [])),
-    variantSiglum: s.variantSiglum,
-  }));
+  const sigla = conspectusOf(context, witnessById);
   const inEdition = segmentOrderOf(context.edition.content);
   // Asked by segments, given passages: a segment the edition does not print comes in the passage of the one it follows.
   const wanted = options.segments
@@ -857,13 +869,16 @@ export async function viewOf(
  * variation stand and which words have drifted, which the editor needs of the
  * whole text at once (to mark its words, to count the places and to step from
  * one to the next), with the labels of the work's segments. Whatever the cache
- * lacks is collated, and a page asks for this after it has opened.
+ * lacks is collated, and a page asks for this after it has opened. With
+ * `readings`, what each place reads is there too, in short: what the list of
+ * all variants gives, asked for when that is first opened.
  */
 export async function editionOutline(
   db: Database,
   editionId: string,
+  options: { readings?: boolean } = {},
 ): Promise<{ outline: Record<string, SegmentOutline>; labelOf: Record<string, string> }> {
-  return outlineOfSource(db, await draftSource(db, editionId));
+  return outlineOfSource(db, await draftSource(db, editionId), options);
 }
 
 /**
@@ -890,6 +905,7 @@ export async function reviewCount(
 async function outlineOfSource(
   db: Database,
   source: EditionSource,
+  { readings = false }: { readings?: boolean } = {},
 ): Promise<{ outline: Record<string, SegmentOutline>; labelOf: Record<string, string> }> {
   const { context, meta: row } = source;
   const [{ passages }, witnessById, labelOf] = await Promise.all([
@@ -901,9 +917,20 @@ async function outlineOfSource(
     entries: false,
     notes: false,
   });
+  const variants: VariantContext = {
+    sigla: conspectusOf(context, witnessById),
+    groups: row.conventions.groups,
+    edition: new EditionText(context.edition.content.items, row.conventions.sigla ?? DEFAULT_SIGLA),
+    labelOf,
+    passages: views,
+  };
   return {
     outline: Object.fromEntries(
-      passages.map((p) => [p.segmentId, outlineOf(views[p.segmentId]!)] as const),
+      passages.map(({ segmentId }) => {
+        const view = views[segmentId]!;
+        const outline = outlineOf(view);
+        return [segmentId, readings ? withReadings(outline, view, variants) : outline] as const;
+      }),
     ),
     labelOf,
   };

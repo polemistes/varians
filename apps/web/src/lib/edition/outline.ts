@@ -10,7 +10,8 @@
 import { orderVariantKey, siteKey, siteTokenIds, type Id, type OrderVariant } from '@varians/core';
 import { orderSiteIndex } from '$lib/reader/sites';
 import { standsIn, unprintedAt, type PassageLike } from '$lib/reader/passages';
-import { needsReview, type SegmentForAdoption } from './adopt-client.ts';
+import { isOpen, type SegmentForAdoption } from './adopt-client.ts';
+import type { ShortReading } from './variant-list.ts';
 import { siteDeparts } from './workspace.ts';
 
 /** A place of variation: one that shows in the text, or one the editor judges minor, which does not. */
@@ -26,10 +27,14 @@ export interface SiteOutline {
   segments: Id[];
   /** A segment the edition does not print: the place is that segment, standing after the edition's segment `after`. */
   unprinted?: { segmentId: Id; after: Id };
-  /** Needs the editor's attention, as far as its readings and attachments say: review marks are not considered. */
+  /** Something at it waits for the editor's word, as far as its readings and attachments say: neither the review marks nor the grade are considered. */
   needs: boolean;
   /** The editor judges it minor: its words are not marked, it is not counted, and steps pass over it. */
   minor?: true;
+  /** What it reads, for the list of all variants: there once that has been asked for (`withReadings`). */
+  readings?: ShortReading[];
+  /** With the readings: the letters are the same, read otherwise. */
+  interpretative?: true;
 }
 
 export interface SegmentOutline {
@@ -51,7 +56,6 @@ export type SegmentForOutline = SegmentForAdoption &
 
 /** The outline of a passage. */
 export function outlineOf(segment: SegmentForOutline): SegmentOutline {
-  const none = new Set<string>();
   const sites = segment.collation.sites
     .filter((site) => siteDeparts(segment, site))
     .sort((a, b) => a.baseFrom - b.baseFrom || a.baseTo - b.baseTo)
@@ -65,7 +69,7 @@ export function outlineOf(segment: SegmentForOutline): SegmentOutline {
         key: siteKey(site, segment.baseUnits),
         segments: [...(segment.siteSegments[site.index] ?? [standsIn(segment, site.index)])],
         ...(unprinted ? { unprinted } : {}),
-        needs: needsReview(segment, site, none),
+        needs: isOpen(segment, site),
         ...(site.minor ? { minor: true as const } : {}),
       };
     });
@@ -95,7 +99,7 @@ export function orderOutlines(orders: readonly OrderVariant[]): SegmentOutline[]
         tokens: [],
         key: orderVariantKey(order),
         segments: [...order.segments],
-        needs: !order.minor,
+        needs: true,
         ...(order.minor ? { minor: true as const } : {}),
       },
     ],
@@ -116,6 +120,15 @@ export function isReviewedIn(
   return outline.segments.some((s) => reviewed.get(s.segmentId)?.has(key) === true);
 }
 
+/** Whether a place is left to review: something at it is open, it is not judged minor, and it is not reviewed. */
+export function isToReview(
+  outline: Pick<SegmentOutline, 'segments'>,
+  site: SiteOutline,
+  reviewed: Parameters<typeof isReviewedIn>[2],
+): boolean {
+  return site.needs && !site.minor && !isReviewedIn(outline, site.key, reviewed);
+}
+
 /** How many places in the outlines still need the editor's attention, those of the order of segments among them. */
 export function countNeeding(
   outlines: Record<Id, SegmentOutline>,
@@ -124,7 +137,6 @@ export function countNeeding(
 ): number {
   let n = 0;
   for (const outline of [...Object.values(outlines), ...orders])
-    for (const site of outline.sites)
-      if (site.needs && !isReviewedIn(outline, site.key, reviewed)) n++;
+    for (const site of outline.sites) if (isToReview(outline, site, reviewed)) n++;
   return n;
 }

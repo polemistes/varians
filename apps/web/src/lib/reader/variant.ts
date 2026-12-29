@@ -492,6 +492,15 @@ export function whereText(where: Where): string {
   return `${where.place.side === 'after' ? r.variant.after : r.variant.before} ${where.place.word}`;
 }
 
+/** What a row rests on besides its witnesses, in words: "Bentley, conjecture", "the editor". */
+export function restText(row: Pick<Row, 'lead'>, rest: Rest): string {
+  if (rest.kind === 'editor')
+    return row.lead === 'notIn' ? r.variant.theEdition : r.variant.theEditor;
+  return rest.name === null
+    ? `${r.variant[rest.what]}, ${r.variant.proposerNotNamed}`
+    : `${rest.name}, ${r.variant[rest.what]}`;
+}
+
 /** The siglum of a chip, or of a group and its members, as plain text. */
 export function chipText(chip: Chip): string {
   return chip.kind === 'group'
