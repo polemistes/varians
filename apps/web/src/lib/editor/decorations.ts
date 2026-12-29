@@ -8,6 +8,7 @@
 import type { Range } from '@codemirror/state';
 import { Decoration, WidgetType, type DecorationSet } from '@codemirror/view';
 import {
+  coversWord,
   isBreak,
   isNotTranscribed,
   isToken,
@@ -22,8 +23,10 @@ import {
   type Shown,
 } from '@varians/core';
 import { editor as editorText } from '../strings/editor.ts';
+import { tokenText } from './bridge.ts';
 import { breakLabels, editorStrings, objectLabels } from './labels.ts';
 import { lineIndex, type LineInfo } from './lines.ts';
+import { isCorrection } from './marks.ts';
 import type { Model } from './model.ts';
 import { utf16Offset } from './unicode.ts';
 
@@ -396,7 +399,8 @@ export function buildDecorations(model: Model, perLineDirection: boolean): Decor
         span.to,
       ),
     );
-    const rangesAllowed = !(model.form === 'read' && item.norm !== undefined);
+    // A mark on some letters has its place on the written form, and on a read form that is the same.
+    const placed = tokenText(item, model.form) === item.form;
     for (const mark of item.marks ?? []) {
       if (mark.kind === 'variant') {
         // Always the whole word; the indicator stands after the last word of the variant.
@@ -409,10 +413,13 @@ export function buildDecorations(model: Model, perLineDirection: boolean): Decor
         );
         continue;
       }
+      // On another read form it is shown over the whole word, but for a correction: the read form is the word
+      // as corrected, and the word is not struck out or added because some letters of it were.
+      if (!placed && isCorrection(mark) && !coversWord(mark, item.form)) continue;
       const cls = `cm-mark cm-mark-${mark.kind}`;
       let from = span.from;
       let to = span.to;
-      if (rangesAllowed && mark.from !== undefined && mark.to !== undefined) {
+      if (placed && mark.from !== undefined && mark.to !== undefined) {
         const a = span.from + utf16Offset(item.form, mark.from);
         const b = span.from + utf16Offset(item.form, mark.to);
         if (b > a && b <= span.to) {

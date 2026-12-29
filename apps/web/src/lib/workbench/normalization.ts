@@ -8,6 +8,7 @@
 
 import {
   agreeUnderFold,
+  coversWord,
   isToken,
   profileOf,
   tokenProfile,
@@ -19,6 +20,7 @@ import {
   type Stream,
   type Token,
 } from '@varians/core';
+import { isCorrection } from '$lib/editor/marks';
 
 export interface FormPair {
   form: string;
@@ -128,7 +130,9 @@ export function keepWrittenFormOps(stream: Stream): Op[] {
 /**
  * Turning the written form off: the read form becomes the only form. Each
  * token with a read form of its own takes it as its form; marks placed on
- * letters of the old written form cover the whole word instead.
+ * letters of the old written form cover the whole word instead. A correction
+ * of some letters goes with them: the read form is the word as corrected, and
+ * the word itself was neither struck out nor added.
  */
 export function dropWrittenFormOps(stream: Stream): Op[] {
   const ops: Op[] = [];
@@ -138,7 +142,7 @@ export function dropWrittenFormOps(stream: Stream): Op[] {
     const fields: Record<string, unknown> = { norm: null, unchecked: null };
     if (item.norm !== undefined && item.norm !== item.form) {
       fields.form = item.norm;
-      const marks = wholeMarks(item.marks);
+      const marks = wholeMarks(item);
       if (marks !== item.marks) fields.marks = marks ?? null;
     }
     ops.push({ t: 'set', id: item.id, fields });
@@ -146,11 +150,12 @@ export function dropWrittenFormOps(stream: Stream): Op[] {
   return ops;
 }
 
-function wholeMarks(marks: Mark[] | undefined): Mark[] | undefined {
+function wholeMarks({ form, marks }: Token): Mark[] | undefined {
   if (!marks || !marks.some((m) => m.from !== undefined || m.to !== undefined)) return marks;
   const out: Mark[] = [];
   const seen = new Set<string>();
   for (const mark of marks) {
+    if (isCorrection(mark) && !coversWord(mark, form)) continue;
     const whole: Mark = { kind: mark.kind };
     if (mark.attrs) whole.attrs = mark.attrs;
     const key = JSON.stringify(whole);
@@ -158,5 +163,5 @@ function wholeMarks(marks: Mark[] | undefined): Mark[] | undefined {
     seen.add(key);
     out.push(whole);
   }
-  return out;
+  return out.length ? out : undefined;
 }

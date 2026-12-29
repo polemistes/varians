@@ -46,7 +46,7 @@ export function markTargets(
       out.push({ tokenId: token.id });
       continue;
     }
-    if (form === 'read' && token.norm !== undefined) {
+    if (tokenText(token, form) !== token.form) {
       out.push({ tokenId: token.id });
       continue;
     }
@@ -270,7 +270,8 @@ export interface CorrectionFound extends CorrectionAttrs {
   kinds: ('del' | 'add')[];
 }
 
-function isCorrection(mark: Mark): mark is Mark & { kind: 'del' | 'add' } {
+/** A deletion or an addition: what a scribe or a later hand did to the text. */
+export function isCorrection(mark: Mark): mark is Mark & { kind: 'del' | 'add' } {
   return mark.kind === 'del' || mark.kind === 'add';
 }
 

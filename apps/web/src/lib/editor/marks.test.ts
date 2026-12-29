@@ -75,7 +75,9 @@ describe('markTargets', () => {
     (stream.items[0] as Token).norm = 'μῆνιν';
     const ledger = render(stream, 'read');
     expect(markTargets(ledger, byId, 'read', 1, 3)).toEqual([{ tokenId: 't1' }]);
-    // Where the forms agree the range is kept.
+    // Where the forms agree the range is kept, also where the read form is stored as its own.
+    expect(markTargets(ledger, byId, 'read', 7, 9)).toEqual([{ tokenId: 't2', from: 1, to: 3 }]);
+    (stream.items[1] as Token).norm = 'ΑΕΙΔΕ';
     expect(markTargets(ledger, byId, 'read', 7, 9)).toEqual([{ tokenId: 't2', from: 1, to: 3 }]);
   });
 });

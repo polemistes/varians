@@ -99,6 +99,27 @@ describe('switching the written form', () => {
     });
     expect(after.items[1]).toEqual({ kind: 'token', id: 't2', lang: 'grc', form: 'ΘΕΑ' });
   });
+
+  it('off: a correction of some letters goes with them, and one of the word stays', () => {
+    const s = fromText('εἰρειημένον ΕΝΘΕΙΝ. ΤΕ', { lang: 'grc', ids: sequentialIds() });
+    Object.assign(s.items[0] as Token, {
+      norm: 'εἰρημένον',
+      marks: [
+        { kind: 'del', from: 3, to: 5 },
+        { kind: 'add', from: 5, to: 6 },
+      ],
+    });
+    Object.assign(s.items[1] as Token, {
+      norm: 'ἐνθεῖν.',
+      marks: [{ kind: 'del', from: 0, to: 6 }],
+    });
+    const after = applyOps(s, wire(dropWrittenFormOps(s))).stream;
+    expect(after.items.map((t) => [(t as Token).form, (t as Token).marks])).toEqual([
+      ['εἰρημένον', undefined],
+      ['ἐνθεῖν.', [{ kind: 'del' }]],
+      ['ΤΕ', undefined],
+    ]);
+  });
 });
 
 describe('the rules of each word', () => {
