@@ -38,7 +38,7 @@ describe('lineIndex', () => {
   it('handles an empty document', () => {
     const lines = lineIndex({ text: '', spans: [] }, new Map());
     expect(lines).toEqual([
-      { from: 0, to: 0, opener: null, first: null, starts: [], numberInPage: 1 },
+      { from: 0, to: 0, opener: null, first: null, starts: [], opens: null, numberInPage: 1 },
     ]);
   });
 });

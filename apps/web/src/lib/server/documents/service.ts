@@ -23,7 +23,6 @@ import {
   isConformed,
   newId,
   runsBySegment,
-  segmentRuns,
   units,
   type Changeset,
   unitFold,
@@ -417,9 +416,10 @@ export async function rebuildSegmentIndex(
 ): Promise<void> {
   const only = before ? segmentsChanged(before, content) : null;
   if (only && only.size === 0) return;
-  const runs = segmentRuns(content).filter(
-    (r) => r.segmentId !== null && (!only || only.has(r.segmentId)),
-  );
+  // A run of nothing but unassigned words has no text of its segment, and no row.
+  const runs = [...runsBySegment(content)]
+    .flatMap(([segmentId, list]) => (!only || only.has(segmentId) ? list : []))
+    .sort((a, b) => a.from - b.from);
   const stored = await db
     .select()
     .from(transcriptionSegments)
@@ -476,7 +476,7 @@ async function indexRows(
   db: Database,
   transcriptionId: string,
   content: Stream,
-  runs: ReturnType<typeof segmentRuns>,
+  runs: SegmentRun[],
 ) {
   if (runs.length === 0) return [];
   const segmentIds = [...new Set(runs.map((r) => r.segmentId!))];

@@ -456,7 +456,8 @@ function body(input: TranscriptionExport, textLang: string | undefined): string 
   let begins = false;
   /** Whether a segment that begins with an unassigned word goes on with a word or object of its own. */
   const goesOn = (from: number): boolean => {
-    for (const item of items.slice(from + 1)) {
+    for (let i = from + 1; i < items.length; i++) {
+      const item = items[i]!;
       if (item.kind === 'break') continue;
       if (item.segment) return false;
       if (!isUnassigned(item)) return true;

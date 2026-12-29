@@ -3,6 +3,7 @@ import {
   NOT_TRANSCRIBED_ATTRS,
   isObj,
   isToken,
+  isUnassigned,
   newId,
   siteKey,
   toText,
@@ -20,7 +21,7 @@ import {
 } from '@varians/db';
 import { eq, getTableColumns, getTableName, inArray, is } from 'drizzle-orm';
 import { PgTable } from 'drizzle-orm/pg-core';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import pg from 'pg';
@@ -194,6 +195,41 @@ describe('archive round trip', () => {
     // Nothing else of the text moved, and it is told as it was told before.
     expect(restored!.content).toEqual(saved!.content);
     expect(toText(restored!.content)).toContain('(not transcribed)');
+    await clean();
+  }, 60_000);
+
+  it('keeps which words are unassigned, and an archive from before they were changes nothing', async () => {
+    const sample = await seedSample(db, userId);
+    const [before] = await db
+      .select()
+      .from(transcriptions)
+      .where(eq(transcriptions.witnessId, sample.witnessIds.B!));
+    const word = before!.content.items.filter(isToken)[3]!;
+    const earlier = await writeArchive(db, sample.workId, path.join(root, 'earlier'));
+    await saveOps(db, 'transcription', before!.id, userId, before!.version, [
+      { t: 'set', id: word.id, fields: { unassigned: true } },
+    ]);
+    const stored = async () => {
+      const [row] = await db.select().from(transcriptions).where(eq(transcriptions.id, before!.id));
+      return row!.content;
+    };
+    const saved = await stored();
+    expect(saved.items.filter(isUnassigned).map((i) => i.id)).toEqual([word.id]);
+
+    // What an installation wrote that does not know the field yet: the older state of the same history.
+    await importArchive(db, earlier, userId);
+    expect(await stored()).toEqual(saved);
+
+    const dir = await writeArchive(db, sample.workId, root);
+    expect(await validateArchiveDir(dir)).toEqual([]);
+    const witness = path.join(dir, 'witnesses', 'venetus-b', 'transcriptions');
+    const [name] = await readdir(witness);
+    expect(await readFile(path.join(witness, name!, 'transcription.tei.xml'), 'utf8')).toContain(
+      '<milestone unit="unnumbered"/><w',
+    );
+    await removeWorkCompletely(db, sample.workId);
+    await importArchive(db, dir, userId);
+    expect(await stored()).toEqual(saved);
     await clean();
   }, 60_000);
 
