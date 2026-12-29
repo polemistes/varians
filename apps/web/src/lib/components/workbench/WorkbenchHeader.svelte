@@ -6,7 +6,7 @@
    * transcript stands in. Beside the name, which state is shown: Draft, or
    * the version read only with its date, and the Versions menu with, for
    * those who may edit, the way back to the draft. Under the header of a
-   * version, how it is cited, and of a withdrawn one the warning with the
+   * version, what its maker says of it, how it is cited, and of a withdrawn one the warning with the
    * note readers were left and the way to the latest version. What is done
    * to the text and not to the record is in the Tools menu above the text.
    * The page chooser is in the bar above the text.
@@ -189,6 +189,7 @@
           >{/if}
       </Notice>
     {/if}
+    {#if wb.description}<p class="whitespace-pre-line text-ink">{wb.description}</p>{/if}
     <p>{r.colophon.cite}: {citation}</p>
   </div>
 {/if}

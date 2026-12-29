@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
-   * The transcription's settings: its name, whether it keeps a written form
-   * beside the read form, and whether the written form is shown
+   * The transcription's settings: its name, what its readers are told of it,
+   * whether it keeps a written form beside the read form, and whether the written form is shown
    * without word division. Switching the written form changes
    * the text as one change in the history.
    */
@@ -31,6 +31,7 @@
   let name = $state('');
   let keepsWrittenForm = $state(false);
   let displayAsWritten = $state(false);
+  let description = $state('');
   let sources = $state('');
   let rightsNote = $state('');
   let error = $state<string | null>(null);
@@ -41,6 +42,7 @@
     name = wb.name;
     keepsWrittenForm = wb.keepsWrittenForm;
     displayAsWritten = wb.displayAsWritten;
+    description = wb.description ?? '';
     sources = wb.sources ?? '';
     rightsNote = wb.rightsNote ?? '';
     error = null;
@@ -66,6 +68,7 @@
               name: string;
               keepsWrittenForm: boolean;
               displayAsWritten: boolean;
+              description: string | null;
               sources: string | null;
               rightsNote: string | null;
               version: number;
@@ -100,6 +103,17 @@
     <Field label={t.settings.name} required>
       {#snippet children(control)}
         <Input {...control} name="name" bind:value={name} required maxlength={200} />
+      {/snippet}
+    </Field>
+    <Field label={t.settings.description} hint={t.settings.descriptionHint}>
+      {#snippet children(control)}
+        <Textarea
+          {...control}
+          name="description"
+          bind:value={description}
+          rows={2}
+          maxlength={5000}
+        />
       {/snippet}
     </Field>
     <Checkbox

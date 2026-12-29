@@ -119,6 +119,7 @@ export interface WorkbenchInput {
     keepsWrittenForm: boolean;
     displayAsWritten: boolean;
     memory: MemoryEntry[];
+    description?: string | null;
     sources: string | null;
     rightsNote: string | null;
     licence?: string | null;
@@ -177,8 +178,8 @@ export interface AlikeWords {
 export interface WorkbenchNotice {
   text: string;
   view: string | null;
-}
   alike?: AlikeWords;
+}
 
 const sameText = (a: string, b: string) =>
   a.replace(/\r\n?/gu, '\n') === b.replace(/\r\n?/gu, '\n');
@@ -193,6 +194,8 @@ export class Workbench {
 
   // What the server knows
   name = $state('');
+  /** What readers are told of the transcription: what is transcribed, and what is left out. */
+  description = $state<string | null>(null);
   /** What the transcription rests on, and its rightsNote, as its maker states them. */
   sources = $state<string | null>(null);
   rightsNote = $state<string | null>(null);
@@ -253,11 +256,11 @@ export class Workbench {
   litTokens = $state.raw<Id[]>([]);
   /** Light the words of the page that have no zone. */
   showUnmapped = $state(false);
+  /** The thing in the text, no word, whose window is open; `fresh` for a note to be put in at the caret. */
+  objectAsked = $state.raw<{ obj: Obj; fresh: boolean } | null>(null);
   /** The selection toolbar asked to map the selected words: the facsimile takes the request once. */
   mapRequested = $state(false);
   /**
-  /** The thing in the text, no word, whose window is open; `fresh` for a note to be put in at the caret. */
-  objectAsked = $state.raw<{ obj: Obj; fresh: boolean } | null>(null);
    * Language…: the selected words, else every word of the transcript, take
    * a language, as one change the editor's history takes back where the
    * text is edited (a page); in the whole text, which is read only, it is
@@ -297,6 +300,7 @@ export class Workbench {
     this.canDelete = input.canDelete;
     this.canMaintainWitness = input.canMaintainWitness;
     this.maxUploadBytes = input.maxUploadBytes ?? DEFAULT_MAX_UPLOAD_BYTES;
+    this.description = input.transcription.description ?? null;
     this.sources = input.transcription.sources;
     this.rightsNote = input.transcription.rightsNote;
     this.licence = input.transcription.licence ?? null;
@@ -819,10 +823,6 @@ export class Workbench {
     return this.pageLabels[view] ?? '';
   }
 
-  // Unassigning words
-
-  /** The words Unassign is for: those selected, else the one before the caret, whole. */
-  unassignTargets(): Id[] {
   // What is no word
 
   /** Open the window of a note, a gap or a sign that was clicked. */
@@ -842,6 +842,10 @@ export class Workbench {
       this.api?.insertObject('note', undefined, fields.text);
   }
 
+  // Unassigning words
+
+  /** The words Unassign is for: those selected, else the one before the caret, whole. */
+  unassignTargets(): Id[] {
     return wholeWords(this.stream, this.api?.selectedWords() ?? []);
   }
 
@@ -881,15 +885,15 @@ export class Workbench {
     return true;
   }
 
-  /** A word as the text shows it, in the form shown. */
-  private shownWord(word: Word): string {
-    return this.editorForm === 'written' ? word.form : word.norm;
-  }
   /** The words written as one that was unassigned, or assigned again, that were not: on every page. */
   placesAlike(alike: AlikeWords): WordPlace[] {
     return writtenAlike(this.stream, alike.form, alike.unassign, alike.tokenIds, this.editorForm);
   }
 
+  /** A word as the text shows it, in the form shown. */
+  private shownWord(word: Word): string {
+    return this.editorForm === 'written' ? word.form : word.norm;
+  }
 
   // Moving text (C5, C6)
 
@@ -1228,11 +1232,13 @@ export class Workbench {
     name: string;
     keepsWrittenForm: boolean;
     displayAsWritten: boolean;
+    description?: string | null;
     sources?: string | null;
     rightsNote?: string | null;
   }): void {
     const turnedOn = settings.keepsWrittenForm && !this.keepsWrittenForm;
     this.name = settings.name;
+    if (settings.description !== undefined) this.description = settings.description;
     if (settings.sources !== undefined) this.sources = settings.sources;
     if (settings.rightsNote !== undefined) this.rightsNote = settings.rightsNote;
     this.keepsWrittenForm = settings.keepsWrittenForm;

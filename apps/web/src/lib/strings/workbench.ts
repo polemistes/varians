@@ -575,6 +575,8 @@ export const workbench = {
   settings: {
     title: 'Settings',
     name: 'Name of Transcript',
+    description: 'Description',
+    descriptionHint: 'Readers of the transcript see it: what is transcribed, and what is left out.',
     keepWritten: 'Keep a diplomatic form beside the normalized',
     keepWrittenHint:
       'The text as it stands becomes the normalized text; the diplomatic text starts as a copy of it.',

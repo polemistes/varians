@@ -178,6 +178,7 @@ export const actions: Actions = {
         displayAsWritten: flag(form, 'displayAsWritten'),
         fromVersion: Number(text(form, 'fromVersion')) || 0,
         userId: user.id,
+        description: text(form, 'description').trim().slice(0, 5000) || null,
         sources: text(form, 'sources').trim().slice(0, 5000) || null,
         rightsNote: text(form, 'rightsNote').trim().slice(0, 300) || null,
       });

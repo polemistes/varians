@@ -22,6 +22,7 @@ import {
   pages,
   referenceSchemes,
   segments,
+  transcriptionSegments,
   transcriptions,
   users,
   witnesses,
@@ -32,6 +33,7 @@ import {
 import { eq, inArray } from 'drizzle-orm';
 import pg from 'pg';
 import { saveOps, VersionConflict } from './documents/service.ts';
+import { transcriptionSnapshot } from './versions.ts';
 import {
   deleteTranscription,
   exportTei,
@@ -592,6 +594,56 @@ describe('settings and deletion', () => {
       userId: ids.owner,
     });
     expect(again.rightsNote).toBe('By courtesy of the library.');
+  });
+
+  it('keeps its description, which who reads it is given, and takes it away when it is emptied', async () => {
+    const input = {
+      name: 'Renamed',
+      keepsWrittenForm: false,
+      displayAsWritten: true,
+      fromVersion: await version(ids.draft),
+      userId: ids.owner,
+    };
+    const description = 'The scholia and glosses are not transcribed.';
+    expect(await saveSettings(db, ids.draft, { ...input, description })).toMatchObject({
+      description,
+    });
+    // Settings saved without the field leave it as it is.
+    expect(await saveSettings(db, ids.draft, input)).toMatchObject({ description });
+    const data = await loadWorkbench(db, owner(), ids.draft);
+    expect(data!.transcription.description).toBe(description);
+    expect((await transcriptionSnapshot(db, ids.draft)).description).toBe(description);
+    expect(await saveSettings(db, ids.draft, { ...input, description: null })).toMatchObject({
+      description: null,
+    });
+  });
+
+  it('has no text of a segment of which only unassigned words are left', async () => {
+    const [row] = await db.select().from(transcriptions).where(eq(transcriptions.id, ids.draft));
+    const rows = async () =>
+      (
+        await db
+          .select()
+          .from(transcriptionSegments)
+          .where(eq(transcriptionSegments.transcriptionId, ids.draft))
+      ).map((r) => [r.segmentId, r.foldText]);
+    const [segment] = await db.select().from(segments).where(eq(segments.workId, ids.work));
+    const word: Token = {
+      kind: 'token',
+      id: newId(),
+      form: 'λυ',
+      segment: { segmentId: segment!.id },
+    };
+    const last = row!.content.items.at(-1)?.id ?? null;
+    const before = await rows();
+    const put = await saveOps(db, 'transcription', ids.draft, ids.owner, row!.version, [
+      { t: 'insert', after: last, items: [word] },
+    ]);
+    expect((await rows()).filter(([, text]) => text === 'λυ')).toHaveLength(1);
+    await saveOps(db, 'transcription', ids.draft, ids.owner, put.version, [
+      { t: 'set', id: word.id, fields: { unassigned: true } },
+    ]);
+    expect(await rows()).toEqual(before);
   });
 
   it('deletes a transcription with its zones and history', async () => {

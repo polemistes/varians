@@ -167,6 +167,8 @@ export interface WorkbenchData {
     } | null;
     /** Every version, newest first, withdrawn ones among them, each at its own address. */
     versions: ReaderVersion[];
+    /** What is transcribed and what is left out, as its maker says it to readers. */
+    description: string | null;
     sources: string | null;
     rightsNote: string | null;
     /** The licence fixed at publication, by name, and the installation's, which publication would give. */
@@ -262,6 +264,7 @@ export async function loadWorkbench(
         keepsWrittenForm: snapshot.keepsWrittenForm,
         displayAsWritten: snapshot.displayAsWritten,
         memory: [],
+        description: snapshot.description,
         sources: snapshot.sources,
         rightsNote: snapshot.rightsNote,
         licenceId: snapshot.licenceId,
@@ -298,6 +301,7 @@ export async function loadWorkbench(
       shownVersion: shownNumber,
       shown: shown ? shownVersion(all.find((v) => v.number === shownNumber)!) : null,
       versions: transcriptionVersionList(id, all),
+      description: transcription.description,
       sources: transcription.sources,
       rightsNote: transcription.rightsNote,
       licence: licenceInfo(transcription.licenceId)?.name ?? null,
@@ -1086,7 +1090,8 @@ export interface SettingsInput {
   name: string;
   keepsWrittenForm: boolean;
   displayAsWritten: boolean;
-  /** What it rests on and its rightsNote; left as they are when absent. */
+  /** What readers are told of it, what it rests on and its rightsNote; left as they are when absent. */
+  description?: string | null;
   sources?: string | null;
   rightsNote?: string | null;
   fromVersion: number;
@@ -1097,6 +1102,7 @@ export interface SettingsOutcome {
   name: string;
   keepsWrittenForm: boolean;
   displayAsWritten: boolean;
+  description: string | null;
   sources: string | null;
   rightsNote: string | null;
   version: number;
@@ -1146,18 +1152,24 @@ export async function saveSettings(
         name: input.name,
         keepsWrittenForm: input.keepsWrittenForm,
         displayAsWritten: input.displayAsWritten,
+        ...(input.description !== undefined ? { description: input.description } : {}),
         ...(input.sources !== undefined ? { sources: input.sources } : {}),
         ...(input.rightsNote !== undefined ? { rightsNote: input.rightsNote } : {}),
       })
       .where(eq(transcriptions.id, transcriptionId));
     const [after] = await tx
-      .select({ sources: transcriptions.sources, rightsNote: transcriptions.rightsNote })
+      .select({
+        description: transcriptions.description,
+        sources: transcriptions.sources,
+        rightsNote: transcriptions.rightsNote,
+      })
       .from(transcriptions)
       .where(eq(transcriptions.id, transcriptionId));
     return {
       name: input.name,
       keepsWrittenForm: input.keepsWrittenForm,
       displayAsWritten: input.displayAsWritten,
+      description: after?.description ?? null,
       sources: after?.sources ?? null,
       rightsNote: after?.rightsNote ?? null,
       version,
