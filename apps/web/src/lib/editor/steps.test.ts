@@ -40,6 +40,7 @@ import {
   wholeEdit,
 } from './state.ts';
 import { mayApply, type Step } from './steps.ts';
+import { tidyingOf, tidyPlaces } from './tidy.ts';
 
 const OPTIONS: ModelOptions = { form: 'written', lineation: 'verse' };
 
@@ -55,7 +56,12 @@ class Edition {
     const model = buildModel(whole, OPTIONS);
     this.state = EditorState.create({
       doc: model.ledger.text,
-      extensions: [modelField.init(() => ({ model, ops: [] })), modelExtensions, history()],
+      extensions: [
+        modelField.init(() => ({ model, ops: [] })),
+        modelExtensions,
+        tidyPlaces,
+        history(),
+      ],
     });
   }
 
@@ -73,6 +79,9 @@ class Edition {
       }
     }
     if (rebuild || after.model.misaligned) this.resync();
+    // As the view does, once the caret has left the place of a deleted word.
+    const tidying = tidyingOf(this.state);
+    if (tidying) this.dispatch(tidying);
   }
 
   private emit(ops: Op[], step?: Step): void {
@@ -120,6 +129,19 @@ class Edition {
 
   type(from: number, to: number, insert: string): void {
     this.dispatch({ changes: { from, to, insert }, userEvent: insert ? 'input.type' : 'delete' });
+  }
+
+  /** Delete a word as after a double click on it: the caret stands where it was. */
+  remove(id: Id): void {
+    const { from, to } = spanOf(this.state.field(modelField).model.ledger, id)!;
+    const selection = { anchor: from };
+    this.dispatch({ changes: { from, to }, selection, userEvent: 'delete.selection' });
+  }
+
+  /** Put the caret somewhere: out of the place of a deleted word, that place is tidied. */
+  caret(at: number): void {
+    const anchor = Math.min(at, this.state.doc.length);
+    this.dispatch({ selection: { anchor }, userEvent: 'select' });
   }
 
   /** Type at the end of a word, or over it. */
@@ -284,7 +306,7 @@ describe('a step of the whole text', () => {
       return seed / 2147483648;
     };
     let made = 0;
-    for (let seed = 1; seed <= 60; seed++) {
+    for (let seed = 1; seed <= Number(process.env.UNDO_SEEDS ?? 60); seed++) {
       const next = random(seed);
       const pick = (n: number) => Math.floor(next() * n);
       const e = new Edition(verses());
@@ -298,6 +320,16 @@ describe('a step of the whole text', () => {
           const { length } = e.state.doc;
           const from = pick(length);
           e.type(from, Math.min(length, from + 1 + pick(9)), '');
+        },
+        () => e.remove(wordAt(e.whole, pick(20)).id),
+        () => {
+          e.remove(wordAt(e.whole, pick(20)).id);
+          e.caret(pick(e.state.doc.length));
+        },
+        () => e.caret(pick(e.state.doc.length)),
+        () => {
+          const { head } = e.state.selection.main;
+          e.type(head, head, 'ν');
         },
         () => e.applyWhole(adoptR(e.whole, `s${pick(4)}`, 'ἢ λαμπρὸς γάρ'), 'reading'),
         () => e.applyWhole(adoptR(e.whole, `s${pick(4)}`, 'γυναῖκες'), 'reading'),
