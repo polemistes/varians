@@ -20,6 +20,7 @@ import {
   segmentRuns,
   isBreak,
   isToken,
+  isUnassigned,
   NormalizationMemory,
   proposeNorms,
   type Id,
@@ -80,6 +81,7 @@ import {
 import type { SegmentInfo } from '$lib/workbench/segments';
 import {
   allUnassigned,
+  cutApart,
   unassignOps,
   wholeWords,
   writtenAlike,
@@ -997,21 +999,23 @@ export class Workbench {
     if (cut.items.some((item) => present.has(item.id))) return false;
     const place = api.caretPlace();
     if (!place) return false;
+    const items = cutApart(cut.items);
     const ops: Op[] =
       'page' in place
-        ? insertIntoPage(this.stream, cut.items, place.page, { pageOrder: this.pageOrder })
-        : [{ t: 'insert', after: place.after, items: cut.items }];
+        ? insertIntoPage(this.stream, items, place.page, { pageOrder: this.pageOrder })
+        : [{ t: 'insert', after: place.after, items }];
     let placed: Stream;
     try {
       placed = applyOps(this.stream, ops).stream;
     } catch {
       return false;
     }
-    // The cut words as they belonged: the first with the segment it had by flow.
+    // The cut words as they belonged: the first of the text with the segment it had by flow.
     let given = false;
     const reference: Stream = {
-      items: cut.items.map((item) => {
+      items: items.map((item) => {
         if (given || item.kind === 'break') return item;
+        if (isUnassigned(item) && !item.segment) return item;
         given = true;
         return item.segment ? item : { ...item, segment: cut.firstSegment ?? { segmentId: null } };
       }),

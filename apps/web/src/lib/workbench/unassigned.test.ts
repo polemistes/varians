@@ -11,7 +11,7 @@ import {
   type Token,
 } from '@varians/core';
 import { lineStarts, numberingOps, selectedLines } from './numbering.ts';
-import { allUnassigned, unassignOps, wholeWords, writtenAlike } from './unassigned.ts';
+import { allUnassigned, cutApart, unassignOps, wholeWords, writtenAlike } from './unassigned.ts';
 
 /** The words of a text on lines, those after `°` unassigned, `-` joining a word to the next. */
 function page(text: string): Stream {
@@ -53,6 +53,33 @@ describe('unassigning words', () => {
     // Some of them unassigned already: the others follow.
     expect(unassignOps(there, [...ids, ...idsOf(there, 'τι')], true)).toHaveLength(1);
     expect(allUnassigned(stream, [])).toBe(false);
+  });
+});
+
+describe('unassigned words that were cut', () => {
+  const told = (stream: Stream) =>
+    stream.items
+      .map((i) => (isToken(i) ? `${i.segment ? `|${i.segment.segmentId} ` : ''}${i.form}` : '/'))
+      .join(' ');
+  /** The first word of a line carries the beginning of its verse for the next. */
+  const verses = () => {
+    const stream = page('°λυ χαιρε\n°κα τι');
+    const items = stream.items as Token[];
+    items[0]!.segment = { segmentId: '6' };
+    items[3]!.segment = { segmentId: '7' };
+    return stream;
+  };
+
+  it('leave the beginning of a verse to the word that stays', () => {
+    const [name] = verses().items;
+    expect(cutApart([name!])).toMatchObject([{ form: 'λυ', unassigned: true }]);
+    expect(cutApart([name!])[0]).not.toHaveProperty('segment');
+  });
+
+  it('bring it with the word they carry it for', () => {
+    const stream = verses();
+    expect(told({ items: cutApart(stream.items) })).toBe('|6 λυ χαιρε / |7 κα τι');
+    expect(told({ items: cutApart(stream.items.slice(0, 4)) })).toBe('|6 λυ χαιρε / κα');
   });
 });
 

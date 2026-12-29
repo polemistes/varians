@@ -60,6 +60,9 @@ async function stored() {
   await pool.end();
   return {
     words: row!.content.items.flatMap((i) => (i.kind === 'token' ? [i.form] : [])),
+    unassigned: row!.content.items.flatMap((i) =>
+      i.kind === 'token' && i.unassigned ? [i.form] : [],
+    ),
     marks: row!.content.items.flatMap((i) =>
       i.kind === 'token' ? (i.marks ?? []).map((m) => m.kind) : [],
     ),
@@ -143,6 +146,7 @@ test('a TEI file is taken as a text to start from, or as a transcript of the wit
   await expect(dialog).toBeHidden();
   expect(await stored()).toEqual({
     words: ['ἀλλ᾽', 'εἴ', 'τις', 'ἐς', 'Βακχεῖον', 'ἢ', '᾽ς', 'Πανὸς'],
+    unassigned: [],
     marks: [],
     gaps: 0,
     sources: null,
@@ -163,7 +167,9 @@ test('a TEI file is taken as a text to start from, or as a transcript of the wit
   await dialog.getByRole('button', { name: w.importer.run, exact: true }).click();
   await expect.poll(async () => (await stored()).sources, { timeout: 15_000 }).not.toBeNull();
   const after = await stored();
-  expect(after.words).toEqual(['ἀλλ᾽', 'εἴ', 'τις', 'Βακχεῖον', 'ἢ', '᾽ς', 'Πανὸς']);
+  // The name of the speaker is a word of the witness, and not of its text.
+  expect(after.unassigned).toEqual(['Λυσιστράτη']);
+  expect(after.words).toEqual(['Λυσιστράτη', 'ἀλλ᾽', 'εἴ', 'τις', 'Βακχεῖον', 'ἢ', '᾽ς', 'Πανὸς']);
   expect(after.marks).toEqual(['unclear']);
   expect(after.gaps).toBe(1);
   expect(after.sources).toBe('Transcribed at Ravenna by N.N.');

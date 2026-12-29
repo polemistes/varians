@@ -14,6 +14,7 @@ import {
   unassignedWord,
   words,
   type Id,
+  type Item,
   type Op,
   type Stream,
 } from '@varians/core';
@@ -43,6 +44,20 @@ export function unassignOps(stream: Stream, ids: readonly Id[], unassign: boolea
   return stream.items
     .filter((item) => !isBreak(item) && wanted.has(item.id) && isUnassigned(item) !== unassign)
     .map((item) => ({ t: 'set', id: item.id, fields: { unassigned: unassign ? true : null } }));
+}
+
+/**
+ * Items that were cut, as they are pasted: an unassigned word that carried the
+ * beginning of a segment for a word that was not cut with it does not bring it
+ * along, that word having taken it when the other was cut.
+ */
+export function cutApart(items: readonly Item[]): Item[] {
+  const last = items.findLastIndex((item) => !isBreak(item) && !isUnassigned(item));
+  return items.map((item, k) => {
+    if (k <= last || isBreak(item) || !item.segment) return item;
+    const { segment: _segment, ...rest } = item;
+    return rest as Item;
+  });
 }
 
 /**

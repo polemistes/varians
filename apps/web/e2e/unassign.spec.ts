@@ -36,6 +36,7 @@ import { eq, inArray } from 'drizzle-orm';
 import { s } from '../src/lib/strings/en';
 import { editor as ed, objectStrings as obj } from '../src/lib/strings/editor';
 import { reader as rd } from '../src/lib/strings/reader';
+import { recordActions as ra } from '../src/lib/strings/record-actions';
 import { workbench as w } from '../src/lib/strings/workbench';
 import { publishTranscription } from '../src/lib/server/publish.ts';
 import { DEFAULT_CONVENTIONS } from '../src/lib/server/seed/sample.ts';
@@ -374,6 +375,7 @@ test('names of speakers are unassigned, left out of the numbering, and make no v
   // The witness pane has the names where they stand, grey, and nothing to adopt in them.
   const pane = page.locator('.witness-pane');
   await expect(pane.locator('.text-ink-unassigned')).toHaveText(['λυ', 'κα']);
+  await expect(page.getByText(/unsaved|saving/iu)).toHaveCount(0, { timeout: 15_000 });
   await shoot(page, 'witness-pane');
 
   await page.goto(`/editions/${EDITION}?draft=1`);
@@ -520,8 +522,9 @@ test('the description of a transcript is told to those who read a version of it'
   await signIn(page);
   const id = await another('With a description');
   await fill(page, id, LINES);
-  await page.goto(`/transcriptions/${id}?settings=1`);
-  await page.waitForSelector('.cm-content');
+  await open(page, id);
+  await page.getByRole('button', { name: ra.menu, exact: true }).click();
+  await page.getByRole('menuitem', { name: ra.transcription.settings }).click();
   const settings = page.getByRole('dialog', { name: w.settings.title });
   const described = 'The scholia and glosses are not transcribed.';
   await settings.getByLabel(w.settings.description, { exact: true }).fill(described);

@@ -22,7 +22,11 @@
   const t = workbench.insert;
 
   let choices = $state<BreakChoices | null>(null);
-  /** Note… was chosen: its window opens once the menu has closed and let go of the focus. */
+  /**
+   * Note… was chosen: its window opens once the menu is gone. A menu that is
+   * still closing takes the focus back as the pointer leaves its item, and the
+   * window then gives it to its first button and not to the field.
+   */
   let asksNote = false;
 
   const breaks: { type: BreakType; label: string }[] = [
@@ -77,7 +81,7 @@
         event.preventDefault();
         if (asksNote) {
           asksNote = false;
-          wb.askNote();
+          setTimeout(() => wb.askNote());
           return;
         }
         // Back to the text, with the caret where it was.
