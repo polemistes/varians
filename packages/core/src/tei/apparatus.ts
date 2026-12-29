@@ -8,7 +8,12 @@
  * with the conjectures attached to it (docs/formats/tei-subset.md).
  */
 
-import { EDITION_ITSELF, printedKind, unbracketed, type Attachment } from '../apparatus/render.ts';
+import {
+  PROPOSER_NOT_NAMED,
+  printedKind,
+  unbracketed,
+  type Attachment,
+} from '../apparatus/render.ts';
 import type { Reading, Site } from '../collate/collate.ts';
 import type { BibEntry } from '../bib/biblatex.ts';
 import { siteSegments } from '../collate/passage.ts';
@@ -191,7 +196,7 @@ function citedIn(
     const { name } = attachment;
     if (
       attachment.kind === 'conjecture' &&
-      name !== EDITION_ITSELF &&
+      name !== PROPOSER_NOT_NAMED &&
       name.trim() !== '' &&
       !scholars.has(name)
     ) {
@@ -236,7 +241,7 @@ export function exportEditionTei(input: EditionExport): string {
   out.push('<TEI xmlns="http://www.tei-c.org/ns/1.0">');
   out.push('  <teiHeader>');
   out.push('    <fileDesc>');
-  // The editors have names of the file's own: a conjecture of the edition itself points at them.
+  // The editors have names of the file's own, to be pointed at.
   const editors = (input.editors ?? []).map((name, k) => ({ name, id: `editor-${k + 1}` }));
   out.push(
     `      <titleStmt><title>${escapeText(input.title)}</title>${editors.map((e) => `<editor xml:id="${e.id}">${escapeText(e.name)}</editor>`).join('')}${respStmts(input.contributors)}</titleStmt>`,
@@ -262,10 +267,8 @@ export function exportEditionTei(input: EditionExport): string {
     words: input.words ?? false,
     textLang: languages[0],
     resp(name) {
-      const to =
-        name === EDITION_ITSELF
-          ? editors.map((e) => `#${e.id}`)
-          : pointer(cited.scholars.get(name));
+      // A conjecture whose proposer is not named has none among the scholars, and says nothing of it.
+      const to = pointer(cited.scholars.get(name));
       return to.length ? ` resp="${to.join(' ')}"` : '';
     },
     source(attachment) {

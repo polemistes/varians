@@ -9,6 +9,7 @@
    */
   import { onMount, untrack } from 'svelte';
   import {
+    PROPOSER_NOT_NAMED,
     applyOps,
     nextLabel,
     printPlace,
@@ -1023,7 +1024,7 @@
           kind: 'conjecture',
           id: conjecture.id,
           text: draft.reading,
-          name: draft.proposer || userName,
+          name: draft.proposer || PROPOSER_NOT_NAMED,
           conjectureKind: draft.kind,
         };
         const before = stream;

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { PROPOSER_NOT_NAMED } from '../apparatus/render.ts';
 import { applySiteKinds, collate, siteKey, type CollationText } from '../collate/collate.ts';
 import { sequentialIds } from '../ids.ts';
 import type { Token } from '../stream/items.ts';
@@ -226,7 +227,7 @@ describe('exportEditionTei', () => {
     expect(xml).toContain('<bibl xml:id="src-1">Allen</bibl>');
   });
 
-  it('points a conjecture of the edition itself at its editors, a conjecture with an address at its record, and two scholars whose names make one name at two', () => {
+  it('says nothing of who proposed a conjecture whose proposer is not named, and points a conjecture with an address at its record, and two scholars whose names make one name at two', () => {
     const edition = fromText('a b c', { lang: 'en', ids: sequentialIds('e') });
     const baseUnits = units(edition, 0, edition.items.length);
     const c = collate({ id: 'E', siglum: 'ed.', units: baseUnits }, [text('A', 'A', 'a x c')]);
@@ -241,7 +242,7 @@ describe('exportEditionTei', () => {
           sites: c.sites,
           attachments: {
             0: [
-              { kind: 'conjecture' as const, id: 'c1', text: 'y', name: 'this edition' },
+              { kind: 'conjecture' as const, id: 'c1', text: 'y', name: PROPOSER_NOT_NAMED },
               {
                 kind: 'conjecture' as const,
                 id: 'c2',
@@ -266,19 +267,17 @@ describe('exportEditionTei', () => {
       '<editor xml:id="editor-1">First Editor</editor><editor xml:id="editor-2">Second Editor</editor>',
     );
     expect(xml).toContain(
-      '<rdg type="conjecture" resp="#editor-1 #editor-2">y</rdg><rdg type="conjecture" resp="#resp-West_" source="#src-1">z</rdg><rdg type="conjecture" resp="#resp-West_-2" source="#src-1">w</rdg>',
+      '<rdg type="conjecture">y</rdg><rdg type="conjecture" resp="#resp-West_" source="#src-1">z</rdg><rdg type="conjecture" resp="#resp-West_-2" source="#src-1">w</rdg>',
     );
     expect(xml).toContain('<bibl><author xml:id="resp-West_-2">West²</author></bibl>');
     // The source stated twice, with brackets and without, is one source.
     expect(xml.match(/<bibl xml:id="src-/gu)).toHaveLength(1);
-    expect(xml).not.toContain('this edition');
+    expect(xml).not.toContain(PROPOSER_NOT_NAMED);
     // With the prefixes declared, a conjecture points at its record too.
     const archived = exportEditionTei({ ...input, origin: 'https://varians.example' });
     expect(archived).toContain(
       '<rdg type="conjecture" resp="#resp-West_" source="conj:c2 #src-1">z</rdg>',
     );
-    // Without editors, a conjecture of the edition itself names nobody.
-    expect(exportEditionTei({ ...input, editors: [] })).toContain('<rdg type="conjecture">y</rdg>');
   });
 
   it('types the places of the same letters read otherwise as interpretative', () => {

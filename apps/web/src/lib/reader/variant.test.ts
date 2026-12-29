@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  PROPOSER_NOT_NAMED,
   collate,
   type Attachment,
   type Collation,
@@ -140,7 +141,10 @@ function line(row: Row): string {
     )
     .join(' ');
   const rest = row.rests
-    .map((r) => (r.kind === 'editor' ? 'the editor' : `${r.name}, ${r.what}`))
+    .map((r) => {
+      if (r.kind === 'editor') return 'the editor';
+      return r.name === null ? `${r.what}, proposer not named` : `${r.name}, ${r.what}`;
+    })
     .join('; ');
   return [said, who, rest, row.references.join('; ')].filter(Boolean).join(' | ');
 }
@@ -573,11 +577,11 @@ describe('what the edition’s reading rests on', () => {
       ],
       {
         attachments: {
-          0: [conjecture({ id: 'c', name: 'this edition', text: 'θεᾶς', adopted: true })],
+          0: [conjecture({ id: 'c', name: PROPOSER_NOT_NAMED, text: 'θεᾶς', adopted: true })],
         },
       },
     );
-    expect(lines(variant(own))[0]).toBe('θεᾶς | the editor, conjecture');
+    expect(lines(variant(own))[0]).toBe('θεᾶς | conjecture, proposer not named');
   });
 
   it('names the witness of a report the edition follows, with the source of the report', () => {
@@ -726,8 +730,8 @@ describe('reported readings and conjectures', () => {
     expect(at(conjecture({ id: 'c', name: 'Bentley', conjectureKind: 'transposition' }))).toBe(
       'move | Bentley, conjecture',
     );
-    expect(at(conjecture({ id: 'c', name: 'this edition', text: 'θεᾶς' }))).toBe(
-      'θεᾶς | the editor, conjecture',
+    expect(at(conjecture({ id: 'c', name: PROPOSER_NOT_NAMED, text: 'θεᾶς' }))).toBe(
+      'θεᾶς | conjecture, proposer not named',
     );
   });
 

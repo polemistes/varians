@@ -9,7 +9,7 @@ import {
   applySiteKinds,
   attachToSites,
   compareOrder,
-  EDITION_ITSELF,
+  PROPOSER_NOT_NAMED,
   layoutLines,
   orderVariants,
   runOn,
@@ -996,7 +996,7 @@ export function attachRecords(
           kind: 'conjecture',
           lemma: c.lemma,
           reading: c.reading,
-          name: c.proposer ?? EDITION_ITSELF,
+          name: c.proposer ?? PROPOSER_NOT_NAMED,
           conjectureKind: c.kind,
           ...rangeOf(c.segmentId),
         };

@@ -50,9 +50,12 @@ export const DEFAULT_CONVENTIONS: ApparatusConventions = {
   interpretative: 'separate',
 };
 
-/** A conjecture or reported reading attached to a site for printing. */
-/** The name a conjecture is given that names no proposer: it is the edition's own. */
-export const EDITION_ITSELF = 'this edition';
+/**
+ * What stands in the place of the name for a conjecture whose record names no
+ * proposer. Who proposed it is then not said: it is not credited to the
+ * edition, whose editor puts a name of their own where it is theirs.
+ */
+export const PROPOSER_NOT_NAMED = 'proposer not named';
 
 /** "(Allen's apparatus (1931))" as it is quoted: the source of a record without the brackets round the whole. */
 export function unbracketed(source: string | undefined): string {
@@ -68,11 +71,12 @@ export function unbracketed(source: string | undefined): string {
   return depth === 0 ? inner.trim() : value;
 }
 
+/** A conjecture or reported reading attached to a site for printing. */
 export interface Attachment {
   kind: 'conjecture' | 'reported';
   /** The reading proposed or reported; empty for a deletion or a lacuna. */
   text: string;
-  /** Proposer of a conjecture (`EDITION_ITSELF` where it names none), or the siglum of the witness a reading is reported for. */
+  /** Proposer of a conjecture (`PROPOSER_NOT_NAMED` where the record names none), or the siglum of the witness a reading is reported for. */
   name: string;
   /** The kind of conjecture, when one. */
   conjectureKind?:

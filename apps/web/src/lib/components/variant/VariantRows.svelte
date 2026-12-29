@@ -63,7 +63,8 @@
           <span class="rest"
             >{#if rest.kind === 'editor'}{row.lead === 'notIn'
                 ? r.variant.theEdition
-                : r.variant.theEditor}{:else}{rest.name}, {r.variant[rest.what]}{/if}</span
+                : r.variant.theEditor}{:else if rest.name === null}{r.variant[rest.what]}, {r
+                .variant.proposerNotNamed}{:else}{rest.name}, {r.variant[rest.what]}{/if}</span
           >{#if adoptedLabel && row.kind === 'edition' && rest.kind === 'conjecture'}<span
               class="adopted">{adoptedLabel}</span
             >{/if}

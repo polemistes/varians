@@ -57,7 +57,8 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
       kind: input.kind,
       lemma: input.lemma,
       reading: input.reading,
-      proposer: input.proposer ?? locals.user.name,
+      // As it was given: a conjecture is never credited to the one who enters it unless they say so.
+      proposer: input.proposer ?? null,
       note: input.note ?? null,
       extent: input.extent ?? null,
       anchor: input.anchorTokenIds?.length

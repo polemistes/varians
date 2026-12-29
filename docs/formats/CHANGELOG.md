@@ -24,6 +24,10 @@ The format becomes a specification ([specification.md](specification.md)) with J
 - In TEI: `<listPrefixDef>` resolving `tok:`, `seg:`, `wit:`, `conj:` and `person:` to the installation's `/id/` addresses; every edition word as `<w>` with `corresp` or `source`; `<availability><licence>`; `<respStmt>` with ORCID.
 - Packages: BagIt with RO-Crate 1.2 metadata.
 
+**Changed, 29 December 2026**
+
+- In an edition's TEI a conjecture whose record names no proposer has no `resp`, where it pointed at the edition's editors: who proposed it is not said.
+
 **Changed, 15 December 2026**
 
 - `lang` on a token is optional: a token without one has no stated language. In the TEI, a `<w>` whose word has no language in a document whose `<text>` has one carries `xml:lang="und"`, and a reader gives a word at which `und` is in force no language; a document none of whose words has a language declares none, as before. The schema of the stream no longer requires `lang`.
@@ -58,7 +62,7 @@ Varians has no users but its maker yet, and the TEI of an edition is changed wit
 - A variant at a point at the end of a segment stands before the break that ends the line, and a segment the edition does not print stands between the segments around it, its reading begun by its own milestone, which gives its label.
 - The header has `<refsDecl><refState unit="segment"/></refsDecl>`, and in an edition `<variantEncoding method="parallel-segmentation" location="internal"/>`; the ODD and `varians.rng` have the three elements.
 - The archive's `edition.tei.xml`, `edition.txt` and `edition.md` have the conjectures and the reported readings the archive holds, as the reader's downloads have those a reader sees; before, they had none.
-- In an edition's TEI `resp` and `source` on a reading are pointers, as TEI defines them, where they held a name and a statement as text. The header's `<sourceDesc>` has a `<listBibl>` of the scholars who proposed the conjectures (`<bibl><author xml:id="resp-…">`) and of the sources stated for conjectures and reported readings (`<bibl xml:id="src-…">`); a conjecture points at its proposer by `resp`, or at the edition's `<editor xml:id="editor-…">` elements where it is the edition's own, and a conjecture or a report at its source by `source`, a conjecture in the archive at its record besides (`conj:<id>`). A reading reported for a witness names the witness in `wit`, and a witness known only by such a reading is listed in `<listWit>`. The ODD and `varians.rng` have `listBibl` and `author`.
+- In an edition's TEI `resp` and `source` on a reading are pointers, as TEI defines them, where they held a name and a statement as text. The header's `<sourceDesc>` has a `<listBibl>` of the scholars who proposed the conjectures (`<bibl><author xml:id="resp-…">`) and of the sources stated for conjectures and reported readings (`<bibl xml:id="src-…">`); a conjecture points at its proposer by `resp`, and a conjecture or a report at its source by `source`, a conjecture in the archive at its record besides (`conj:<id>`). A reading reported for a witness names the witness in `wit`, and a witness known only by such a reading is listed in `<listWit>`. The ODD and `varians.rng` have `listBibl` and `author`.
 - An edition's TEI has its bibliography: the works it cites, in its notes, of itself and in its conjectures and reported readings, as a second `<listBibl>` of `<biblStruct xml:id="bib-<item id>">`, TEI's structured entry, made from the entries of `bibliography.json`; and each citation a conjecture or a reported reading makes (`citations.json`) as one of its sources, a `<bibl>` with what is said before the work, a `<ref>` to it and the place as `<citedRange>`. The ODD and `varians.rng` have `biblStruct`, `analytic`, `monogr`, `imprint`, `series`, `edition`, `date`, `publisher`, `pubPlace`, `biblScope`, `citedRange`, `ref`, `ptr`, `surname` and `forename`.
 
 **Removed, November 2026**

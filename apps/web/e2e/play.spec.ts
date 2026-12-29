@@ -9,13 +9,15 @@
  * - P has no transcript.
  *
  * The facsimile, in the reader's panel and in the editor's pane, is asked for
- * once for each page it shows, also where the words are loaded already.
+ * once for each page it shows, also where the words are loaded already. A
+ * conjecture saved without a proposer names none, anywhere.
  */
 import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import sharp from 'sharp';
 import { SCHEME_PRESETS, fromText, newId, type Item, type Stream, type Token } from '@varians/core';
 import {
+  conjectures,
   createDatabase,
   editionSigla,
   editions,
@@ -303,4 +305,48 @@ test('the editor shows the text and the image of the witness chosen, each asked 
   await settle(page);
   expect(asked).toHaveLength(2);
   expect(errors).toEqual([]);
+});
+
+test('a conjecture saved without a proposer is credited to nobody', async ({ page }) => {
+  await page.setViewportSize({ width: 1300, height: 900 });
+  await signIn(page);
+  await page.goto(`/editions/${EDITION}/edit`);
+  await page.waitForLoadState('networkidle');
+
+  await page
+    .locator('.cm-content .cm-line')
+    .filter({ hasText: 'πάρεστιν' })
+    .getByText('οὐδεμία')
+    .dblclick();
+  await page
+    .getByRole('toolbar', { name: ed.dialogs.insert.marks })
+    .getByRole('button', { name: ed.register })
+    .click();
+  const dialog = page.getByRole('dialog', { name: ed.conjecture.title });
+  await dialog.getByLabel(ed.conjecture.reading, { exact: true }).fill('οὐδαμῶς');
+  // The field has the user's name to begin with; emptied, it stays empty.
+  const proposer = dialog.getByLabel(ed.conjecture.proposer);
+  await expect(proposer).toHaveValue('Play Tester');
+  await proposer.fill('');
+  await dialog.getByRole('button', { name: ed.conjecture.registerAdopt }).click();
+  await expect(dialog).toBeHidden();
+  const row = page.locator('.apparatus-band .row.edition').filter({ hasText: 'οὐδαμῶς' });
+  await expect(row).toContainText(`${rd.variant.conjecture}, ${rd.variant.proposerNotNamed}`);
+  await expect(row).not.toContainText('Play Tester');
+  const [work] = await db.select({ id: works.id }).from(works).where(eq(works.slug, WORK));
+  const recorded = await db
+    .select({ reading: conjectures.reading, proposer: conjectures.proposer })
+    .from(conjectures)
+    .where(eq(conjectures.workId, work!.id));
+  expect(recorded).toEqual([{ reading: 'οὐδαμῶς', proposer: null }]);
+
+  // The reader says the same.
+  await page.goto(`/editions/${EDITION}?draft=1`);
+  await page.waitForLoadState('networkidle');
+  await page.locator('.reader .w.variant').filter({ hasText: 'οὐδαμῶς' }).click();
+  const window = page.getByRole('dialog', { name: rd.entry.title('1.4') });
+  await expect(window.locator('.row.edition')).toContainText(
+    `${rd.variant.conjecture}, ${rd.variant.proposerNotNamed}`,
+  );
+  await expect(window).not.toContainText(rd.variant.theEditor);
 });

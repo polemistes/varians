@@ -133,6 +133,8 @@ export const reader = {
     move: 'move',
     /** What a reading rests on besides witnesses. */
     conjecture: 'conjecture',
+    /** After what a conjecture does, where its record names no proposer: "conjecture, proposer not named". */
+    proposerNotNamed: 'proposer not named',
     theEditor: 'the editor',
     /** Where the edition has no words and every witness that is there has some: the row reads "not in the edition". */
     theEdition: 'the edition',

@@ -13,7 +13,7 @@
  */
 import {
   additionIn,
-  EDITION_ITSELF,
+  PROPOSER_NOT_NAMED,
   printedKind,
   printedTextIds,
   siteTokenIds,
@@ -66,7 +66,7 @@ export type Lead = 'notIn' | 'delete' | 'lacuna' | 'add' | 'move' | 'after' | 'f
 
 /** What a row's reading rests on, after its sigla. */
 export type Rest =
-  | { kind: 'conjecture'; name: string; what: 'conjecture' | 'delete' | 'lacuna' }
+  | { kind: 'conjecture'; name: string | null; what: 'conjecture' | 'delete' | 'lacuna' }
   | { kind: 'editor' };
 
 /**
@@ -368,9 +368,9 @@ function referencesOf(
   return out;
 }
 
-/** The proposer of a conjecture as a row names it. */
-function proposer(name: string): string {
-  return name === EDITION_ITSELF ? r.variant.theEditor : name;
+/** The proposer of a conjecture as a row names it, null where its record names none. */
+function proposer(name: string): string | null {
+  return name === PROPOSER_NOT_NAMED ? null : name;
 }
 
 /** What a conjecture does, where the words alone do not say it. */
