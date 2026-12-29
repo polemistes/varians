@@ -263,6 +263,8 @@ export interface EditorApi {
    */
   caretPlace(): { after: Id | null } | { page: string } | null;
   scrollToToken(id: Id): void;
+  /** Scroll the text so that the line of an item stands at this height on screen, as far as the text reaches. */
+  scrollToHeight(id: Id, top: number): void;
   selectToken(id: Id): void;
   /** Put the caret at the start of a token, and bring it into view. */
   placeCaret(id: Id): void;
@@ -1243,6 +1245,13 @@ export class VariansEditor implements EditorApi {
     const span = spanOf(this.model.ledger, id);
     if (!span) return;
     this.view.dispatch({ effects: EditorView.scrollIntoView(span.from, { y: 'center' }) });
+  }
+
+  scrollToHeight(id: Id, top: number): void {
+    const span = spanOf(this.model.ledger, id);
+    if (!span) return;
+    const yMargin = top - this.view.scrollDOM.getBoundingClientRect().top;
+    this.view.dispatch({ effects: EditorView.scrollIntoView(span.from, { y: 'start', yMargin }) });
   }
 
   placeCaret(id: Id): void {

@@ -908,12 +908,18 @@
     await session.flush();
   }
 
-  /** Move the lines holding the selection (or the caret) one line up or down: a transposition of whole lines. */
+  /**
+   * Move the lines holding the selection (or the caret) one line up or down: a
+   * transposition of whole lines. The text is scrolled so that they stand at
+   * the height where they stood, and the button can be pressed again without
+   * looking.
+   */
   async function moveLines(direction: -1 | 1) {
     if (!canEdit) return;
     const ids = selection.ids.length ? selection.ids : selection.caret ? [selection.caret] : [];
     const ops = moveLinesOps(stream, ids, direction);
     if (ops.length === 0 || !api) return;
+    const stood = api.itemRect(ids[0]!);
     if (!api.applyWhole(ops)) {
       toasts.error(s.workspace.adoptFailed);
       return;
@@ -921,6 +927,9 @@
     // The selection follows the moved words.
     api.selectTokens(ids[0]!, ids[ids.length - 1]!);
     selectedByStep = true;
+    const pane = editorColumn?.getBoundingClientRect();
+    if (stood && pane && stood.top >= pane.top && stood.bottom <= pane.bottom)
+      api.scrollToHeight(ids[0]!, stood.top);
     await session.flush();
   }
 

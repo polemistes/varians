@@ -19,7 +19,7 @@
  * stands, and is opened again to be changed. The windows say what cannot be
  * undone: that a conjecture is public as soon as it is saved, and that a
  * version is read at its address for good; and Publish… says how many variants
- * are left to review.
+ * are left to review. A line that is moved keeps its height in the window.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
@@ -821,4 +821,30 @@ test('the windows say what is public and for good, and Publish… how many varia
   }
   await page.getByRole('button', { name: ra.edition.publishButton, exact: true }).click();
   await expect(publish).toContainText(ed.allReviewed);
+});
+
+test('a line that is moved keeps its height in the window', async ({ page }) => {
+  // Low, so that the text is longer than its pane.
+  await page.setViewportSize({ width: 1440, height: 560 });
+  const edition = await makeEdition('height');
+  await openEditor(page, edition);
+  await page.locator('.cm-scroller').evaluate((node) => (node.scrollTop = 100));
+  const line = page.locator('.cm-content .cm-line', { hasText: 'κροκωτίδια' });
+  const height = async () => {
+    // The text is scrolled when it has been drawn.
+    await page.waitForTimeout(250);
+    return Math.round((await line.boundingBox())!.y);
+  };
+  await word(page, 'κροκωτίδια').dblclick();
+  const stood = await height();
+  const button = page.getByRole('toolbar').getByRole('button', { name: ed.workspace.lineDown });
+  for (let k = 0; k < 2; k++) {
+    await button.click();
+    expect(Math.abs((await height()) - stood)).toBeLessThanOrEqual(1);
+  }
+  await page.keyboard.press('Alt+Shift+ArrowUp');
+  expect(Math.abs((await height()) - stood)).toBeLessThanOrEqual(1);
+  await expect(page.locator('.cm-segment-label')).toHaveText(
+    LABELS.map((l) => ({ 45: '46', 46: '45' })[l] ?? l),
+  );
 });
