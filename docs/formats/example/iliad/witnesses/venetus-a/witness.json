@@ -1,6 +1,6 @@
 {
   "$schema": "https://varians.eu/formats/2/witness.schema.json",
-  "id": "01M9VRD7J851Z7P2NY26XB9NAD",
+  "id": "01MB0JXK44E75W5EFVXAPFQC53",
   "slug": "venetus-a",
   "siglum": "A",
   "name": "Venetus A",
@@ -22,14 +22,14 @@
   "iiifManifest": null,
   "imageRights": "https://creativecommons.org/publicdomain/zero/1.0/",
   "imageAttribution": "An example image, made by Varians",
-  "createdBy": "01M9VRD7G9VVP5HVFWB3Y71W5A",
-  "createdAt": "2026-12-15T02:27:20.777Z",
-  "updatedAt": "2026-12-15T02:27:21.054Z",
+  "createdBy": "01MB0JXK28AV5RMB5F9B2NH810",
+  "createdAt": "2026-12-29T09:43:19.429Z",
+  "updatedAt": "2026-12-29T09:43:19.717Z",
   "maintainers": [
     {
-      "id": "01M9VRD7G9VVP5HVFWB3Y71W5A",
+      "id": "01MB0JXK28AV5RMB5F9B2NH810",
       "name": "Example Editor",
-      "since": "2026-12-15T02:27:20.781Z"
+      "since": "2026-12-29T09:43:19.432Z"
     }
   ],
   "mergedIds": []

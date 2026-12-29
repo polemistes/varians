@@ -2,15 +2,15 @@
   "$schema": "https://varians.eu/formats/2/reviews.schema.json",
   "sites": [
     {
-      "segmentId": "01M9VRD7H8DBC5S6H300C1G22C",
-      "siteKey": "01M9VRD7H8DBC5S6H300C1G22C:0",
-      "personId": "01M9VRD7G9VVP5HVFWB3Y71W5A",
-      "reviewedAt": "2026-12-15T02:27:20.899Z"
+      "segmentId": "01MB0JXK358A969Z3A3AJVRXEX",
+      "siteKey": "01MB0JXK358A969Z3A3AJVRXEX:0",
+      "personId": "01MB0JXK28AV5RMB5F9B2NH810",
+      "reviewedAt": "2026-12-29T09:43:19.561Z"
     }
   ],
   "states": [
     {
-      "personId": "01M9VRD7G9VVP5HVFWB3Y71W5A",
+      "personId": "01MB0JXK28AV5RMB5F9B2NH810",
       "fromVersion": 1,
       "accepted": []
     }

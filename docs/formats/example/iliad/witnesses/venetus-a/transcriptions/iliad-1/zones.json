@@ -2,10 +2,10 @@
   "$schema": "https://varians.eu/formats/2/zones.schema.json",
   "zones": [
     {
-      "id": "01M9VRD7NVK3R579MBJXCHNA6J",
-      "pageId": "01M9VRD7JGCK9Q4W2SGCDG7Q1G",
+      "id": "01MB0JXK7Z8B7YH38ASFEN08TD",
+      "pageId": "01MB0JXK4BJRCY9PS8NFNWYA4A",
       "tokenIds": [
-        "01M9VRD7JNVTK4N2RX7QV2FGMT"
+        "01MB0JXK4FPGJVMGSTKJ3KZE7A"
       ],
       "geometry": {
         "rect": {
@@ -16,7 +16,7 @@
         }
       },
       "feature": null,
-      "createdAt": "2026-12-15T02:27:20.891Z"
+      "createdAt": "2026-12-29T09:43:19.551Z"
     }
   ]
 }

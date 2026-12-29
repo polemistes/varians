@@ -2,16 +2,16 @@
   "$schema": "https://varians.eu/formats/2/alignment.schema.json",
   "constraints": [
     {
-      "id": "01M9VRD7NZRWDYW7TCP4H4KD5W",
-      "segmentId": "01M9VRD7H4G0NN0Q647RD4KA3Q",
+      "id": "01MB0JXK84S5H91V6Q4YCFT0HR",
+      "segmentId": "01MB0JXK318Y8WJHWPSR286V5K",
       "baseTokenIds": [
-        "01M9VRD7MAHTGYVTRTKQ4GJ184"
+        "01MB0JXK63CHETW5Z4ZNTWFQGJ"
       ],
-      "transcriptionId": "01M9VRD7KET8M20DS0C044AGV3",
+      "transcriptionId": "01MB0JXK57SN5K91Z9HQSP722W",
       "witnessTokenIds": [
-        "01M9VRD7KET8M20DS0C044AGRY"
+        "01MB0JXK57SN5K91Z9HQSP720Q"
       ],
-      "createdAt": "2026-12-15T02:27:20.895Z"
+      "createdAt": "2026-12-29T09:43:19.557Z"
     }
   ]
 }

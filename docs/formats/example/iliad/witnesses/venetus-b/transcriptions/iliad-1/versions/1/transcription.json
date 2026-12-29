@@ -1,450 +1,450 @@
 {
   "$schema": "https://varians.eu/formats/2/transcription.schema.json",
-  "id": "01M9VRD7KET8M20DS0C044AGV3",
+  "id": "01MB0JXK57SN5K91Z9HQSP722W",
   "name": "Iliad 1",
-  "witnessId": "01M9VRD7K8PF9ZZ4SR5GMNS5A8",
-  "ownerId": "01M9VRD7G9VVP5HVFWB3Y71W5A",
+  "witnessId": "01MB0JXK51RREM0VAEYNZTRNX0",
+  "ownerId": "01MB0JXK28AV5RMB5F9B2NH810",
   "ownerName": "Example Editor",
   "version": 1,
-  "head": "01M9VRD7KJTFBJHPQW6088KE60",
+  "head": "01MB0JXK5C6CXM56Q6MTCZ0Q7P",
   "keepsWrittenForm": false,
   "displayAsWritten": false,
   "description": null,
   "sources": null,
   "licence": "CC-BY-SA-4.0",
   "rightsNote": null,
-  "createdAt": "2026-12-15T02:27:20.814Z",
+  "createdAt": "2026-12-29T09:43:19.463Z",
   "content": {
     "items": [
       {
-        "id": "01M9VRD7KET8M20DS0C044AGRY",
+        "id": "01MB0JXK57SN5K91Z9HQSP720Q",
         "form": "μῆνιν",
         "kind": "token",
         "lang": "grc",
         "segment": {
-          "segmentId": "01M9VRD7H4G0NN0Q647RD4KA3Q"
+          "segmentId": "01MB0JXK318Y8WJHWPSR286V5K"
         }
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGRZ",
+        "id": "01MB0JXK57SN5K91Z9HQSP720R",
         "form": "ἄειδε",
         "kind": "token",
         "lang": "grc"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGS0",
+        "id": "01MB0JXK57SN5K91Z9HQSP720S",
         "form": "θεὰ",
         "kind": "token",
         "lang": "grc"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGS1",
+        "id": "01MB0JXK57SN5K91Z9HQSP720T",
         "form": "Πηληϊάδεω",
         "kind": "token",
         "lang": "grc"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGS2",
+        "id": "01MB0JXK57SN5K91Z9HQSP720V",
         "form": "Ἀχιλῆος",
         "kind": "token",
         "lang": "grc"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGS3",
+        "id": "01MB0JXK57SN5K91Z9HQSP720W",
         "kind": "break",
         "type": "line"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGS4",
+        "id": "01MB0JXK57SN5K91Z9HQSP720X",
         "form": "οὐλομένην,",
         "kind": "token",
         "lang": "grc",
         "segment": {
-          "segmentId": "01M9VRD7H8DBC5S6H300C1G22C"
+          "segmentId": "01MB0JXK358A969Z3A3AJVRXEX"
         }
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGS5",
+        "id": "01MB0JXK57SN5K91Z9HQSP720Y",
         "form": "ἣ",
         "kind": "token",
         "lang": "grc"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGS6",
+        "id": "01MB0JXK57SN5K91Z9HQSP720Z",
         "form": "μυρία",
         "kind": "token",
         "lang": "grc"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGS7",
+        "id": "01MB0JXK57SN5K91Z9HQSP7210",
         "form": "Ἀχαιοῖς",
         "kind": "token",
         "lang": "grc"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGS8",
+        "id": "01MB0JXK57SN5K91Z9HQSP7211",
         "form": "ἄλγεα",
         "kind": "token",
         "lang": "grc"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGS9",
+        "id": "01MB0JXK57SN5K91Z9HQSP7212",
         "form": "θῆκε,",
         "kind": "token",
         "lang": "grc"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGSA",
+        "id": "01MB0JXK57SN5K91Z9HQSP7213",
         "kind": "break",
         "type": "line"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGSB",
+        "id": "01MB0JXK57SN5K91Z9HQSP7214",
         "form": "πολλὰς",
         "kind": "token",
         "lang": "grc",
         "segment": {
-          "segmentId": "01M9VRD7HC7F20KE9BE8ZC0HZM"
+          "segmentId": "01MB0JXK38R2PZWJ8PMQC0H7DE"
         }
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGSC",
+        "id": "01MB0JXK57SN5K91Z9HQSP7215",
         "form": "δ᾽",
         "kind": "token",
         "lang": "grc"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGSD",
+        "id": "01MB0JXK57SN5K91Z9HQSP7216",
         "form": "ἰφθίμους",
         "kind": "token",
         "lang": "grc"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGSE",
+        "id": "01MB0JXK57SN5K91Z9HQSP7217",
         "form": "ψυχὰς",
         "kind": "token",
         "lang": "grc"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGSF",
+        "id": "01MB0JXK57SN5K91Z9HQSP7218",
         "form": "Ἄϊδι",
         "kind": "token",
         "lang": "grc"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGSG",
+        "id": "01MB0JXK57SN5K91Z9HQSP7219",
         "form": "προΐαψεν",
         "kind": "token",
         "lang": "grc"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGSH",
+        "id": "01MB0JXK57SN5K91Z9HQSP721A",
         "kind": "break",
         "type": "line"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGSJ",
+        "id": "01MB0JXK57SN5K91Z9HQSP721B",
         "form": "ἡρώων,",
         "kind": "token",
         "lang": "grc",
         "segment": {
-          "segmentId": "01M9VRD7HGA1AHYEXT90YVZB7W"
+          "segmentId": "01MB0JXK3CM246ZX2Y9JPB6BA5"
         }
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGSK",
+        "id": "01MB0JXK57SN5K91Z9HQSP721C",
         "form": "αὐτοὺς",
         "kind": "token",
         "lang": "grc"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGSM",
+        "id": "01MB0JXK57SN5K91Z9HQSP721D",
         "form": "δὲ",
         "kind": "token",
         "lang": "grc"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGSN",
+        "id": "01MB0JXK57SN5K91Z9HQSP721E",
         "form": "ἕλωρα",
         "kind": "token",
         "lang": "grc"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGSP",
+        "id": "01MB0JXK57SN5K91Z9HQSP721F",
         "form": "τεῦχε",
         "kind": "token",
         "lang": "grc"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGSQ",
+        "id": "01MB0JXK57SN5K91Z9HQSP721G",
         "form": "κύνεσσιν",
         "kind": "token",
         "lang": "grc"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGSR",
+        "id": "01MB0JXK57SN5K91Z9HQSP721H",
         "kind": "break",
         "type": "line"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGSS",
+        "id": "01MB0JXK57SN5K91Z9HQSP721J",
         "form": "οἰωνοῖσί",
         "kind": "token",
         "lang": "grc",
         "segment": {
-          "segmentId": "01M9VRD7HK47Q41APYSPTKF9CE"
+          "segmentId": "01MB0JXK3F41PQJQZV6K1G1MG0"
         }
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGST",
+        "id": "01MB0JXK57SN5K91Z9HQSP721K",
         "form": "τε",
         "kind": "token",
         "lang": "grc"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGSV",
+        "id": "01MB0JXK57SN5K91Z9HQSP721M",
         "form": "πᾶσι,",
         "kind": "token",
         "lang": "grc"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGSW",
+        "id": "01MB0JXK57SN5K91Z9HQSP721N",
         "form": "Διὸς",
         "kind": "token",
         "lang": "grc"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGSX",
+        "id": "01MB0JXK57SN5K91Z9HQSP721P",
         "form": "δ᾽",
         "kind": "token",
         "lang": "grc"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGSY",
+        "id": "01MB0JXK57SN5K91Z9HQSP721Q",
         "form": "ἐτελείετο",
         "kind": "token",
         "lang": "grc"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGSZ",
+        "id": "01MB0JXK57SN5K91Z9HQSP721R",
         "form": "βουλή,",
         "kind": "token",
         "lang": "grc"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGT0",
+        "id": "01MB0JXK57SN5K91Z9HQSP721S",
         "kind": "break",
         "type": "line"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGT1",
+        "id": "01MB0JXK57SN5K91Z9HQSP721T",
         "form": "Ἀτρεΐδης",
         "kind": "token",
         "lang": "grc",
         "segment": {
-          "segmentId": "01M9VRD7HVDHP9W8876NAQZZ9D"
+          "segmentId": "01MB0JXK3Q4ME97QE91K1FQBTY"
         }
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGT2",
+        "id": "01MB0JXK57SN5K91Z9HQSP721V",
         "form": "τε",
         "kind": "token",
         "lang": "grc"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGT3",
+        "id": "01MB0JXK57SN5K91Z9HQSP721W",
         "form": "ἄναξ",
         "kind": "token",
         "lang": "grc"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGT4",
+        "id": "01MB0JXK57SN5K91Z9HQSP721X",
         "form": "ἀνδρῶν",
         "kind": "token",
         "lang": "grc"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGT5",
+        "id": "01MB0JXK57SN5K91Z9HQSP721Y",
         "form": "καὶ",
         "kind": "token",
         "lang": "grc"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGT6",
+        "id": "01MB0JXK57SN5K91Z9HQSP721Z",
         "form": "δῖος",
         "kind": "token",
         "lang": "grc"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGT7",
+        "id": "01MB0JXK57SN5K91Z9HQSP7220",
         "form": "Ἀχιλλεύς.",
         "kind": "token",
         "lang": "grc"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGT8",
+        "id": "01MB0JXK57SN5K91Z9HQSP7221",
         "kind": "break",
         "type": "line"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGT9",
+        "id": "01MB0JXK57SN5K91Z9HQSP7222",
         "form": "τίς",
         "kind": "token",
         "lang": "grc",
         "segment": {
-          "segmentId": "01M9VRD7HY3D5GDRM85TCAZ9TF"
+          "segmentId": "01MB0JXK3TSYX8VHCTCPK5AR4T"
         }
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGTA",
+        "id": "01MB0JXK57SN5K91Z9HQSP7223",
         "form": "τ᾽",
         "kind": "token",
         "lang": "grc"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGTB",
+        "id": "01MB0JXK57SN5K91Z9HQSP7224",
         "form": "ἄρ",
         "kind": "token",
         "lang": "grc"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGTC",
+        "id": "01MB0JXK57SN5K91Z9HQSP7225",
         "form": "σφωε",
         "kind": "token",
         "lang": "grc"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGTD",
+        "id": "01MB0JXK57SN5K91Z9HQSP7226",
         "form": "θεῶν",
         "kind": "token",
         "lang": "grc"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGTE",
+        "id": "01MB0JXK57SN5K91Z9HQSP7227",
         "form": "ἔριδι",
         "kind": "token",
         "lang": "grc"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGTF",
+        "id": "01MB0JXK57SN5K91Z9HQSP7228",
         "form": "συνέηκε",
         "kind": "token",
         "lang": "grc"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGTG",
+        "id": "01MB0JXK57SN5K91Z9HQSP7229",
         "form": "μάχεσθαι;",
         "kind": "token",
         "lang": "grc"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGTH",
+        "id": "01MB0JXK57SN5K91Z9HQSP722A",
         "kind": "break",
         "type": "line"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGTJ",
+        "id": "01MB0JXK57SN5K91Z9HQSP722B",
         "form": "Διὸς",
         "kind": "token",
         "lang": "grc",
         "segment": {
-          "segmentId": "01M9VRD7J2ZMGZZ0G9Y527ZXBJ"
+          "segmentId": "01MB0JXK3YWZX0YQFNSN712PJQ"
         }
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGTK",
+        "id": "01MB0JXK57SN5K91Z9HQSP722C",
         "form": "καὶ",
         "kind": "token",
         "lang": "grc"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGTM",
+        "id": "01MB0JXK57SN5K91Z9HQSP722D",
         "form": "Λητοῦς",
         "kind": "token",
         "lang": "grc"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGTN",
+        "id": "01MB0JXK57SN5K91Z9HQSP722E",
         "form": "υἱός·",
         "kind": "token",
         "lang": "grc"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGTP",
+        "id": "01MB0JXK57SN5K91Z9HQSP722F",
         "form": "ὁ",
         "kind": "token",
         "lang": "grc"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGTQ",
+        "id": "01MB0JXK57SN5K91Z9HQSP722G",
         "form": "γὰρ",
         "kind": "token",
         "lang": "grc"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGTR",
+        "id": "01MB0JXK57SN5K91Z9HQSP722H",
         "form": "βασιλῆϊ",
         "kind": "token",
         "lang": "grc"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGTS",
+        "id": "01MB0JXK57SN5K91Z9HQSP722J",
         "form": "χολωθεὶς",
         "kind": "token",
         "lang": "grc"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGTT",
+        "id": "01MB0JXK57SN5K91Z9HQSP722K",
         "kind": "break",
         "type": "line"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGTV",
+        "id": "01MB0JXK57SN5K91Z9HQSP722M",
         "form": "νοῦσον",
         "kind": "token",
         "lang": "grc",
         "segment": {
-          "segmentId": "01M9VRD7J54G5B5079SX8DSNG3"
+          "segmentId": "01MB0JXK41CW3VHKPJD12J15DR"
         }
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGTW",
+        "id": "01MB0JXK57SN5K91Z9HQSP722N",
         "form": "ἀνὰ",
         "kind": "token",
         "lang": "grc"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGTX",
+        "id": "01MB0JXK57SN5K91Z9HQSP722P",
         "form": "στρατὸν",
         "kind": "token",
         "lang": "grc"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGTY",
+        "id": "01MB0JXK57SN5K91Z9HQSP722Q",
         "form": "ὄρσε",
         "kind": "token",
         "lang": "grc"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGTZ",
+        "id": "01MB0JXK57SN5K91Z9HQSP722R",
         "form": "κακήν,",
         "kind": "token",
         "lang": "grc"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGV0",
+        "id": "01MB0JXK57SN5K91Z9HQSP722S",
         "form": "ὀλέκοντο",
         "kind": "token",
         "lang": "grc"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGV1",
+        "id": "01MB0JXK57SN5K91Z9HQSP722T",
         "form": "δὲ",
         "kind": "token",
         "lang": "grc"
       },
       {
-        "id": "01M9VRD7KET8M20DS0C044AGV2",
+        "id": "01MB0JXK57SN5K91Z9HQSP722V",
         "form": "λαοί,",
         "kind": "token",
         "lang": "grc"
