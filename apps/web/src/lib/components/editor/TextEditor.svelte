@@ -188,7 +188,8 @@
 
   .varians-editor :global(.cm-content) {
     font-size: 1.1rem;
-    padding: 1rem 0 2rem;
+    /* The first line stands low enough for the row over a selection in it. */
+    padding: 2.25rem 0 2rem;
     caret-color: var(--_accent);
   }
 

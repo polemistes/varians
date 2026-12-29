@@ -2,6 +2,7 @@
   import type { Snippet } from 'svelte';
   import { DropdownMenu } from 'bits-ui';
   import { buttonClasses, type ButtonSize, type ButtonVariant } from './Button.svelte';
+  import MenuContent from './MenuContent.svelte';
 
   interface Props {
     open?: boolean;
@@ -16,8 +17,6 @@
     triggerClass?: string;
     align?: 'start' | 'center' | 'end';
     side?: 'top' | 'right' | 'bottom' | 'left';
-    /** The menu is gone and hands the focus back to its button, unless this prevents it. */
-    onCloseAutoFocus?: (event: Event) => void;
     class?: string;
   }
 
@@ -29,9 +28,8 @@
     triggerVariant = 'ghost',
     triggerSize = 'md',
     triggerClass,
-    align = 'end',
-    side = 'bottom',
-    onCloseAutoFocus,
+    align,
+    side,
     class: className,
   }: Props = $props();
 </script>
@@ -47,18 +45,10 @@
   >
     {@render trigger()}
   </DropdownMenu.Trigger>
-  <DropdownMenu.Portal>
-    <DropdownMenu.Content
-      {align}
-      {side}
-      sideOffset={6}
-      {onCloseAutoFocus}
-      class={[
-        'z-50 min-w-44 rounded-md border border-line bg-surface p-1 font-sans text-sm shadow-pop outline-none animate-fade-in',
-        className,
-      ]}
-    >
-      {@render children()}
-    </DropdownMenu.Content>
-  </DropdownMenu.Portal>
+  <MenuContent
+    {align}
+    {side}
+    class={['min-w-44', className].filter(Boolean).join(' ')}
+    {children}
+  />
 </DropdownMenu.Root>

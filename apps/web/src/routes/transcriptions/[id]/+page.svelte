@@ -107,9 +107,6 @@
     }) ?? value;
   let editorArea = $state<HTMLDivElement>();
   let tick = $state(0);
-  /** The selection toolbar keeps out of the way while a selection is made with the pointer, and after Escape. */
-  let selecting = $state(false);
-  let dismissed = $state(false);
 
   /** The view is remembered once the one remembered from before has been taken. */
   let viewRestored = $state(false);
@@ -192,29 +189,6 @@
     remeasure();
   }
 
-  function onToolbar(event: Event): boolean {
-    return (
-      event.target instanceof Element && event.target.closest('[data-selection-toolbar]') !== null
-    );
-  }
-
-  function pointerdown(event: PointerEvent) {
-    if (onToolbar(event)) return;
-    selecting = true;
-    dismissed = false;
-  }
-
-  function pointerup() {
-    selecting = false;
-    remeasure();
-  }
-
-  function keyup(event: KeyboardEvent) {
-    if (event.key !== 'Escape' && !['Shift', 'Control', 'Alt', 'Meta'].includes(event.key))
-      dismissed = false;
-    remeasure();
-  }
-
   /** Ask for the segment that begins at a word: at the place its start stands, unassigned words left out. */
   function requestSegment(tokenId: Id, current: string | null, lines?: Id[]) {
     if (!wb.canEdit || wb.view === WHOLE) return;
@@ -293,8 +267,6 @@
   }
 
   function keydown(event: KeyboardEvent) {
-    // An Escape that closed a list or a window is not for the row over the selection.
-    if (event.key === 'Escape' && !event.defaultPrevented) dismissed = true;
     const mod = event.metaKey || event.ctrlKey;
     if (mod && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 's') {
       event.preventDefault();
@@ -356,7 +328,7 @@
   onkeydown={keydown}
   onbeforeunload={beforeunload}
   onresize={remeasure}
-  onpointerup={pointerup}
+  onpointerup={remeasure}
 />
 
 <div class="workbench flex h-[calc(100dvh-3.5rem-1px)] min-h-[28rem] flex-col">
@@ -406,8 +378,7 @@
       <div
         class="@container relative min-h-0 flex-1 bg-surface"
         bind:this={editorArea}
-        onkeyup={keyup}
-        onpointerdowncapture={pointerdown}
+        onkeyup={remeasure}
         onscrollcapture={remeasure}
         role="presentation"
       >
@@ -441,7 +412,7 @@
             {wb}
             container={editorArea}
             {tick}
-            hidden={selecting || dismissed || variantOpen || correctionOpen || abbreviationOpen}
+            hidden={variantOpen || correctionOpen || abbreviationOpen}
             onmap={map}
             onvariant={openVariant}
             oncorrection={openCorrection}

@@ -146,20 +146,17 @@
 
   /** What the menu's items do: the card renames in place, its grid does the rest. */
   function act(id: string) {
-    // Let the menu close and hand focus back before a window takes it.
-    setTimeout(() => {
-      if (id === 'view') onview?.(page);
-      else if (id === 'rename') void startEditing();
-      else if (id === 'moveUp') onmove(page, page.index - 1);
-      else if (id === 'moveDown') onmove(page, page.index + 1);
-      else if (id === 'moveTo') onmoveto(page);
-      else if (id === 'image') onreplaceimage(page);
-      else if (id === 'moveImage') onmoveimage(page);
-      else if (id === 'imageProperties') onproperties(page);
-      else if (id === 'removeImage') onremoveimage(page);
-      else if (id === 'shiftImages') onshiftimages(page);
-      else if (id === 'remove') onremove(page);
-    }, 0);
+    if (id === 'view') onview?.(page);
+    else if (id === 'rename') void startEditing();
+    else if (id === 'moveUp') onmove(page, page.index - 1);
+    else if (id === 'moveDown') onmove(page, page.index + 1);
+    else if (id === 'moveTo') onmoveto(page);
+    else if (id === 'image') onreplaceimage(page);
+    else if (id === 'moveImage') onmoveimage(page);
+    else if (id === 'imageProperties') onproperties(page);
+    else if (id === 'removeImage') onremoveimage(page);
+    else if (id === 'shiftImages') onshiftimages(page);
+    else if (id === 'remove') onremove(page);
   }
 
   async function startEditing() {

@@ -23,9 +23,9 @@
 
   const actions = $derived(rowActions(kind, rights));
 
-  // Let the menu close and hand focus back before a window takes it.
   function act(id: string) {
-    setTimeout(() => (id === 'edit' ? onedit?.() : ondelete?.()), 0);
+    if (id === 'edit') onedit?.();
+    else ondelete?.();
   }
 </script>
 

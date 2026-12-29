@@ -208,7 +208,7 @@ Text without word division, as in many manuscripts and inscriptions, is typed wi
 
 ### Features
 
-Select some words or letters, and the commands for them stand in one row over the selection: **Move to…** a page, **Mark**, **Correction…**, **Variant…**, **Segment…**, **Unassign**, **Map** and, where the transcript keeps a diplomatic form, **Confirm**. The row stands above the words, over what you have dealt with already, and below them in the first line of the pane; it goes when you type, and Escape sends it away.
+Select some words or letters, and the commands for them stand in one row over the selection: **Mark**, **Correction…**, **Variant…**, **Segment…**, **Unassign**, **Map**, where the transcript keeps a diplomatic form **Confirm**, and **Move to…** a page. The row stands above the words, over what you have dealt with already, and never over the line after them; it goes when you type, and Escape sends it away.
 
 **Mark** lists what you can say of how the words or letters stand in the witness, named as TEI names it: unclear, damaged, highlighted, deleted, added, sic. Each says what it is for, and the key that does the same (see below). A tick stands by those the selected words have already, and choosing one with a tick takes it away. The marks are kept exactly, and come out in the TEI export. A transcript has no mark for what its editor supplies or would leave out: it holds what its witness has, and such judgements belong to the edition.
 

@@ -11,7 +11,7 @@
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
-  import { IconButton } from '$lib/components/ui';
+  import { IconButton, MenuContent, MenuItem, MenuSeparator } from '$lib/components/ui';
   import { workbench as t } from '$lib/strings/workbench';
   import { UNPLACED, WHOLE } from '$lib/workbench/pages';
   import InsertMenu from './InsertMenu.svelte';
@@ -32,8 +32,6 @@
 
   let takeOpen = $state(false);
 
-  const itemClass =
-    'flex w-full cursor-default items-center gap-2 rounded px-2 py-1.5 text-left text-ink outline-none select-none data-highlighted:bg-sunken data-disabled:pointer-events-none data-disabled:opacity-50';
   const editable = $derived(wb.canEdit && wb.view !== WHOLE);
 </script>
 
@@ -59,46 +57,36 @@
           <span class="max-w-48 truncate">{wb.pageLabel}</span>
           <ChevronDown class="size-3.5 text-ink-muted" aria-hidden="true" />
         </DropdownMenu.Trigger>
-        <DropdownMenu.Portal>
-          <DropdownMenu.Content
-            align="start"
-            sideOffset={6}
-            class="z-50 max-h-[70vh] min-w-56 overflow-y-auto rounded-md border border-line bg-surface p-1 font-sans text-sm shadow-pop outline-none animate-fade-in"
-          >
-            <DropdownMenu.Item class={itemClass} onSelect={() => wb.goTo(UNPLACED)}>
-              <span class="flex-1">{t.pages.unplaced}</span>
-              {#if wb.unplacedWords > 0}<span class="text-xs text-ink-muted"
-                  >{t.pages.unplacedWords(wb.unplacedWords)}</span
-                >{/if}
-              {#if wb.view === UNPLACED}<span class="text-accent" aria-hidden="true">●</span>{/if}
-            </DropdownMenu.Item>
-            <DropdownMenu.Separator class="my-1 h-px bg-line" />
-            {#each wb.pages as page (page.id)}
-              <DropdownMenu.Item class={itemClass} onSelect={() => wb.goTo(page.id)}>
-                <span
-                  class="w-3 text-center text-xs text-ink-muted"
-                  title={wb.textOnPages.has(page.id) ? t.pages.hasText : undefined}
-                >
-                  {#if wb.textOnPages.has(page.id)}<span aria-label={t.pages.hasText}>▪</span>{/if}
-                </span>
-                <span class="flex-1">{page.label}</span>
-                {#if wb.view === page.id}<span class="text-accent" aria-hidden="true">●</span>{/if}
-              </DropdownMenu.Item>
-            {/each}
-            <DropdownMenu.Separator class="my-1 h-px bg-line" />
-            <DropdownMenu.Item
-              class={itemClass}
-              onSelect={() => wb.goTo(WHOLE)}
-              title={t.pages.wholeHint}
-            >
-              <span class="flex-1">{t.pages.whole}</span>
-              {#if wb.view === WHOLE}<span class="text-accent" aria-hidden="true">●</span>{/if}
-            </DropdownMenu.Item>
-            <DropdownMenu.Item class={itemClass} onSelect={onpages} title={t.pages.manageHint}>
-              <span class="flex-1">{t.pages.manage}</span>
-            </DropdownMenu.Item>
-          </DropdownMenu.Content>
-        </DropdownMenu.Portal>
+        <MenuContent align="start" class="max-h-[70vh] min-w-56 overflow-y-auto">
+          <MenuItem onSelect={() => wb.goTo(UNPLACED)}>
+            <span class="flex-1">{t.pages.unplaced}</span>
+            {#if wb.unplacedWords > 0}<span class="text-xs text-ink-muted"
+                >{t.pages.unplacedWords(wb.unplacedWords)}</span
+              >{/if}
+            {#if wb.view === UNPLACED}<span class="text-accent" aria-hidden="true">●</span>{/if}
+          </MenuItem>
+          <MenuSeparator />
+          {#each wb.pages as page (page.id)}
+            <MenuItem onSelect={() => wb.goTo(page.id)}>
+              <span
+                class="w-3 text-center text-xs text-ink-muted"
+                title={wb.textOnPages.has(page.id) ? t.pages.hasText : undefined}
+              >
+                {#if wb.textOnPages.has(page.id)}<span aria-label={t.pages.hasText}>▪</span>{/if}
+              </span>
+              <span class="flex-1">{page.label}</span>
+              {#if wb.view === page.id}<span class="text-accent" aria-hidden="true">●</span>{/if}
+            </MenuItem>
+          {/each}
+          <MenuSeparator />
+          <MenuItem onSelect={() => wb.goTo(WHOLE)} title={t.pages.wholeHint}>
+            <span class="flex-1">{t.pages.whole}</span>
+            {#if wb.view === WHOLE}<span class="text-accent" aria-hidden="true">●</span>{/if}
+          </MenuItem>
+          <MenuItem onSelect={onpages} title={t.pages.manageHint}>
+            <span class="flex-1">{t.pages.manage}</span>
+          </MenuItem>
+        </MenuContent>
       </DropdownMenu.Root>
       <IconButton
         label={t.pages.next}

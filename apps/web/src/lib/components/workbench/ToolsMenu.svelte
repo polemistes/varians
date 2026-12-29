@@ -12,7 +12,7 @@
   import { DropdownMenu } from 'bits-ui';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import Wrench from '@lucide/svelte/icons/wrench';
-  import { toasts } from '$lib/components/ui';
+  import { MenuContent, MenuItem, MenuSeparator, toasts } from '$lib/components/ui';
   import LanguageDialog from '$lib/components/editor/LanguageDialog.svelte';
   import { editor } from '$lib/strings/editor';
   import type { MarkKind } from '$lib/workbench/diacritics';
@@ -67,8 +67,6 @@
     toasts.success(n ? t.changed(n) : t.nothingChanged);
   }
 
-  const itemClass =
-    'flex w-full cursor-default flex-col items-start gap-0 rounded px-2 py-1.5 text-left text-ink outline-none select-none data-highlighted:bg-sunken data-disabled:pointer-events-none data-disabled:opacity-50';
   const headingClass = 'px-2 pt-1 pb-0.5 text-xs text-ink-muted';
 </script>
 
@@ -81,71 +79,45 @@
     {t.label}
     <ChevronDown class="size-3.5 text-ink-muted" aria-hidden="true" />
   </DropdownMenu.Trigger>
-  <DropdownMenu.Portal>
-    <DropdownMenu.Content
-      align="end"
-      sideOffset={6}
-      class="z-50 w-80 rounded-md border border-line bg-surface p-1 font-sans text-sm shadow-pop outline-none animate-fade-in"
-      onCloseAutoFocus={(event) => {
-        event.preventDefault();
-        wb.api?.focus();
-      }}
-    >
-      <DropdownMenu.Item class={itemClass} onSelect={onimport}>{t.import}</DropdownMenu.Item>
-      <DropdownMenu.Item class={itemClass} onSelect={onnumber}>{t.numberLines}</DropdownMenu.Item>
-      <DropdownMenu.Item class={itemClass} onSelect={() => wb.language.show()}
-        >{editor.language.item}</DropdownMenu.Item
+  <MenuContent class="w-80" onclosed={() => wb.api?.focus()}>
+    <MenuItem onSelect={onimport}>{t.import}</MenuItem>
+    <MenuItem onSelect={onnumber}>{t.numberLines}</MenuItem>
+    <MenuItem onSelect={() => wb.language.show()}>{editor.language.item}</MenuItem>
+    {#if onPage}
+      <MenuSeparator />
+      <MenuItem hint={t.joinHint} onSelect={() => wb.api?.setJoinAtCaret()}>{t.join}</MenuItem>
+      <MenuSeparator />
+      <p class="px-2 py-1 text-xs text-ink-muted">{scope}</p>
+      <MenuSeparator />
+      <MenuItem
+        hint={wb.keepsWrittenForm ? t.normalizeHint : t.normalizeHintOneForm}
+        disabled={busy}
+        onSelect={() => void normalize()}>{t.normalize}</MenuItem
       >
-      {#if onPage}
-        <DropdownMenu.Separator class="my-1 h-px bg-line" />
-        <DropdownMenu.Item class={itemClass} onSelect={() => wb.api?.setJoinAtCaret()}>
-          <span>{t.join}</span>
-          <span class="text-xs text-ink-muted">{t.joinHint}</span>
-        </DropdownMenu.Item>
-        <DropdownMenu.Separator class="my-1 h-px bg-line" />
-        <p class="px-2 py-1 text-xs text-ink-muted">{scope}</p>
-        <DropdownMenu.Separator class="my-1 h-px bg-line" />
-        <DropdownMenu.Item class={itemClass} disabled={busy} onSelect={() => void normalize()}>
-          <span>{t.normalize}</span>
-          <span class="text-xs text-ink-muted"
-            >{wb.keepsWrittenForm ? t.normalizeHint : t.normalizeHintOneForm}</span
-          >
-        </DropdownMenu.Item>
-        <DropdownMenu.Item class={itemClass} disabled={busy} onSelect={ontake}>
-          <span>{t.takeFrom}</span>
-          <span class="text-xs text-ink-muted">{t.takeFromHint}</span>
-        </DropdownMenu.Item>
-        <DropdownMenu.Separator class="my-1 h-px bg-line" />
-        <DropdownMenu.Group>
-          <DropdownMenu.GroupHeading class={headingClass}
-            >{wb.keepsWrittenForm
-              ? t.removeHeading
-              : t.removeHeadingOneForm}</DropdownMenu.GroupHeading
-          >
-          {#each removals as item (item.label)}
-            <DropdownMenu.Item
-              class={itemClass}
-              onSelect={() => changed(wb.removeMarks(item.kinds))}>{item.label}</DropdownMenu.Item
-            >
-          {/each}
-        </DropdownMenu.Group>
-        <DropdownMenu.Separator class="my-1 h-px bg-line" />
-        <DropdownMenu.Group>
-          <DropdownMenu.GroupHeading class={headingClass}
-            >{t.caseHeading(
-              wb.editorForm === 'written' && wb.keepsWrittenForm,
-            )}</DropdownMenu.GroupHeading
-          >
-          <DropdownMenu.Item class={itemClass} onSelect={() => changed(wb.changeCase('lower'))}
-            >{t.lower}</DropdownMenu.Item
-          >
-          <DropdownMenu.Item class={itemClass} onSelect={() => changed(wb.changeCase('upper'))}
-            >{t.upper}</DropdownMenu.Item
-          >
-        </DropdownMenu.Group>
-      {/if}
-    </DropdownMenu.Content>
-  </DropdownMenu.Portal>
+      <MenuItem hint={t.takeFromHint} disabled={busy} onSelect={ontake}>{t.takeFrom}</MenuItem>
+      <MenuSeparator />
+      <DropdownMenu.Group>
+        <DropdownMenu.GroupHeading class={headingClass}
+          >{wb.keepsWrittenForm
+            ? t.removeHeading
+            : t.removeHeadingOneForm}</DropdownMenu.GroupHeading
+        >
+        {#each removals as item (item.label)}
+          <MenuItem onSelect={() => changed(wb.removeMarks(item.kinds))}>{item.label}</MenuItem>
+        {/each}
+      </DropdownMenu.Group>
+      <MenuSeparator />
+      <DropdownMenu.Group>
+        <DropdownMenu.GroupHeading class={headingClass}
+          >{t.caseHeading(
+            wb.editorForm === 'written' && wb.keepsWrittenForm,
+          )}</DropdownMenu.GroupHeading
+        >
+        <MenuItem onSelect={() => changed(wb.changeCase('lower'))}>{t.lower}</MenuItem>
+        <MenuItem onSelect={() => changed(wb.changeCase('upper'))}>{t.upper}</MenuItem>
+      </DropdownMenu.Group>
+    {/if}
+  </MenuContent>
 </DropdownMenu.Root>
 
 <LanguageDialog language={wb.language} />

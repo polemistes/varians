@@ -39,9 +39,19 @@
    * `autofocus`, so that one can type at once; of radio buttons, on the one
    * chosen. Left to itself, Bits UI takes the first control, which is the cross
    * that closes the window: it does so where the window has no field.
+   *
+   * While the window is open the focus that is taken from it goes back to
+   * where it was last. A field that took it as it appeared did so before the
+   * window was listening, so the window is told of it here.
    */
   function focusField(event: Event) {
-    if (!body || body.contains(document.activeElement)) return;
+    if (!body) return;
+    const on = document.activeElement;
+    if (on && body.contains(on)) {
+      event.preventDefault();
+      on.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+      return;
+    }
     const fields = [...body.querySelectorAll<HTMLElement>(FIELDS)].filter(
       (field) => field.getClientRects().length > 0,
     );

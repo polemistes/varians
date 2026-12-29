@@ -16,6 +16,8 @@ export { default as Kbd } from './Kbd.svelte';
 export { default as LocalDate } from './LocalDate.svelte';
 export { default as LongList, LongListPlace } from './LongList.svelte';
 export { default as Menu } from './Menu.svelte';
+export { default as MenuCheckItem } from './MenuCheckItem.svelte';
+export { default as MenuContent } from './MenuContent.svelte';
 export { default as MenuItem } from './MenuItem.svelte';
 export { default as MenuLabel } from './MenuLabel.svelte';
 export { default as MenuSeparator } from './MenuSeparator.svelte';

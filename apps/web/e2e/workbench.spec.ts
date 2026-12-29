@@ -585,10 +585,13 @@ test.describe('the row over a selection', () => {
     await scroller.evaluate((el) => (el.scrollTop = 0));
     await expect(row(page)).toBeVisible();
 
-    // In the first line there is no room above.
+    // In the first line there is room above it in the pane.
     await lines.first().getByText('στίχος').dblclick();
     const first = await box(lines.first().getByText('στίχος'));
-    await expect.poll(async () => (await box(row(page))).y).toBeGreaterThan(first.y);
+    await expect
+      .poll(async () => (await box(row(page))).y + above.height)
+      .toBeLessThanOrEqual(first.y + 1);
+    expect((await box(row(page))).y).toBeGreaterThanOrEqual((await box(scroller)).y);
     // A window of 1024 points, in which the page is opened: still one row.
     await page.setViewportSize({ width: 1024, height: 768 });
     await open(page, id);

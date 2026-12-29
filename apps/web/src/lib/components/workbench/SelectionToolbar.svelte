@@ -1,15 +1,18 @@
 <script lang="ts">
   /**
-   * The commands for the selected words, in one row over them: move them to a
-   * page, mark them, correct them, note a variant of theirs, set their
-   * segment, unassign them, map them, and, where a diplomatic form is kept,
-   * confirm their normalized forms. The row is the same whatever the words
-   * carry. Shown only while text is selected, where `selectionBarAt` puts it.
-   * Breaks and objects are made at the caret, from the Insert menu, not here.
+   * The commands for the selected words, in one row over them. What opens a
+   * list or a window stands first, where the hand is after a double-click:
+   * mark them, correct them, note a variant of theirs, set their segment.
+   * What acts at once stands after it: unassign them, map them, where a
+   * diplomatic form is kept confirm their normalized forms, and last, since
+   * it takes the words away, move them to a page. The row is the same
+   * whatever the words carry. Breaks and objects are made at the caret, from
+   * the Insert menu, not here.
    */
   import { DropdownMenu } from 'bits-ui';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
-  import { selectionBarAt } from '$lib/editor/selection-bar';
+  import SelectionRow from '$lib/components/editor/SelectionRow.svelte';
+  import { MenuContent, MenuItem } from '$lib/components/ui';
   import { UNPLACED } from '$lib/workbench/pages';
   import { uncheckedIn } from '$lib/workbench/normalization';
   import { workbench as t } from '$lib/strings/workbench';
@@ -22,7 +25,7 @@
     container: HTMLElement | undefined;
     /** Bumped by the owner whenever the selection or the scroll may have moved. */
     tick: number;
-    /** Kept out of the way while a new selection is being made, or after Escape. */
+    /** Kept away while a window about the words is open. */
     hidden?: boolean;
     onmap: () => void;
     /** Note a variant for the selected words, or change the one they carry. */
@@ -60,26 +63,9 @@
       .map((p) => ({ id: p.id as string | null, label: p.label, text: wb.textOnPages.has(p.id) })),
   ]);
 
-  const menuItem =
-    'flex w-full cursor-default items-center gap-2 rounded px-2 py-1 text-left text-ink outline-none select-none data-highlighted:bg-sunken';
-
-  /** The size of the row as it was last shown; before that, about what it is. */
-  let width = $state(560);
-  let height = $state(34);
-  let at = $state<{ top: number; left: number } | null>(null);
-
   $effect(() => {
     void tick;
-    const api = wb.api;
-    if (!api || !container) {
-      at = null;
-      return;
-    }
-    const rect = api.selectionRect();
-    wb.hasRange = rect !== null;
-    const place = rect && selectionBarAt(rect, api.paneRect(), { width, height });
-    const box = container.getBoundingClientRect();
-    at = place && { top: place.top - box.top, left: place.left - box.left };
+    wb.hasRange = wb.api?.hasRange() ?? false;
   });
 
   const unchecked = $derived(
@@ -98,119 +84,113 @@
   }
 </script>
 
-{#if at && !hidden}
-  <div
-    data-selection-toolbar
-    class="absolute z-30 flex w-max max-w-[calc(100%-1rem)] flex-wrap items-center gap-0.5 rounded-md border border-line bg-surface px-1 py-0.5 font-sans text-[0.8rem] shadow-pop"
-    style:top="{at.top}px"
-    style:left="{at.left}px"
-    bind:offsetWidth={width}
-    bind:offsetHeight={height}
-    role="toolbar"
-    aria-label={t.toolbar.label}
+<SelectionRow
+  api={wb.api}
+  {container}
+  moved={tick}
+  {hidden}
+  label={t.toolbar.label}
+  class="gap-0.5 px-1 py-0.5 text-[0.8rem]"
+>
+  <MarkMenu {wb} {tick} {onabbreviation} />
+  <button
+    type="button"
+    class="wb-tool"
+    title={t.toolbar.correctionTitle}
+    onpointerdown={keepFocus}
+    onclick={oncorrection}>{t.toolbar.correction}</button
   >
-    {#if wb.pages.length > 0}
-      <div class="flex items-center">
-        {#if wb.proposedPage}
-          {@const proposed = wb.proposedPage}
-          <button
-            type="button"
-            class="wb-tool"
-            title={t.move.toTitle}
-            onpointerdown={keepFocus}
-            onclick={() => wb.moveSelection(proposed)}
-          >
-            {t.move.to(wb.viewLabel(proposed))}
-          </button>
-        {/if}
-        <DropdownMenu.Root>
-          <DropdownMenu.Trigger
-            class={['wb-tool', wb.proposedPage && 'wb-tool-more']}
-            title={t.move.otherTitle}
-            aria-label={t.move.other}
-          >
-            {#if !wb.proposedPage}{t.move.other}{/if}
-            <ChevronDown class="size-3 text-ink-muted" aria-hidden="true" />
-          </DropdownMenu.Trigger>
-          <DropdownMenu.Portal>
-            <DropdownMenu.Content
-              align="start"
-              sideOffset={4}
-              class="z-50 max-h-[60vh] min-w-44 overflow-y-auto rounded-md border border-line bg-surface p-1 font-sans text-sm shadow-pop outline-none"
-              onCloseAutoFocus={(event) => event.preventDefault()}
-            >
-              {#each targets as target (target.id ?? UNPLACED)}
-                <DropdownMenu.Item class={menuItem} onSelect={() => wb.moveSelection(target.id)}>
-                  <span class="flex-1">{target.label}</span>
-                  {#if target.text}<span
-                      class="text-xs text-ink-muted"
-                      title={t.pages.hasText}
-                      aria-label={t.pages.hasText}>●</span
-                    >{/if}
-                </DropdownMenu.Item>
-              {/each}
-            </DropdownMenu.Content>
-          </DropdownMenu.Portal>
-        </DropdownMenu.Root>
-      </div>
-      <span class="wb-rule" aria-hidden="true"></span>
-    {/if}
-    <MarkMenu {wb} {tick} {onabbreviation} />
+  <button
+    type="button"
+    class="wb-tool"
+    title={t.toolbar.variantTitle}
+    onpointerdown={keepFocus}
+    onclick={onvariant}>{t.toolbar.variant}</button
+  >
+  <span class="wb-rule" aria-hidden="true"></span>
+  <button
+    type="button"
+    class="wb-tool"
+    title={t.toolbar.segmentTitle}
+    onpointerdown={keepFocus}
+    onclick={onsegment}>{t.toolbar.segment}</button
+  >
+  <button
+    type="button"
+    class="wb-tool"
+    aria-pressed={unassigned}
+    title={unassigned ? t.toolbar.assignTitle : t.toolbar.unassignTitle}
+    onpointerdown={keepFocus}
+    onclick={onunassign}>{t.toolbar.unassign}</button
+  >
+  <span class="wb-rule" aria-hidden="true"></span>
+  <button
+    type="button"
+    class="wb-tool"
+    title={wb.onPage ? t.toolbar.mapTitle : t.move.notMappable}
+    disabled={!wb.onPage}
+    onpointerdown={keepFocus}
+    onclick={onmap}>{t.toolbar.map}</button
+  >
+  {#if wb.keepsWrittenForm}
     <button
       type="button"
       class="wb-tool"
-      title={t.toolbar.correctionTitle}
+      title={unchecked > 0 ? t.toolbar.confirmTitle : t.toolbar.nothingToConfirm}
+      disabled={unchecked === 0}
       onpointerdown={keepFocus}
-      onclick={oncorrection}>{t.toolbar.correction}</button
+      onclick={() => wb.confirm(wb.selection.ids)}>{t.toolbar.confirm}</button
     >
-    <button
-      type="button"
-      class="wb-tool"
-      title={t.toolbar.variantTitle}
-      onpointerdown={keepFocus}
-      onclick={onvariant}>{t.toolbar.variant}</button
-    >
+  {/if}
+  {#if wb.pages.length > 0}
     <span class="wb-rule" aria-hidden="true"></span>
-    <button
-      type="button"
-      class="wb-tool"
-      title={t.toolbar.segmentTitle}
-      onpointerdown={keepFocus}
-      onclick={onsegment}>{t.toolbar.segment}</button
-    >
-    <button
-      type="button"
-      class="wb-tool"
-      aria-pressed={unassigned}
-      title={unassigned ? t.toolbar.assignTitle : t.toolbar.unassignTitle}
-      onpointerdown={keepFocus}
-      onclick={onunassign}>{t.toolbar.unassign}</button
-    >
-    <span class="wb-rule" aria-hidden="true"></span>
-    <button
-      type="button"
-      class="wb-tool"
-      title={wb.onPage ? t.toolbar.mapTitle : t.move.notMappable}
-      disabled={!wb.onPage}
-      onpointerdown={keepFocus}
-      onclick={onmap}>{t.toolbar.map}</button
-    >
-    {#if wb.keepsWrittenForm}
-      <button
-        type="button"
-        class="wb-tool"
-        title={unchecked > 0 ? t.toolbar.confirmTitle : t.toolbar.nothingToConfirm}
-        disabled={unchecked === 0}
-        onpointerdown={keepFocus}
-        onclick={() => wb.confirm(wb.selection.ids)}>{t.toolbar.confirm}</button
-      >
-    {/if}
-  </div>
-{/if}
+    <div class="flex items-center">
+      {#if wb.proposedPage}
+        {@const proposed = wb.proposedPage}
+        <button
+          type="button"
+          class="wb-tool"
+          title={t.move.toTitle}
+          onpointerdown={keepFocus}
+          onclick={() => wb.moveSelection(proposed)}
+        >
+          {t.move.to(wb.viewLabel(proposed))}
+        </button>
+      {/if}
+      <DropdownMenu.Root>
+        <DropdownMenu.Trigger
+          class={['wb-tool', wb.proposedPage && 'wb-tool-more']}
+          title={t.move.otherTitle}
+          aria-label={t.move.other}
+        >
+          {#if !wb.proposedPage}{t.move.other}{/if}
+          <ChevronDown class="size-3 text-ink-muted" aria-hidden="true" />
+        </DropdownMenu.Trigger>
+        <MenuContent
+          align="start"
+          sideOffset={4}
+          class="max-h-[60vh] min-w-44 overflow-y-auto"
+          onclosed={() => wb.api?.focus()}
+        >
+          {#each targets as target (target.id ?? UNPLACED)}
+            <MenuItem class="py-1" onSelect={() => wb.moveSelection(target.id)}>
+              <span class="flex-1">{target.label}</span>
+              {#if target.text}<span
+                  class="text-xs text-ink-muted"
+                  title={t.pages.hasText}
+                  aria-label={t.pages.hasText}>●</span
+                >{/if}
+            </MenuItem>
+          {/each}
+        </MenuContent>
+      </DropdownMenu.Root>
+    </div>
+  {/if}
+</SelectionRow>
 
 <style>
   /* The buttons of the row, those of the menus among them. */
-  :global([data-selection-toolbar] .wb-tool) {
+  :global([data-selection-row] .wb-tool) {
     display: inline-flex;
     align-items: center;
     gap: 0.2rem;
@@ -221,19 +201,19 @@
     color: var(--color-ink);
   }
 
-  :global([data-selection-toolbar] .wb-tool-more) {
+  :global([data-selection-row] .wb-tool-more) {
     padding-inline: 0.2rem;
   }
 
-  :global([data-selection-toolbar] .wb-tool:is(:hover, [data-state='open']):not(:disabled)) {
+  :global([data-selection-row] .wb-tool:is(:hover, [data-state='open']):not(:disabled)) {
     background: color-mix(in srgb, var(--color-accent) 10%, transparent);
   }
 
-  :global([data-selection-toolbar] .wb-tool:disabled) {
+  :global([data-selection-row] .wb-tool:disabled) {
     opacity: 0.45;
   }
 
-  :global([data-selection-toolbar] .wb-tool[aria-pressed='true']) {
+  :global([data-selection-row] .wb-tool[aria-pressed='true']) {
     background: var(--color-accent-soft);
     color: var(--color-accent);
   }
@@ -247,12 +227,12 @@
 
   /* One row also where the pane is narrow, as in a window of 1024 points. */
   @container (max-width: 40rem) {
-    [data-selection-toolbar] {
+    :global([data-selection-row]) {
       gap: 0;
       font-size: 0.76rem;
     }
 
-    :global([data-selection-toolbar] .wb-tool) {
+    :global([data-selection-row] .wb-tool) {
       padding-inline: 0.3rem;
     }
 

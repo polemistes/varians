@@ -26,12 +26,12 @@
     type SiteKind,
     type Stream,
   } from '@varians/core';
+  import SelectionRow from '$lib/components/editor/SelectionRow.svelte';
   import TextEditor from '$lib/components/editor/TextEditor.svelte';
   import LanguageDialog from '$lib/components/editor/LanguageDialog.svelte';
   import ObjectWindow from '$lib/components/editor/ObjectWindow.svelte';
   import { EditorLanguage } from '$lib/components/editor/language.svelte';
   import type { EditorApi } from '$lib/editor/editor';
-  import { selectionBarAt } from '$lib/editor/selection-bar';
   import type { Step } from '$lib/editor/steps';
   import { undoKey } from '$lib/editor/undo-key';
   import { DocumentSession, fetchTransport } from '$lib/editor/session';
@@ -1536,19 +1536,6 @@
 
   let objectOpen = $state(false);
   let objectKind = $state<InsertKind>('head');
-  /**
-   * What an item of the Insert menu does, once the menu is gone: a menu that
-   * is still closing takes the focus back, from the field of what it opened.
-   */
-  let afterMenu: (() => void) | null = null;
-
-  function insertMenuClosed(event: Event) {
-    const next = afterMenu;
-    if (!next) return;
-    afterMenu = null;
-    event.preventDefault();
-    setTimeout(next);
-  }
 
   function openInsert(kind: InsertKind) {
     if (!canEdit) return;
@@ -1802,9 +1789,6 @@
   let editorColumn = $state<HTMLElement | null>(null);
   /** Bumped when a pointer or key is released over the text: the selection may have grown without a new word in it. */
   let selectionTick = $state(0);
-  /** The size of the row of marks, as it was last shown. */
-  let barWidth = $state(420);
-  let barHeight = $state(34);
   // The row moves with the text.
   $effect(() => {
     const moved = () => selectionTick++;
@@ -1812,28 +1796,6 @@
     column?.addEventListener('scroll', moved, { capture: true, passive: true });
     return () => column?.removeEventListener('scroll', moved, { capture: true });
   });
-  const toolbarAt = $derived.by(() => {
-    void selection;
-    void selectionTick;
-    if (
-      !canEdit ||
-      !api ||
-      selection.ids.length === 0 ||
-      !editorColumn ||
-      conjectureOpen ||
-      noteOpen ||
-      segmentOpen ||
-      objectOpen
-    )
-      return null;
-    const rect = api.selectionRect();
-    const size = { width: barWidth, height: barHeight };
-    const at = rect && selectionBarAt(rect, api.paneRect(), size);
-    if (!at) return null;
-    const box = editorColumn.getBoundingClientRect();
-    return { top: at.top - box.top, left: at.left - box.left };
-  });
-
   function mark(kind: string) {
     api?.toggleMark(kind);
   }
@@ -1910,32 +1872,15 @@
             <MenuSeparator />
             <MenuItem onSelect={() => api?.newParagraph()}>{s.dialogs.paragraph.begin}</MenuItem>
           </Menu>
-          <Menu
-            label={s.dialogs.insert.menu}
-            triggerVariant="ghost"
-            triggerSize="sm"
-            align="end"
-            onCloseAutoFocus={insertMenuClosed}
-          >
+          <Menu label={s.dialogs.insert.menu} triggerVariant="ghost" triggerSize="sm" align="end">
             {#snippet trigger()}{s.dialogs.insert.menu}{/snippet}
-            <MenuItem onSelect={() => (afterMenu = openSpeaker)}
-              >{s.dialogs.insert.speaker}…</MenuItem
+            <MenuItem onSelect={openSpeaker}>{s.dialogs.insert.speaker}…</MenuItem>
+            <MenuItem onSelect={() => openInsert('head')}>{s.dialogs.insert.head}…</MenuItem>
+            <MenuItem onSelect={() => openInsert('stage')}>{s.dialogs.insert.stageMenu}…</MenuItem>
+            <MenuItem onSelect={() => openInsert('margin')}>{s.dialogs.insert.marginMenu}…</MenuItem
             >
-            <MenuItem onSelect={() => (afterMenu = () => openInsert('head'))}
-              >{s.dialogs.insert.head}…</MenuItem
-            >
-            <MenuItem onSelect={() => (afterMenu = () => openInsert('stage'))}
-              >{s.dialogs.insert.stageMenu}…</MenuItem
-            >
-            <MenuItem onSelect={() => (afterMenu = () => openInsert('margin'))}
-              >{s.dialogs.insert.marginMenu}…</MenuItem
-            >
-            <MenuItem onSelect={() => (afterMenu = () => openInsert('lacuna'))}
-              >{s.dialogs.insert.lacuna}…</MenuItem
-            >
-            <MenuItem onSelect={() => (afterMenu = () => openConjecture())}
-              >{s.dialogs.insert.conjecture}</MenuItem
-            >
+            <MenuItem onSelect={() => openInsert('lacuna')}>{s.dialogs.insert.lacuna}…</MenuItem>
+            <MenuItem onSelect={() => openConjecture()}>{s.dialogs.insert.conjecture}</MenuItem>
             <MenuSeparator />
             <MenuItem disabled={copyTranscripts.length === 0} onSelect={() => void openCopy()}
               >{s.dialogs.copyText.menu}</MenuItem
@@ -1976,15 +1921,37 @@
         bind:api
         class="min-h-0 flex-1 px-2"
       />
-      {#if toolbarAt && !speakerAsked}
-        <div
-          class="absolute z-20 flex items-center gap-1 rounded-md border border-line bg-surface px-1.5 py-1 font-sans text-xs shadow-pop"
-          style={`top:${toolbarAt.top}px;left:${toolbarAt.left}px`}
-          bind:offsetWidth={barWidth}
-          bind:offsetHeight={barHeight}
-          role="toolbar"
-          aria-label={s.dialogs.insert.marks}
+      {#if canEdit}
+        <!-- What opens a window stands first, where the hand is after a double-click; what acts at once stands after it. -->
+        <SelectionRow
+          {api}
+          container={editorColumn}
+          moved={[selection, selectionTick]}
+          hidden={selection.ids.length === 0 ||
+            conjectureOpen ||
+            noteOpen ||
+            segmentOpen ||
+            objectOpen ||
+            speakerAsked !== null}
+          label={s.dialogs.insert.marks}
+          class="gap-1 px-1.5 py-1 text-xs"
         >
+          <button
+            type="button"
+            class="rounded px-2 py-1 hover:bg-sunken"
+            onpointerdown={(e) => e.preventDefault()}
+            onclick={() => openConjecture()}>{s.register}</button
+          >
+          <button
+            type="button"
+            class="rounded px-2 py-1 hover:bg-sunken"
+            onpointerdown={(e) => e.preventDefault()}
+            onclick={() => {
+              const id = selection.ids[0] ? segmentOfItem(stream, selection.ids[0]) : null;
+              if (id) openNote(id);
+            }}>{s.note}</button
+          >
+          <span class="mx-1 h-4 w-px bg-line"></span>
           <button
             type="button"
             class="rounded px-2 py-1 hover:bg-sunken"
@@ -2018,23 +1985,7 @@
             onpointerdown={(e) => e.preventDefault()}
             onclick={() => void moveLines(1)}>{s.workspace.lineDown}</button
           >
-          <span class="mx-1 h-4 w-px bg-line"></span>
-          <button
-            type="button"
-            class="rounded px-2 py-1 hover:bg-sunken"
-            onpointerdown={(e) => e.preventDefault()}
-            onclick={() => openConjecture()}>{s.register}</button
-          >
-          <button
-            type="button"
-            class="rounded px-2 py-1 hover:bg-sunken"
-            onpointerdown={(e) => e.preventDefault()}
-            onclick={() => {
-              const id = selection.ids[0] ? segmentOfItem(stream, selection.ids[0]) : null;
-              if (id) openNote(id);
-            }}>{s.note}</button
-          >
-        </div>
+        </SelectionRow>
       {/if}
     </div>
 

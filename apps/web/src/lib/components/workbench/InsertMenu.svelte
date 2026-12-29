@@ -14,6 +14,7 @@
   import type { BreakType } from '$lib/editor/lines';
   import type { MarkAttrs } from '$lib/editor/marks';
   import { NOT_TRANSCRIBED_ATTRS, type ObjectType } from '@varians/core';
+  import { MenuContent, MenuItem, MenuSeparator } from '$lib/components/ui';
   import { workbench } from '$lib/strings/workbench';
   import type { Workbench } from './workbench.svelte';
 
@@ -22,12 +23,6 @@
   const t = workbench.insert;
 
   let choices = $state<BreakChoices | null>(null);
-  /**
-   * Note… was chosen: its window opens once the menu is gone. A menu that is
-   * still closing takes the focus back as the pointer leaves its item, and the
-   * window then gives it to its first button and not to the field.
-   */
-  let asksNote = false;
 
   const breaks: { type: BreakType; label: string }[] = [
     { type: 'column', label: t.column },
@@ -58,8 +53,6 @@
     return t.begins[type](c.line);
   }
 
-  const itemClass =
-    'flex w-full cursor-default flex-col items-start gap-0 rounded px-2 py-1.5 text-left text-ink outline-none select-none data-highlighted:bg-sunken data-disabled:pointer-events-none data-disabled:opacity-50';
   const headingClass = 'px-2 pt-1 pb-0.5 text-xs text-ink-muted';
 </script>
 
@@ -72,67 +65,43 @@
     {t.label}
     <ChevronDown class="size-3.5 text-ink-muted" aria-hidden="true" />
   </DropdownMenu.Trigger>
-  <DropdownMenu.Portal>
-    <DropdownMenu.Content
-      align="end"
-      sideOffset={6}
-      class="z-50 w-72 rounded-md border border-line bg-surface p-1 font-sans text-sm shadow-pop outline-none animate-fade-in"
-      onCloseAutoFocus={(event) => {
-        event.preventDefault();
-        if (asksNote) {
-          asksNote = false;
-          setTimeout(() => wb.askNote());
-          return;
-        }
-        // Back to the text, with the caret where it was.
-        wb.api?.focus();
-      }}
-    >
-      {#if choices}
-        {@const c = choices}
-        <DropdownMenu.Group>
-          <DropdownMenu.GroupHeading class={headingClass}
-            >{t.breaksHeading(c.line)}</DropdownMenu.GroupHeading
+  <!-- Back to the text, with the caret where it was. -->
+  <MenuContent class="w-72" onclosed={() => wb.api?.focus()}>
+    {#if choices}
+      {@const c = choices}
+      <DropdownMenu.Group>
+        <DropdownMenu.GroupHeading class={headingClass}
+          >{t.breaksHeading(c.line)}</DropdownMenu.GroupHeading
+        >
+        {#each breaks as item (item.type)}
+          <MenuItem
+            hint={hint(item.type, c)}
+            disabled={c[item.type].t === 'none'}
+            onfocus={() => wb.api?.previewBreak(item.type)}
+            onSelect={() => wb.api?.insertBreak(item.type)}>{item.label}</MenuItem
           >
-          {#each breaks as item (item.type)}
-            <DropdownMenu.Item
-              class={itemClass}
-              disabled={c[item.type].t === 'none'}
-              onfocus={() => wb.api?.previewBreak(item.type)}
-              onSelect={() => wb.api?.insertBreak(item.type)}
-            >
-              <span>{item.label}</span>
-              <span class="text-xs text-ink-muted">{hint(item.type, c)}</span>
-            </DropdownMenu.Item>
-          {/each}
-        </DropdownMenu.Group>
-        <DropdownMenu.Separator class="my-1 h-px bg-line" />
-        <DropdownMenu.Group>
-          <DropdownMenu.GroupHeading class={headingClass}
-            >{t.objectsHeading}</DropdownMenu.GroupHeading
-          >
-          {#each objects as item (item.label)}
-            <DropdownMenu.Item
-              class={itemClass}
-              onfocus={() => wb.api?.previewBreak(null)}
-              onSelect={() => wb.api?.insertObject(item.type, item.attrs)}
-            >
-              <span>{item.label}</span>
-              {#if item.hint}<span class="text-xs text-ink-muted">{item.hint}</span>{/if}
-            </DropdownMenu.Item>
-          {/each}
-          <DropdownMenu.Item
-            class={itemClass}
+        {/each}
+      </DropdownMenu.Group>
+      <MenuSeparator />
+      <DropdownMenu.Group>
+        <DropdownMenu.GroupHeading class={headingClass}
+          >{t.objectsHeading}</DropdownMenu.GroupHeading
+        >
+        {#each objects as item (item.label)}
+          <MenuItem
+            hint={item.hint}
             onfocus={() => wb.api?.previewBreak(null)}
-            onSelect={() => (asksNote = true)}
+            onSelect={() => wb.api?.insertObject(item.type, item.attrs)}>{item.label}</MenuItem
           >
-            <span>{t.note}</span>
-            <span class="text-xs text-ink-muted">{t.noteHint}</span>
-          </DropdownMenu.Item>
-        </DropdownMenu.Group>
-      {:else}
-        <p class="px-2 py-1.5 text-ink-muted">{t.noCaret}</p>
-      {/if}
-    </DropdownMenu.Content>
-  </DropdownMenu.Portal>
+        {/each}
+        <MenuItem
+          hint={t.noteHint}
+          onfocus={() => wb.api?.previewBreak(null)}
+          onSelect={() => wb.askNote()}>{t.note}</MenuItem
+        >
+      </DropdownMenu.Group>
+    {:else}
+      <p class="px-2 py-1.5 text-ink-muted">{t.noCaret}</p>
+    {/if}
+  </MenuContent>
 </DropdownMenu.Root>
