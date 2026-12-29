@@ -37,6 +37,12 @@ export interface PlainTextOptions {
   startLabel?: string;
   /** The label that follows a label; defaults to incrementing the last number or letter. */
   nextLabel?: (label: string) => string | null;
+  /**
+   * For `every-line`: the lines, by their places in the text from 0, that go
+   * on with the line above, as the parts of a verse divided between speakers
+   * do. Each comes in as one line with it, and in its segment.
+   */
+  continuing?: Iterable<number>;
 }
 
 export interface SegmentStartLabel {
@@ -56,7 +62,9 @@ export interface NumberedLine {
   /** Its place in the text, from 0. Blank lines are not among the lines numbered, and count for their place. */
   line: number;
   text: string;
-  /** The label of the segment it begins; null where there is no first label, or none follows the label before. */
+  /** It goes on with the line above, in the segment that one began. */
+  continues: boolean;
+  /** The label of the segment it begins; null where it begins none, where there is no first label, or where none follows the label before. */
   label: string | null;
 }
 
@@ -65,6 +73,8 @@ export interface LineNumbering {
   startLabel?: string;
   /** The label that follows a label; defaults to incrementing the last number or letter. */
   nextLabel?: (label: string) => string | null;
+  /** The lines that go on with the line above, by their places in the text from 0. */
+  continuing?: Iterable<number>;
 }
 
 /** A label: 1, 1.5, 3:16, 17a, 1094a1. */
@@ -188,14 +198,64 @@ export function startOfMargin(text: string, pattern: NumberingPattern): string |
  */
 export function numberLines(text: string, options: LineNumbering = {}): NumberedLine[] {
   const next = options.nextLabel ?? nextValue;
+  const continuing = new Set(options.continuing);
   let label: string | null = null;
   let begun = false;
-  return splitLines(text).flatMap((line, index) => {
+  return splitLines(text).flatMap((line, index): NumberedLine[] => {
     if (line.trim() === '') return [];
+    const said = { line: index, text: line.trim() };
+    if (begun && continuing.has(index)) return [{ ...said, continues: true, label: null }];
     label = begun ? (label === null ? null : next(label)) : (options.startLabel ?? null);
     begun = true;
-    return [{ line: index, text: line.trim(), label }];
+    return [{ ...said, continues: false, label }];
   });
+}
+
+/** The parts a divided verse is thought to have at most. */
+const MOST_PARTS = 6;
+
+/**
+ * The lines of a text that look like the later parts of a verse divided
+ * between speakers: short lines that together have the length of a verse. A
+ * proposal, by the lengths alone, for someone to look over: it knows nothing
+ * of metre, and joins short verses among long ones too.
+ */
+export function proposeContinuing(text: string): number[] {
+  const lines = numberLines(text).map(({ line, text }) => ({
+    line,
+    length: text.match(/\p{L}/gu)?.length ?? 0,
+  }));
+  if (lines.length < 2) return [];
+  const sorted = lines.map((l) => l.length).sort((a, b) => a - b);
+  // A whole verse is as long as the middle one of those that are not short.
+  const high = sorted[Math.floor(0.9 * (sorted.length - 1))]!;
+  const whole = sorted.filter((length) => length > 0.7 * high);
+  const verse = whole[Math.floor(whole.length / 2)];
+  if (!verse) return [];
+  const short = 0.8 * verse;
+  const cost = (length: number) => ((length - verse) / (0.2 * verse)) ** 2;
+  // The division of the lines into verses that comes nearest to the length of a verse in all of them.
+  const best = [0];
+  const begins = [0];
+  for (let end = 1; end <= lines.length; end++) {
+    let length = 0;
+    best[end] = Infinity;
+    for (let from = end - 1; from >= Math.max(0, end - MOST_PARTS); from--) {
+      length += lines[from]!.length;
+      const joined = end - from > 1;
+      if (
+        joined &&
+        (length > 1.35 * verse || Math.max(lines[from]!.length, lines[end - 1]!.length) > short)
+      )
+        break;
+      const total = best[from]! + cost(length) + (joined ? 0.5 : 0);
+      if (total < best[end]!) [best[end], begins[end]] = [total, from];
+    }
+  }
+  const out: number[] = [];
+  for (let end = lines.length; end > 0; end = begins[end]!)
+    out.push(...lines.slice(begins[end]! + 1, end).map((l) => l.line));
+  return out.sort((a, b) => a - b);
 }
 
 /** A place in the cleaned text where a label's stretch begins. */
@@ -216,7 +276,12 @@ export function importPlainText(text: string, options: PlainTextOptions = {}): P
   if (pattern) {
     const regex = compile(pattern, warnings);
     if (pattern.kind === 'every-line') {
-      places = everyLine(numberLines(text, options), warnings);
+      ({ cleaned, places } = everyLine(
+        lines,
+        numberLines(text, options),
+        options.hyphenJoins === true,
+        warnings,
+      ));
     } else if (regex && pattern.kind === 'margin-every-n') {
       ({ cleaned, places } = marginEveryN(lines, regex, options.startLabel, next, warnings));
     } else if (regex && pattern.kind === 'bracketed') {
@@ -336,17 +401,35 @@ function marginEveryN(
   return { cleaned, places };
 }
 
-function everyLine(numbered: NumberedLine[], warnings: string[]): Place[] {
-  if (numbered[0]?.label === null) {
+/** Each line that goes on with the one above put together with it, and the labels where the lines now stand. */
+function everyLine(
+  lines: string[],
+  numbered: NumberedLine[],
+  hyphenJoins: boolean,
+  warnings: string[],
+): { cleaned: string[]; places: Place[] } {
+  const byLine = new Map(numbered.map((n) => [n.line, n] as const));
+  const cleaned: string[] = [];
+  const places: Place[] = [];
+  lines.forEach((line, index) => {
+    const { continues = false, label = null } = byLine.get(index) ?? {};
+    if (!continues) {
+      if (label !== null) places.push({ line: cleaned.length, column: 0, label });
+      cleaned.push(line);
+      return;
+    }
+    // Blank lines between the parts of a verse are not lines of the text.
+    while (cleaned.at(-1)!.trim() === '') cleaned.pop();
+    const above = cleaned.pop()!.trimEnd();
+    const divided = hyphenJoins && above.endsWith('-');
+    cleaned.push(`${divided ? above.slice(0, -1) : `${above} `}${line.trimStart()}`);
+  });
+  const beginning = numbered.filter((n) => !n.continues);
+  if (beginning[0]?.label === null) {
     warnings.push('Numbering every line needs a start label.');
-    return [];
-  }
-  const places = numbered.flatMap(({ line, label }) =>
-    label === null ? [] : [{ line, column: 0, label }],
-  );
-  if (places.length < numbered.length)
+  } else if (places.length < beginning.length)
     warnings.push(`No label follows ${places.at(-1)!.label}; the remaining lines are unlabelled.`);
-  return places;
+  return { cleaned, places };
 }
 
 /** Attach the labels to the tokens of the stream: the first word at or after each label's place. */

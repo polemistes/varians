@@ -105,6 +105,31 @@ export function labelsThere(
 }
 
 /**
+ * What was said of the lines of a text, by their places in it, after the text
+ * was changed: the lines before the change and after it are the lines they
+ * were, and of those that were changed nothing is known.
+ */
+export function keepWithLines<T>(
+  said: ReadonlyMap<number, T>,
+  before: string,
+  after: string,
+): ReadonlyMap<number, T> {
+  if (said.size === 0 || before === after) return said;
+  const [old, now] = [before.split('\n'), after.split('\n')];
+  const most = Math.min(old.length, now.length);
+  let head = 0;
+  while (head < most && old[head] === now[head]) head++;
+  let tail = 0;
+  while (tail < most - head && old[old.length - 1 - tail] === now[now.length - 1 - tail]) tail++;
+  const out = new Map<number, T>();
+  for (const [line, value] of said) {
+    if (line < head) out.set(line, value);
+    else if (line >= old.length - tail) out.set(line + now.length - old.length, value);
+  }
+  return out;
+}
+
+/**
  * The first word or object that an import brought in, with the view it is in:
  * where the file named pages, on the first of those, else where it stands.
  * Null where nothing came.

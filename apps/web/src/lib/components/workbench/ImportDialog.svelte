@@ -12,9 +12,11 @@
     nextLabel,
     numberLines,
     parseLabel,
+    proposeContinuing,
     startOfMargin,
   } from '@varians/core';
-  import { labelsThere, proposeFirstLabel } from '$lib/workbench/importing';
+  import { untrack } from 'svelte';
+  import { keepWithLines, labelsThere, proposeFirstLabel } from '$lib/workbench/importing';
   import { UNPLACED } from '$lib/workbench/pages';
   import {
     Button,
@@ -32,6 +34,7 @@
     toasts,
   } from '$lib/components/ui';
   import { workbench as t } from '$lib/strings/workbench';
+  import ImportLines from './ImportLines.svelte';
   import WorkField from './WorkField.svelte';
   import type { Workbench } from './workbench.svelte';
 
@@ -96,6 +99,10 @@
   let startLabel = $state('');
   let paragraphs = $state(false);
   let hyphenJoins = $state(true);
+  /** With every line a segment: a verse may run over several lines, as where it is divided between speakers. */
+  let overLines = $state(false);
+  /** What was said by hand of a line, by its place in the text: that it goes on with the one above, or does not. */
+  let said = $state.raw<ReadonlyMap<number, boolean>>(new Map());
   const patterns = $derived(text.trim() ? detectNumbering(text) : []);
 
   // Leiden
@@ -146,6 +153,25 @@
     if (open) startLabel = proposed;
   });
 
+  // What was said of a line stays with it when the text is changed around it.
+  let saidOf = '';
+  $effect(() => {
+    const now = text;
+    untrack(() => (said = keepWithLines(said, saidOf, now)));
+    saidOf = now;
+  });
+
+  /** The lines that go on with the one above: those proposed, but for what was said of them by hand. */
+  const continuing = $derived.by(() => {
+    if (!overLines || pattern !== 'every-line') return [];
+    const all = new Set(proposeContinuing(text));
+    for (const [line, continues] of said) {
+      if (continues) all.add(line);
+      else all.delete(line);
+    }
+    return [...all];
+  });
+
   /** The lines as the import will number them; without labels where no work, or no label of the work, is given. */
   const numbered = $derived.by(() => {
     if (pattern !== 'every-line') return [];
@@ -154,8 +180,10 @@
     return numberLines(text, {
       ...(start === undefined ? {} : { startLabel: start }),
       nextLabel: (label) => (scheme ? nextLabel(scheme, label) : null),
+      continuing,
     });
   });
+  const beginning = $derived(numbered.filter((line) => !line.continues).length);
   const labels = $derived(numbered.flatMap((line) => (line.label === null ? [] : [line.label])));
   const there = $derived(
     replace || !workId ? [] : labelsThere(labels, wb.stream, workId, wb.segments),
@@ -470,7 +498,7 @@
               <span>{t.importer.text.kinds[option.kind] ?? option.kind}</span>
               <span class="text-xs text-ink-soft">
                 {#if option.kind === 'every-line' && pattern === 'every-line'}
-                  {t.importer.text.lines(numbered.length, labels)}
+                  {t.importer.text.lines(beginning, labels)}
                 {:else}
                   {t.importer.text.matches(option.matches, option.sample)}
                 {/if}
@@ -481,6 +509,23 @@
             {/if}
           {/each}
         </fieldset>
+        {#if pattern === 'every-line'}
+          <Checkbox bind:checked={overLines} hint={t.importer.text.overLinesHint}
+            >{t.importer.text.overLines}</Checkbox
+          >
+          {#if overLines}
+            <div class="flex flex-col gap-1">
+              <ImportLines
+                lines={numbered}
+                ontoggle={(line, continues) => (said = new Map(said).set(line, continues))}
+              />
+              <p class="text-xs text-ink-soft" role="status">
+                {t.importer.text.segments(beginning, labels)}
+              </p>
+            </div>
+          {/if}
+          <input type="hidden" name="continuing" value={continuing.join(' ')} />
+        {/if}
         {#if pattern === 'every-line' || pattern === 'margin-every-n'}
           <Field label={t.importer.text.start} hint={t.importer.text.startHint}>
             {#snippet children(control)}

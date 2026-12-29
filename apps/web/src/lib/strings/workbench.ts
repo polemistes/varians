@@ -530,6 +530,16 @@ export const workbench = {
       matches: (n: number, sample: string) => `${plural(n, 'match', 'matches')}, first ${sample}`,
       /** The lines that each are a segment, with the labels they will get. */
       lines: (n: number, labels: string[]) => numbered(plural(n, 'line', 'lines'), n, labels),
+      overLines: 'A verse may run over several lines',
+      overLinesHint:
+        'Varians proposes which lines go on with the one above. Click in the column of numbers to change it.',
+      /** The list of the lines, and the place of the number beside each. */
+      asNumbered: 'Lines as They Will Be Numbered',
+      goesOnLabel: (n: number) => `Line ${n} goes on with the line above`,
+      goesOn: 'Click if this line goes on with the one above',
+      takeBack: 'Goes on with the line above. Click to number it',
+      segments: (n: number, labels: string[]) =>
+        numbered(plural(n, 'segment', 'segments'), n, labels),
       /** Those of the labels that the transcript has already. */
       there: (runs: { first: string; last: string }[]) => {
         const shown = runs

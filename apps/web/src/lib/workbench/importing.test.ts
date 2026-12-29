@@ -7,7 +7,7 @@ import {
   type Stream,
   type Token,
 } from '@varians/core';
-import { firstImported, labelsThere, proposeFirstLabel } from './importing.ts';
+import { firstImported, keepWithLines, labelsThere, proposeFirstLabel } from './importing.ts';
 import { UNPLACED } from './pages.ts';
 import type { SegmentInfo } from './segments.ts';
 
@@ -108,5 +108,32 @@ describe('firstImported', () => {
   it('is none where nothing came', () => {
     const stream = text(['p1', ['l1']]);
     expect(firstImported(stream, stream)).toBeNull();
+  });
+});
+
+describe('keepWithLines', () => {
+  const said = new Map([
+    [1, true],
+    [4, false],
+  ]);
+
+  it('keeps what was said with its line when another is taken out or put in', () => {
+    expect(keepWithLines(said, 'a\nb\nc\nd\ne', 'a\nb\nd\ne')).toEqual(
+      new Map([
+        [1, true],
+        [3, false],
+      ]),
+    );
+    expect(keepWithLines(said, 'a\nb\nc\nd\ne', 'x\na\nb\nc\nd\ne')).toEqual(
+      new Map([
+        [2, true],
+        [5, false],
+      ]),
+    );
+  });
+
+  it('forgets it with the line, and with the text', () => {
+    expect(keepWithLines(said, 'a\nb\nc\nd\ne', 'a\nB\nc\nd\ne')).toEqual(new Map([[4, false]]));
+    expect(keepWithLines(said, 'a\nb\nc\nd\ne', '')).toEqual(new Map());
   });
 });

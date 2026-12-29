@@ -460,6 +460,72 @@ test.describe('bringing a text in', () => {
     await expect(page.locator('.cm-line').filter({ hasText: 'ὁ 9' }).first()).toBeInViewport();
     await expect(page.locator('.cm-segment-label').last()).toHaveText('48');
   });
+
+  test('a verse that runs over several lines is one line and one segment', async ({ page }) => {
+    test.setTimeout(60_000);
+    const id = await transcript('Antilabe', { items: [] });
+    await open(page, id);
+    const play = [
+      'τί δʼ ἐστὶν ὦ φίλη Λυσιστράτη, σὺ δʼ ἄρα',
+      'A line that is not of the text at all.',
+      'ἐφʼ ὅ τι ποθʼ ἡμᾶς τὰς γυναῖκας συγκαλεῖς;',
+      'τί τὸ πρᾶγμα; πηλίκον τι;',
+      'μέγα.',
+      'μῶν καὶ παχύ;',
+      'καὶ νὴ Δία παχύ.',
+      'κᾆτα πῶς οὐχ ἥκομεν;',
+      'οὐχ οὗτος ὁ τρόπος· ταχὺ γὰρ ἂν ξυνήλθομεν.',
+      'αὐταῖς.',
+      'ἀλλʼ ἔστιν ὑπʼ ἐμοῦ πρᾶγμʼ ἀνεζητημένον',
+    ];
+    const dialog = await openImport(page);
+    const field = (label: string) => dialog.getByLabel(label).filter({ visible: true });
+    await field(w.importer.text.text).fill(play.join('\n'));
+    await dialog
+      .getByLabel(w.workField.label, { exact: true })
+      .filter({ visible: true })
+      .selectOption({ label: w.workField.option(workTitle, null) });
+    await field(w.importer.text.start).fill('21');
+    await expect(dialog.getByText('11 lines, 21 to 31', { exact: true })).toBeVisible();
+
+    // The lines that look like parts of a verse are joined, for one to put right.
+    await dialog.getByRole('checkbox', { name: w.importer.text.overLines }).check();
+    const list = dialog.getByRole('list', { name: w.importer.text.asNumbered });
+    const numbers = list.getByRole('button');
+    await expect(numbers).toHaveText(['21', '22', '23', '24', '', '', '25', '', '26', '27', '28']);
+    await expect(dialog.getByText('8 segments, 21 to 28', { exact: true })).toBeVisible();
+    await numbers.nth(9).click();
+    await expect(dialog.getByText('7 segments, 21 to 27', { exact: true })).toBeVisible();
+    await expect(dialog.getByText('7 lines, 21 to 27', { exact: true })).toBeVisible();
+    await list.scrollIntoViewIfNeeded();
+    for (const theme of ['light', 'dark'] as const) {
+      await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
+      await shot(page, `import-verses-${theme}`);
+    }
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await list.scrollIntoViewIfNeeded();
+    await shot(page, 'import-verses-dark-1024');
+    await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
+    await shot(page, 'import-verses-light-1024');
+
+    // The line that is not of the text is taken out; what was said of another stays with it.
+    await field(w.importer.text.text).fill(play.filter((_, i) => i !== 1).join('\n'));
+    await expect(numbers).toHaveText(['21', '22', '23', '', '', '24', '', '25', '', '26']);
+    await dialog.getByRole('button', { name: w.importer.run, exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator('.cm-segment-label')).toHaveText([
+      '21',
+      '22',
+      '23',
+      '24',
+      '25',
+      '26',
+    ]);
+    expect((await stored(id)).written.split('\n').slice(2, 4)).toEqual([
+      'τί τὸ πρᾶγμα; πηλίκον τι; μέγα. μῶν καὶ παχύ;',
+      'καὶ νὴ Δία παχύ. κᾆτα πῶς οὐχ ἥκομεν;',
+    ]);
+  });
 });
 
 test('an address that asks for a window opens it', async ({ page }) => {
