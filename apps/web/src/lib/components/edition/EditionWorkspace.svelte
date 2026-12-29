@@ -11,9 +11,11 @@
   import {
     PROPOSER_NOT_NAMED,
     applyOps,
+    newId,
     nextLabel,
     printPlace,
     siteTokenIds,
+    touchedIds,
     type Attachment,
     type Id,
     type Lineation,
@@ -29,6 +31,8 @@
   import ObjectWindow from '$lib/components/editor/ObjectWindow.svelte';
   import { EditorLanguage } from '$lib/components/editor/language.svelte';
   import type { EditorApi } from '$lib/editor/editor';
+  import type { Step } from '$lib/editor/steps';
+  import { undoKey } from '$lib/editor/undo-key';
   import { DocumentSession, fetchTransport } from '$lib/editor/session';
   import {
     Button,
@@ -92,7 +96,6 @@
     insertionSite,
     itemsAround,
     moveLinesOps,
-    claimTypedWords,
     takeCurrentOps,
     segmentOfItem,
     segmentOrder,
@@ -177,15 +180,8 @@
   let side = $state('witnesses');
   let colourBySource = $state(false);
   let scheme: Scheme | null = null;
-  /**
-   * The last adoption, to take back with one click while nothing else has
-   * happened; `restore` says again the editor's word that the adoption cleared.
-   */
-  let lastAdoption = $state.raw<{
-    reverse: Op[];
-    label: string;
-    restore?: () => Promise<void>;
-  } | null>(null);
+  /** The label of the last thing done, where that was an adoption: it can be taken back with one click. */
+  let lastAdoption = $state<string | null>(null);
 
   // Saving
 
@@ -206,29 +202,25 @@
           if (state.pending === 0 && !state.saving) void refreshStale();
         }
       },
-      onConflict: () => toasts.error(s.workspace.conflict),
+      onConflict: ({ dropped, since }) => {
+        toasts.error(s.workspace.conflict);
+        // An undo leaves alone what another has changed.
+        api?.changedElsewhere(since.flatMap((c) => c.ops).flatMap(touchedIds));
+        setAside(dropped);
+      },
       onExternalContent: (next) => {
         stream = next;
+        lastAdoption = null;
         void reloadAll();
       },
     },
   );
   controller = { flush: () => session.flush() };
 
-  /** Take operations made here (in the editor or by adopting) into the stream and the session. */
-  function commit(ops: Op[], next: Stream, before: Stream) {
-    if (ops.length === 0) return;
-    const touched = segmentsTouched(before, next, ops);
-    stream = next;
-    session.apply(ops, next);
-    if (touched.length) stale = new Set([...stale, ...touched]);
-  }
-
   /** Words taken from a witness that now reads otherwise get its present reading. */
   function takeCurrent(segmentId: Id, drift: { tokenId: Id; now: string }[]) {
     void segmentId;
-    const before = stream;
-    let next = before;
+    let next = stream;
     const ops: Op[] = [];
     for (const d of drift) {
       const step = takeCurrentOps(next, d);
@@ -236,28 +228,88 @@
       next = applyOps(next, step).stream;
       ops.push(...step);
     }
-    lastAdoption = null;
-    commit(ops, next, before);
+    api?.applyWhole(ops);
   }
 
   /** Language…: the selected words, else every word of the text, take a language, as one change undone like typing. */
   const language = new EditorLanguage({
     stream: () => stream,
     selected: () => (api?.hasRange() ? api.selectedTokens() : []),
-    apply: (ops) => {
-      if (api?.applyWhole(ops)) return;
-      lastAdoption = null;
-      commit(ops, applyOps(stream, ops).stream, stream);
-    },
+    apply: (ops) => void api?.applyWhole(ops),
     focus: () => api?.focus(),
   });
 
-  function onEditorOps(ops: Op[], next: Stream) {
-    lastAdoption = null;
-    // Letters typed over a witness's or a conjecture's word make it the editor's.
-    const claims = claimTypedWords(stream, ops);
-    if (claims.length) commit([...ops, ...claims], applyOps(next, claims).stream, stream);
-    else commit(ops, next, stream);
+  /**
+   * Every change of the text comes from the editor, whose undo history holds
+   * it: what is typed, and what is done to the text here (`applyWhole`). An
+   * adoption is a step with a name, and what goes with it follows it when it
+   * is made, taken back and made again.
+   */
+  function onEditorOps(ops: Op[], next: Stream, step?: Step) {
+    const touched = segmentsTouched(stream, next, ops);
+    stream = next;
+    session.apply(ops, next);
+    if (touched.length) stale = new Set([...stale, ...touched]);
+    const adoption = step && adoptions.get(step.name);
+    lastAdoption = adoption && !step.undone ? adoption.label : null;
+    if (!adoption) return;
+    for (const op of ops) adoptedBy.set(op, step);
+    follow(adoption, step.undone);
+  }
+
+  // What goes with an adoption besides the text
+
+  interface Adoption {
+    label: string;
+    /** The place it leaves, which counts as reviewed once its segment has been collated again. */
+    review: Unreviewed;
+    /** The records that say what the edition adopts, and what was said of the place before. */
+    made: () => Promise<void>;
+    undone: () => Promise<void>;
+  }
+
+  /** The adoptions of this visit, by the names of their steps in the undo history. */
+  const adoptions = new Map<string, Adoption>();
+  /** The step an operation belongs to, for the operations that are set aside at a conflict. */
+  const adoptedBy = new WeakMap<Op, Step>();
+  /** The records are written one after another, in the order of what was done. */
+  let records: Promise<void> = Promise.resolve();
+
+  function follow(adoption: Adoption, undone: boolean) {
+    reviewAfter = reviewAfter.filter((entry) => entry !== adoption.review);
+    if (!undone) reviewAfter.push(adoption.review);
+    records = records
+      .then(undone ? adoption.undone : adoption.made)
+      .catch(() => void toasts.error(s.workspace.adoptFailed));
+  }
+
+  /** Put an adoption in the text as one step, and save it. */
+  async function makeAdoption(ops: Op[], adoption: Adoption): Promise<boolean> {
+    const name = newId();
+    adoptions.set(name, adoption);
+    if (!api?.applyWhole(ops, name)) {
+      toasts.error(s.workspace.adoptFailed);
+      return false;
+    }
+    await records;
+    await session.flush();
+    return true;
+  }
+
+  /**
+   * Changes of ours that overlapped another's are not in the text: neither is
+   * what went with them. What an adoption was before the first of its changes
+   * that was set aside, it is again.
+   */
+  function setAside(dropped: Op[]) {
+    const seen = new Set<string>();
+    for (const op of dropped) {
+      const step = adoptedBy.get(op);
+      const adoption = step && adoptions.get(step.name);
+      if (!adoption || seen.has(step.name)) continue;
+      seen.add(step.name);
+      follow(adoption, !step.undone);
+    }
   }
 
   // Collating again what an edit touched
@@ -265,7 +317,13 @@
   let refreshing = false;
   let refreshAgain = false;
   /** Sites to mark as reviewed once their segment has been collated again. */
-  let reviewAfter: { segmentId: Id; ids: Id[]; before: Id | null; printed?: Id | null }[] = [];
+  let reviewAfter: Unreviewed[] = [];
+  interface Unreviewed {
+    segmentId: Id;
+    ids: Id[];
+    before: Id | null;
+    printed?: Id | null;
+  }
 
   async function refreshStale(): Promise<void> {
     if (refreshing) {
@@ -285,6 +343,8 @@
     ];
     refreshing = true;
     try {
+      // What the edition adopts is part of the answer.
+      await records;
       const response = await fetch(
         `/api/editions/${editionId}/view?segments=${encodeURIComponent(ids.join(','))}`,
       );
@@ -732,15 +792,12 @@
       return;
     }
     const unprinted = unprintedAt(segment, site.index);
-    const before = stream;
     let ops: Op[];
-    let next: Stream;
-    let reverse: Op[];
     try {
       ops =
         choice.kind === 'reading'
           ? opsForReading(
-              before,
+              stream,
               segment,
               site,
               choice.reading,
@@ -748,121 +805,122 @@
               lineation,
             )
           : opsForAttachment(
-              before,
+              stream,
               segment,
               site,
               choice.attachment,
               (choice.attachment as { segmentId?: Id }).segmentId ?? unprinted?.segmentId,
               lineation,
             );
-      if (ops.length === 0) return;
-      const applied = applyOps(before, ops);
-      next = applied.stream;
-      reverse = applied.reverse;
     } catch {
       toasts.error(s.workspace.adoptFailed);
       return;
     }
-    const siteIds = siteTokenIds(site, segment.baseUnits);
-    const printing = unprinted !== null;
-    const restore = printing ? await clearUnprintedWord(segmentId, site) : undefined;
-    // The conjectures the site printed until now are no longer printed, unless it is the one chosen.
-    for (const attachment of segment.attachments[site.index] ?? []) {
-      if (attachment.kind !== 'conjecture' || !attachment.adopted) continue;
-      if (choice.kind === 'attachment' && choice.attachment.id === attachment.id) continue;
-      await postAdoption(attachment.id, false);
-    }
-    if (choice.kind === 'attachment' && choice.attachment.kind === 'conjecture')
-      await postAdoption(choice.attachment.id, true);
-    reviewAfter.push({
-      segmentId: unprinted?.segmentId ?? standsIn(segment, site.index),
-      ids: insertedIds(ops).concat(
-        choice.kind === 'attachment' && choice.attachment.conjectureKind === 'deletion'
-          ? siteIds
-          : [],
-      ),
-      before: tokenBefore(siteIds, segment, site),
-      printed: unprinted?.segmentId ?? null,
-    });
-    commit(ops, next, before);
-    lastAdoption = {
-      reverse,
-      label: siteLabel(segment, site.index, labelOf),
-      ...(restore ? { restore } : {}),
-    };
-    await session.flush();
+    if (ops.length === 0) return;
+    const attachment = choice.kind === 'attachment' ? choice.attachment : null;
+    await makeAdoption(
+      ops,
+      adoptionAt(segment, site, attachment, {
+        segmentId: unprinted?.segmentId ?? standsIn(segment, site.index),
+        ids: wordsLeft(ops, segment, site, attachment),
+        before: tokenBefore(siteTokenIds(site, segment.baseUnits), segment, site),
+        printed: unprinted?.segmentId ?? null,
+      }),
+    );
+  }
+
+  /** The words an adoption leaves at its place: those it brings, or those a deletion marks. */
+  function wordsLeft(
+    ops: Op[],
+    segment: SegmentViewClient,
+    site: Site,
+    attachment: Attachment | null,
+  ): Id[] {
+    const marked =
+      attachment?.conjectureKind === 'deletion' ? siteTokenIds(site, segment.baseUnits) : [];
+    return [...insertedIds(ops), ...marked];
   }
 
   /**
-   * The editor's word on the variant of a segment the edition does not print
-   * (reviewed, its kind, minor) is kept under a key that names no word of
-   * the edition, so it would hold again whenever the line is not printed.
-   * Printing the line clears it; the function returned says it again, for
-   * Undo. Nothing when there was nothing to clear.
+   * What goes with adopting something at a place. The conjectures the place
+   * printed until now are no longer adopted, and the one chosen is. The
+   * editor's word on a segment the edition does not print (reviewed, its
+   * kind, minor) is kept under a key that names no word of the edition, so it
+   * would hold again whenever the segment is not printed: printing it clears
+   * it. Undone, all of this is as it was.
    */
-  async function clearUnprintedWord(
-    segmentId: Id,
+  function adoptionAt(
+    segment: SegmentViewClient,
     site: Site,
-  ): Promise<(() => Promise<void>) | undefined> {
-    const segment = views[segmentId];
-    if (!segment) return undefined;
+    attachment: Attachment | null,
+    review: Unreviewed,
+  ): Adoption {
+    const chosen = attachment?.kind === 'conjecture' ? attachment.id : null;
+    const replaced = (segment.attachments[site.index] ?? []).flatMap((x) =>
+      x.kind === 'conjecture' && x.adopted && x.id !== chosen ? [x.id] : [],
+    );
     const key = keyOfSite(segment, site);
-    // Kept under the segment the variant is: the one not printed.
-    const at = standsIn(segment, site.index);
-    const wasReviewed = segment.segments.some((x) => (reviewed[x.segmentId] ?? []).includes(key));
+    const printing = site.index >= 0 && unprintedAt(segment, site.index) !== null;
     const said = {
       ...(site.kindByEditor ? { kind: site.kind } : {}),
       ...(site.minor ? { minor: true } : {}),
     };
-    const marked = Object.keys(said).length > 0;
-    if (!wasReviewed && !marked) return undefined;
+    const reviewedAt = () =>
+      segment.segments.find((x) => (reviewed[x.segmentId] ?? []).includes(key))?.segmentId;
     const mark = (body: Record<string, unknown>) =>
       fetch(`/api/editions/${editionId}/site-kinds`, {
         method: 'POST',
         headers: json,
-        body: JSON.stringify({ segmentId: at, siteKey: key, ...body }),
+        body: JSON.stringify({ segmentId: review.segmentId, siteKey: key, ...body }),
       });
-    if (wasReviewed) await setReviewedKey(at, key, false);
-    if (marked) await mark({ kind: null, minor: false });
-    return async () => {
-      if (wasReviewed) await setReviewedKey(at, key, true);
-      if (marked) await mark(said);
+    let wasReviewed: Id | undefined;
+    return {
+      label:
+        site.index >= 0
+          ? siteLabel(segment, site.index, labelOf)
+          : (labelOf[review.segmentId] ?? segment.label),
+      review,
+      made: async () => {
+        wasReviewed = reviewedAt();
+        if (printing && wasReviewed) await setReviewedKey(wasReviewed, key, false);
+        if (printing && Object.keys(said).length) await mark({ kind: null, minor: false });
+        for (const id of replaced) await postAdoption(id, false);
+        if (chosen) await postAdoption(chosen, true);
+      },
+      undone: async () => {
+        if (chosen) await postAdoption(chosen, false);
+        for (const id of replaced) await postAdoption(id, true);
+        if (printing && wasReviewed) await setReviewedKey(wasReviewed, key, true);
+        if (printing && Object.keys(said).length) await mark(said);
+        // A deletion leaves the words where they are: the adoption had reviewed the place under the same key.
+        const now = reviewedAt();
+        if (!wasReviewed && now) await setReviewedKey(now, key, false);
+      },
     };
   }
 
+  /** Take back the last adoption, as Ctrl+Z does while it is the last thing done. */
   async function undoAdoption() {
-    const last = lastAdoption;
-    if (!last) return;
     lastAdoption = null;
-    try {
-      const next = applyOps(stream, last.reverse).stream;
-      // Said again before the text changes, so that the segments collated again carry it.
-      await last.restore?.();
-      commit(last.reverse, next, stream);
-      await session.flush();
-    } catch {
-      toasts.error(s.workspace.adoptFailed);
-    }
+    api?.undo();
+    await records;
+    await session.flush();
   }
 
   /** Move the lines holding the selection (or the caret) one line up or down: a transposition of whole lines. */
   async function moveLines(direction: -1 | 1) {
     if (!canEdit) return;
     const ids = selection.ids.length ? selection.ids : selection.caret ? [selection.caret] : [];
-    const before = stream;
-    const ops = moveLinesOps(before, ids, direction);
-    if (ops.length === 0) return;
-    try {
-      const applied = applyOps(before, ops);
-      commit(ops, applied.stream, before);
-      lastAdoption = null;
-      await session.flush();
-      // The selection follows the moved words.
-      if (api && ids.length) api.selectTokens(ids[0]!, ids[ids.length - 1]!);
-      selectedByStep = true;
-    } catch {
+    const ops = moveLinesOps(stream, ids, direction);
+    if (ops.length === 0 || !api) return;
+    if (!api.applyWhole(ops)) {
       toasts.error(s.workspace.adoptFailed);
+      return;
     }
+    // The selection follows the moved words.
+    api.selectTokens(ids[0]!, ids[ids.length - 1]!);
+    selectedByStep = true;
+    await session.flush();
   }
 
   /** Adopt the nth reading the band lists for the active variant, the edition's own left out. */
@@ -1121,27 +1179,24 @@
           name: draft.proposer || PROPOSER_NOT_NAMED,
           conjectureKind: draft.kind,
         };
-        const before = stream;
         const ops = opsForAttachment(
-          before,
+          stream,
           segment,
           site,
           attachment,
           target.segmentId,
           lineation,
         );
-        const applied = applyOps(before, ops);
-        reviewAfter.push({
-          segmentId: target.segmentId,
-          ids: insertedIds(ops).concat(draft.kind === 'deletion' ? target.anchor : []),
-          before: tokenBefore(target.anchor, segment, site),
-        });
-        commit(ops, applied.stream, before);
-        lastAdoption = {
-          reverse: applied.reverse,
-          label: labelOf[target.segmentId] ?? segment.label,
-        };
-        await session.flush();
+        const made = await makeAdoption(
+          ops,
+          adoptionAt(segment, site, attachment, {
+            segmentId: target.segmentId,
+            ids: wordsLeft(ops, segment, site, attachment),
+            before: tokenBefore(target.anchor, segment, site),
+          }),
+        );
+        // It was registered as adopted.
+        if (!made) await postAdoption(conjecture.id, false);
       } else {
         stale = new Set([...stale, target.segmentId]);
         void refreshStale();
@@ -1213,8 +1268,7 @@
       const segment = segments[0]!;
       labelOf = { ...labelOf, [segment.id]: segment.label };
       const ops: Op[] = [{ t: 'set', id: tokenId, fields: { segment: { segmentId: segment.id } } }];
-      const before = stream;
-      commit(ops, applyOps(before, ops).stream, before);
+      api?.applyWhole(ops);
       segmentOpen = false;
       refocus();
       await session.flush();
@@ -1227,8 +1281,7 @@
     const tokenId = segmentToken;
     if (!tokenId) return;
     const ops: Op[] = [{ t: 'set', id: tokenId, fields: { segment: undefined } }];
-    const before = stream;
-    commit(ops, applyOps(before, ops).stream, before);
+    api?.applyWhole(ops);
     segmentOpen = false;
     await session.flush();
   }
@@ -1487,7 +1540,27 @@
 
   // Keyboard: Alt with arrows, digits and letters, caught before the editor's own Alt bindings.
 
+  /**
+   * Ctrl+Z and its fellows are the text's wherever the focus is, as on the
+   * row of the band that has just been adopted: but in the text itself, which
+   * reads them, in a field, and in a window.
+   */
+  function onUndoKey(event: KeyboardEvent): boolean {
+    const asked = canEdit ? undoKey(event) : null;
+    const target = event.target instanceof Element ? event.target : null;
+    if (!asked || target?.closest('input, textarea, select, .cm-content, [role=dialog]'))
+      return false;
+    if (asked === 'undo') api?.undo();
+    else api?.redo();
+    return true;
+  }
+
   function onKey(event: KeyboardEvent) {
+    if (onUndoKey(event)) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     if (!event.altKey || event.ctrlKey || event.metaKey) return;
     const target = event.target as HTMLElement | null;
     if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
@@ -1864,7 +1937,7 @@
       </span>
       {#if lastAdoption}
         <Button size="sm" variant="ghost" onclick={undoAdoption}
-          >{s.workspace.undoAdoption(lastAdoption.label)}</Button
+          >{s.workspace.undoAdoption(lastAdoption)}</Button
         >
       {/if}
       <span class="ml-auto flex items-center gap-4">

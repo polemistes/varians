@@ -9,10 +9,10 @@
  * stream that arrived from outside.
  */
 
-import { Annotation, StateEffect, StateField } from '@codemirror/state';
+import { Annotation, StateEffect, StateField, type Transaction } from '@codemirror/state';
 import { invertedEffects } from '@codemirror/commands';
 import { Decoration, EditorView, type DecorationSet } from '@codemirror/view';
-import { newId, type Op } from '@varians/core';
+import { newId, type Id, type Op, type Stream } from '@varians/core';
 import { buildDecorations, buildRunOn } from './decorations.ts';
 import {
   editModel,
@@ -22,6 +22,7 @@ import {
   type Intent,
   type Model,
 } from './model.ts';
+import { mayApply, type Step } from './steps.ts';
 
 export interface ModelEdit {
   /** Operations on the shown items. */
@@ -30,6 +31,8 @@ export interface ModelEdit {
   reverse: Op[];
   /** Operations on the item after those shown that go with the edit, where it has any. */
   beyond?: Beyond;
+  /** The step this is, where its maker has named it. */
+  step?: Step;
 }
 
 export const setModel = StateEffect.define<Model>();
@@ -42,6 +45,23 @@ export const modelEdit = StateEffect.define<ModelEdit>();
  */
 export const wholeEdit = StateEffect.define<ModelEdit>();
 export const editIntent = Annotation.define<Intent>();
+/** Items someone else has changed: a step of the undo history that would overwrite their change is passed over. */
+export const changedElsewhere = StateEffect.define<readonly Id[]>();
+
+export const elsewhereField = StateField.define<ReadonlySet<Id>>({
+  create: () => new Set(),
+  update(value, tr) {
+    const ids = tr.effects.flatMap((e) => (e.is(changedElsewhere) ? [...e.value] : []));
+    return ids.length ? new Set([...value, ...ids]) : value;
+  },
+});
+
+/** Whether an undo or a redo would overwrite what someone else has changed since. */
+export function overwrites(tr: Transaction, stream: Stream, edit: ModelEdit): boolean {
+  if (!tr.isUserEvent('undo') && !tr.isUserEvent('redo')) return false;
+  const elsewhere = tr.startState.field(elsewhereField, false);
+  return elsewhere !== undefined && !mayApply(stream, edit, elsewhere);
+}
 
 export interface ModelState {
   model: Model;
@@ -49,8 +69,8 @@ export interface ModelState {
   ops: Op[];
   /** For typed text: the edit on the shown items and its reverse, which the history keeps. */
   typed?: ModelEdit;
-  /** Operations on the whole stream the editor is still to apply (a whole edit). */
-  whole?: Op[];
+  /** The edits of the whole stream the editor is still to apply. */
+  whole?: ModelEdit[];
 }
 
 export const modelField = StateField.define<ModelState>({
@@ -67,7 +87,7 @@ export const modelField = StateField.define<ModelState>({
       return {
         model: { ...value.model, misaligned: true },
         ops: [],
-        whole: wholeEdits.flatMap((e) => e.value.ops),
+        whole: wholeEdits.map((e) => e.value),
       };
     }
     const edits = tr.effects.filter((e) => e.is(modelEdit));
@@ -77,6 +97,9 @@ export const modelField = StateField.define<ModelState>({
       const ops: Op[] = [];
       let failed = false;
       for (const edit of edits) {
+        // Passed over whole, with its text: the editor puts the text back to what the stream has.
+        if (overwrites(tr, model.view.stream, edit.value))
+          return { model: { ...value.model, misaligned: true }, ops: [] };
         try {
           const result = editModel(model, edit.value.ops, doc, newId, edit.value.beyond?.ops);
           model = result.model;
@@ -150,10 +173,7 @@ export const runOnField = StateField.define<DecorationSet>({
  */
 export const modelHistory = invertedEffects.of((tr) => {
   const wholes = tr.effects.filter((e) => e.is(wholeEdit));
-  if (wholes.length)
-    return wholes
-      .reverse()
-      .map((e) => wholeEdit.of({ ops: e.value.reverse, reverse: e.value.ops }));
+  if (wholes.length) return wholes.reverse().map((e) => wholeEdit.of(undone(e.value)));
   const edits = tr.effects.filter((e) => e.is(modelEdit));
   if (edits.length) return edits.reverse().map((e) => modelEdit.of(undone(e.value)));
   const typed = tr.docChanged ? tr.state.field(modelField, false)?.typed : undefined;
@@ -161,12 +181,13 @@ export const modelHistory = invertedEffects.of((tr) => {
 });
 
 /** The edit that undoes an edit. */
-function undone({ ops, reverse, beyond }: ModelEdit): ModelEdit {
+function undone({ ops, reverse, beyond, step }: ModelEdit): ModelEdit {
   return {
     ops: reverse,
     reverse: ops,
+    ...(step ? { step: { ...step, undone: !step.undone } } : {}),
     ...(beyond ? { beyond: { ops: beyond.reverse, reverse: beyond.ops } } : {}),
   };
 }
 
-export const modelExtensions = [decorationField, runOnField, modelHistory];
+export const modelExtensions = [decorationField, runOnField, elsewhereField, modelHistory];

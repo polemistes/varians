@@ -116,13 +116,16 @@ import {
   wordBefore,
 } from './selection.ts';
 import {
+  changedElsewhere,
   editIntent,
   modelEdit,
   modelExtensions,
   modelField,
+  overwrites,
   setModel,
   wholeEdit,
 } from './state.ts';
+import type { Step } from './steps.ts';
 
 export type Direction = 'auto' | 'ltr' | 'rtl';
 
@@ -156,8 +159,12 @@ export interface EditorProps {
 }
 
 export interface EditorCallbacks {
-  /** After every edit: the operations and the stream they produce. The parent passes `next` back as `stream`. */
-  onops?: (ops: Op[], next: Stream) => void;
+  /**
+   * After every edit: the operations and the stream they produce, with the
+   * step where the edit is one that was named, as it is made or taken back.
+   * The parent passes `next` back as `stream`.
+   */
+  onops?: (ops: Op[], next: Stream, step?: Step) => void;
   onselection?: (tokenIds: Id[], caretTokenId: Id | null) => void;
   ontokenhover?: (tokenId: Id | null) => void;
   /** The user asked to set or change the segment that begins at this token; `current` is the label shown there. */
@@ -240,9 +247,15 @@ export interface EditorApi {
   /**
    * Apply operations to the whole stream, not only the text shown (text
    * moved to another page or brought from one), as one step the undo
-   * history takes back.
+   * history takes back. A step that is named is told of by its name when it
+   * is made, taken back and made again.
    */
-  applyWhole(ops: Op[]): boolean;
+  applyWhole(ops: Op[], step?: string): boolean;
+  /**
+   * Someone else has changed these items: a step of the undo history that
+   * would overwrite their change is passed over.
+   */
+  changedElsewhere(ids: readonly Id[]): void;
   /**
    * Where items put at the caret go in the whole stream: after the word the
    * caret stands in, else after the item before the caret (null: the very
@@ -780,8 +793,8 @@ export class VariansEditor implements EditorApi {
       if (!before || !after || before === after) continue;
       modelChanged = true;
       if (after.ops.length) this.emit(after.ops);
-      if (after.whole?.length) {
-        this.emit(after.whole);
+      for (const edit of after.whole ?? []) {
+        if (!overwrites(tr, this.whole, edit)) this.emit(edit.ops, edit.step);
         rebuild = true;
       }
     }
@@ -789,7 +802,7 @@ export class VariansEditor implements EditorApi {
     if (update.selectionSet || update.docChanged || modelChanged) this.emitSelection();
   }
 
-  private emit(ops: Op[]): void {
+  private emit(ops: Op[], step?: Step): void {
     try {
       this.whole = applyOps(this.whole, ops).stream;
     } catch (error) {
@@ -797,7 +810,7 @@ export class VariansEditor implements EditorApi {
       this.resync();
       return;
     }
-    this.callbacks.onops?.(ops, this.whole);
+    this.callbacks.onops?.(ops, this.whole, step);
   }
 
   /** Tell of a new selection: other words, or a stretch where there was a caret or the reverse, as when a word selected is typed over. */
@@ -1291,7 +1304,7 @@ export class VariansEditor implements EditorApi {
     this.view.focus();
   }
 
-  applyWhole(ops: Op[]): boolean {
+  applyWhole(ops: Op[], step?: string): boolean {
     if (this.props.readonly || ops.length === 0 || this.destroyed) return false;
     let applied: ReturnType<typeof applyOps>;
     try {
@@ -1304,10 +1317,18 @@ export class VariansEditor implements EditorApi {
     const change = minimalChange(this.view.state.doc.toString(), canonical.ledger.text);
     this.view.dispatch({
       changes: change ?? undefined,
-      effects: wholeEdit.of({ ops, reverse: applied.reverse }),
+      effects: wholeEdit.of({
+        ops,
+        reverse: applied.reverse,
+        ...(step === undefined ? {} : { step: { name: step, undone: false } }),
+      }),
       annotations: [Transaction.userEvent.of('move'), isolateHistory.of('full')],
     });
     return true;
+  }
+
+  changedElsewhere(ids: readonly Id[]): void {
+    if (ids.length && !this.destroyed) this.view.dispatch({ effects: changedElsewhere.of(ids) });
   }
 
   caretPlace(): { after: Id | null } | { page: string } | null {

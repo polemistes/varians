@@ -15,6 +15,7 @@
   } from '$lib/editor/editor';
   import type { TokenClasses } from '$lib/editor/highlight';
   import type { MarginMark } from '$lib/editor/margin';
+  import type { Step } from '$lib/editor/steps';
 
   interface Props {
     stream: Stream;
@@ -36,7 +37,7 @@
     marginMarks?: MarginMark[];
     /** The name of a hand as a mark records it, for tooltips. */
     handLabel?: (value: string) => string;
-    onops?: (ops: Op[], next: Stream) => void;
+    onops?: (ops: Op[], next: Stream, step?: Step) => void;
     onselection?: (tokenIds: Id[], caretTokenId: Id | null) => void;
     ontokenhover?: (tokenId: Id | null) => void;
     onrequestsegment?: (tokenId: Id, current: string | null) => void;
@@ -108,7 +109,7 @@
         handLabel,
       },
       {
-        onops: (ops, next) => onops?.(ops, next),
+        onops: (ops, next, step) => onops?.(ops, next, step),
         onselection: (ids, caret) => onselection?.(ids, caret),
         ontokenhover: (id) => ontokenhover?.(id),
         onrequestsegment: (id, current) => onrequestsegment?.(id, current),

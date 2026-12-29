@@ -53,7 +53,8 @@ import {
 } from '@varians/db';
 import { eq, inArray } from 'drizzle-orm';
 import { opsForAttachment, type SegmentForAdoption } from '../../edition/adopt-client.ts';
-import { claimTypedWords, moveLinesOps } from '../../edition/workspace.ts';
+import { moveLinesOps } from '../../edition/workspace.ts';
+import { claimTypedWords } from '../../editor/sources.ts';
 import { setCitations } from '../bibliography.ts';
 import {
   editionUnits,

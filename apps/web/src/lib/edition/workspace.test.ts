@@ -35,7 +35,6 @@ import {
   witnessTokensAt,
   witnessedAt,
   moveLinesOps,
-  claimTypedWords,
   takeCurrentOps,
 } from './workspace.ts';
 
@@ -260,49 +259,6 @@ describe('moveLinesOps', () => {
     const block = apply(s, moveLinesOps(s, ['t4', 't7'], -1)).stream;
     expect(show(block)).toBe('c d\ne f\na b');
     expect(new Set(block.items.map((i) => i.id))).toEqual(new Set(s.items.map((i) => i.id)));
-  });
-});
-
-describe('claimTypedWords', () => {
-  const stream: Stream = {
-    items: [
-      {
-        kind: 'token',
-        id: 'a',
-        form: 'μῆνιν',
-        source: { kind: 'witness', transcriptionId: 'A', tokenIds: ['x'] },
-      },
-      { kind: 'token', id: 'b', form: 'ἄειδε', source: { kind: 'conjecture', conjectureId: 'c' } },
-      { kind: 'token', id: 'c', form: 'θεά', source: { kind: 'editor' } },
-      { kind: 'token', id: 'd', form: 'Πηληϊάδεω' },
-    ],
-  };
-
-  it('makes the editor the source of words whose letters were typed over', () => {
-    const ops = claimTypedWords(stream, [
-      { t: 'set', id: 'a', fields: { form: 'μῆνιν' } },
-      { t: 'set', id: 'b', fields: { form: 'ἄειδεν' } },
-      { t: 'set', id: 'c', fields: { form: 'θεὰ' } },
-      { t: 'set', id: 'd', fields: { form: 'Πηληιάδεω' } },
-      { t: 'set', id: 'b', fields: { form: 'ἄειδε' } },
-    ]);
-    expect(ops).toEqual([{ t: 'set', id: 'b', fields: { source: { kind: 'editor' } } }]);
-  });
-
-  it('leaves marks, word division and adoptions alone', () => {
-    expect(
-      claimTypedWords(stream, [{ t: 'set', id: 'a', fields: { marks: [{ kind: 'crux' }] } }]),
-    ).toEqual([]);
-    expect(claimTypedWords(stream, [{ t: 'split', id: 'a', at: 2, newId: 'n' }])).toEqual([]);
-    expect(
-      claimTypedWords(stream, [
-        {
-          t: 'set',
-          id: 'a',
-          fields: { form: 'x', source: { kind: 'witness', transcriptionId: 'B', tokenIds: [] } },
-        },
-      ]),
-    ).toEqual([]);
   });
 });
 

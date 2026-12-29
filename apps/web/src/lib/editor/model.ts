@@ -37,6 +37,7 @@ import {
   type Ledger,
 } from './bridge.ts';
 import { liftToWhole, pageView, UNPLACED, type PageView } from './page.ts';
+import { claimTypedWords } from './sources.ts';
 
 export interface Model {
   form: Form;
@@ -413,6 +414,8 @@ function wordBefore(model: Model, changes: ChangeSet, ids: () => Id): Op[] | nul
     unchecked: word.unchecked ?? null,
     marks: word.marks ?? null,
   };
+  // In an edition the letters typed made the word the editor's: it is its witness's again.
+  if (now.source !== word.source) fields.source = word.source ?? null;
   if (now.segment) fields.segment = null;
   return [
     { t: 'set', id: word.id, fields },
@@ -463,7 +466,11 @@ export function reconcileModel(
     sub = applyOps(model.view.stream, ops).stream;
     canonical = undefined;
   }
-  const extra = intentOps(sub, intent, model.byId);
+  const extra = [
+    ...intentOps(sub, intent, model.byId),
+    // Undone with what was typed, so that a word restored is its witness's again.
+    ...(model.lineation !== null ? claimTypedWords(model.view.stream, ops) : []),
+  ];
   if (extra.length) {
     sub = applyOps(sub, extra).stream;
     ops = [...ops, ...extra];

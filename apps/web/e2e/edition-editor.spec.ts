@@ -12,7 +12,10 @@
  * steps to stands at the top of the band, and has a key for each of its
  * buttons. The order of verses is counted, stepped to and reviewed as any
  * other variant is. The witness beside the text stands in its own order and
- * follows the caret, and so it stands in the reader's panel.
+ * follows the caret, and so it stands in the reader's panel. Ctrl+Z takes
+ * back whatever was done last, an adoption and a moved line as well as what is
+ * typed, wherever the focus is, and the edition's list of adopted conjectures
+ * follows; another's work it leaves alone.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
@@ -27,7 +30,9 @@ import {
   type Token,
 } from '@varians/core';
 import {
+  conjectures,
   createDatabase,
+  editionAdoptions,
   editionSigla,
   editions,
   referenceSchemes,
@@ -586,4 +591,146 @@ test('the witness beside the text stands in its own order and follows the caret'
   await page.getByRole('button', { name: rd.toolbar.witnesses, exact: true }).click();
   await expect(page.locator('.witness-text .witness-label')).toHaveText(ofR);
   await shoot(page, 'reader-witness-in-its-order');
+});
+
+test('Ctrl+Z takes back whatever was done last, and the list of adopted conjectures follows', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const edition = await makeEdition('undo');
+  const conjectureId = newId();
+  await db.insert(conjectures).values({
+    id: conjectureId,
+    workId,
+    segmentId: segmentOf.get('44')!,
+    kind: 'substitution',
+    lemma: 'σώσειν',
+    reading: 'σῴζειν',
+    proposer: 'Bentley',
+    ownerId: userId,
+  });
+  const adopted = async () =>
+    (
+      await db.select().from(editionAdoptions).where(eq(editionAdoptions.editionId, edition.id))
+    ).map((row) => row.conjectureId);
+  await openEditor(page, edition);
+  const start = await stored(edition.id);
+  const line = (label: string) => page.locator('.cm-content .cm-line').nth(LABELS.indexOf(label));
+  const row = (label: string, words: string) =>
+    band(page)
+      .locator('section', { has: page.getByRole('heading', { name: label, exact: true }) })
+      .getByRole('button', { name: words });
+
+  // Typing, a reading, a conjecture in its place, the absence of a word, and a line moved.
+  await word(page, 'γυναῖκες').click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' ὦ');
+  await row('42', 'κεκαλυμμέναι').click();
+  await expect(line('42')).toContainText('κεκαλυμμέναι');
+  await expect(page.getByRole('button', { name: ed.workspace.undoAdoption('42') })).toBeVisible();
+  await saved(page);
+  await row('44', 'σῶσαι').click();
+  await saved(page);
+  await row('44', 'σῴζειν').click();
+  await saved(page);
+  await expect(line('44')).toContainText('σῴζειν');
+  await expect(band(page).getByText(ed.adopted, { exact: true })).toBeVisible();
+  expect(await adopted()).toEqual([conjectureId]);
+  await row('50', 'not in').click();
+  await saved(page);
+  await expect(line('50')).toHaveText('μηδʼ ἀσπίδα Κιμμερικὸν ἐνδύσομαι');
+  await word(page, 'ἀνδρῶν').click();
+  await page.keyboard.press('Alt+Shift+ArrowUp');
+  await saved(page);
+  const end = await stored(edition.id);
+  expect(end[7]).toContain('48: ἀνδρῶν');
+
+  // Taken back one by one, the last first, from the text and from the band.
+  await page.keyboard.press('Control+z');
+  await expect(line('47')).toContainText('τίνα');
+  await page.keyboard.press('Control+z');
+  await expect(line('50')).toContainText('λαβεῖν');
+  await band(page).getByRole('button', { name: ed.note, exact: true }).first().focus();
+  await page.keyboard.press('Control+z');
+  await expect(line('44')).toContainText('σῶσαι');
+  await saved(page);
+  expect(await adopted()).toEqual([]);
+  await expect(band(page).getByText(ed.adopted, { exact: true })).toHaveCount(0);
+  await page.keyboard.press('Control+z');
+  await expect(line('44')).toContainText('σώσειν');
+  await page.keyboard.press('Control+z');
+  await expect(line('42')).toContainText('κεκαλλωπισμέναι');
+  await page.keyboard.press('Control+z');
+  await expect(line('40')).toHaveText(LINES[0]!);
+  await saved(page);
+  expect(await stored(edition.id)).toEqual(start);
+
+  // And made again, to the end.
+  for (let k = 0; k < 6; k++) await page.keyboard.press('Control+Shift+z');
+  await saved(page);
+  expect(await stored(edition.id)).toEqual(end);
+  expect(await adopted()).toEqual([conjectureId]);
+  await expect(band(page).getByText(ed.adopted, { exact: true })).toBeVisible();
+
+  // The button is for the last adoption alone: with anything else done it is gone.
+  await row('51', 'ἐνθεῖν').click();
+  const button = page.getByRole('button', { name: ed.workspace.undoAdoption('51') });
+  await expect(button).toBeVisible();
+  await saved(page);
+  await button.click();
+  await expect(button).toHaveCount(0);
+  await expect(line('51')).toHaveText(LINES[11]!);
+  await saved(page);
+  expect(await stored(edition.id)).toEqual(end);
+  await db.delete(conjectures).where(eq(conjectures.id, conjectureId));
+});
+
+test('another’s change comes in, and Ctrl+Z leaves it alone', async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const edition = await makeEdition('meanwhile');
+  await openEditor(page, edition);
+  const line = (k: number) => page.locator('.cm-content .cm-line').nth(k);
+  const idOf = (form: string) => word(page, form).getAttribute('data-token');
+  const [corrected, mine] = [await idOf('σώσειν'), await idOf('φρόνιμον')];
+
+  await band(page).getByRole('button', { name: 'κεκαλυμμέναι' }).click();
+  await saved(page);
+  await word(page, 'φρόνιμον').dblclick();
+  await page.keyboard.type('σοφόν');
+  await saved(page);
+  // The other edits the word just typed, and one elsewhere; this editor meets it with its next save.
+  const response = await page.request.post(`/api/documents/edition/${edition.id}/ops`, {
+    headers: { origin: 'http://localhost:4173' },
+    data: {
+      fromVersion: 3,
+      ops: [
+        { t: 'set', id: corrected, fields: { form: 'σῶσαι' } },
+        { t: 'set', id: mine, fields: { form: 'σοφώτερον' } },
+      ],
+    },
+  });
+  expect(response.ok(), await response.text()).toBe(true);
+  await word(page, 'δόρυ').click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' ὦ');
+  await expect(page.getByText(ed.workspace.conflict)).toBeVisible({ timeout: 15_000 });
+  await saved(page);
+  await expect(line(8)).toHaveText(`${LINES[8]} ὦ`);
+  await expect(line(0)).toContainText('σοφώτερον');
+  await expect(line(4)).toContainText('σῶσαι');
+
+  await page.keyboard.press('Control+z');
+  await expect(line(8)).toHaveText(LINES[8]!);
+  // The word the other has changed since stays as it is; the step before it is taken back.
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+z');
+  await expect(line(2)).toHaveText(LINES[2]!);
+  await expect(line(0)).toContainText('σοφώτερον');
+  await saved(page);
+  const text = await stored(edition.id);
+  expect(text[0]).toContain('γυναῖκες σοφώτερον');
+  expect(text[4]).toContain('σῶσαι');
+  expect(text[2]).toBe(`42: ${LINES[2]}`);
 });

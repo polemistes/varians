@@ -11,6 +11,7 @@
   import { Button, Checkbox } from '$lib/components/ui';
   import { controlClasses } from '$lib/components/ui/Input.svelte';
   import { matchSpeakers, personByNumber, type SpeakerPlace } from '$lib/edition/speakers';
+  import { undoKey } from '$lib/editor/undo-key';
   import { editor } from '$lib/strings/editor';
 
   const t = editor.dialogs.speaker;
@@ -117,13 +118,13 @@
 
   function onkeydown(event: KeyboardEvent) {
     if (event.isComposing) return;
-    const mod = event.ctrlKey || event.metaKey;
-    if (mod && !event.altKey && !typed && (event.code === 'KeyZ' || event.code === 'KeyY')) {
+    const undo = typed ? null : undoKey(event);
+    if (undo) {
       event.preventDefault();
-      onundo(event.shiftKey || event.code === 'KeyY');
+      onundo(undo === 'redo');
       return;
     }
-    if (mod || event.altKey) return;
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.key === 'Enter') {
       event.preventDefault();
       take(rows[at]?.name ?? (typed ? matches.first : value.trim()));
