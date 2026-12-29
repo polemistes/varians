@@ -1,7 +1,8 @@
 /**
  * GET /api/transcriptions/[id]/segments?ids=a,b,c
  * The items of a transcription for some segments: every run in content
- * order with its page, for the witness pane and the facsimile coupling.
+ * order with its page and its place in the whole text, for the witness pane
+ * and the facsimile coupling.
  * Without `ids`, the list of segments the transcription has.
  */
 import { error, json } from '@sveltejs/kit';
@@ -19,7 +20,14 @@ export const GET: RequestHandler = async ({ locals, params, url }) => {
   const out: Record<
     string,
     {
-      runs: { items: Item[]; pageId: string | null; read: string; written: string }[];
+      runs: {
+        items: Item[];
+        from: number;
+        to: number;
+        pageId: string | null;
+        read: string;
+        written: string;
+      }[];
       units: ReturnType<typeof units>;
     }
   > = {};
@@ -37,6 +45,8 @@ export const GET: RequestHandler = async ({ locals, params, url }) => {
         const items = content.items.slice(run.from, run.to);
         return {
           items,
+          from: run.from,
+          to: run.to,
           pageId: pageAt[run.from] ?? null,
           read: toText({ items }, { form: 'read' }),
           written: toText({ items }, { form: 'written' }),

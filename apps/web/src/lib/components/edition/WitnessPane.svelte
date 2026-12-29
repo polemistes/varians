@@ -1,8 +1,10 @@
 <script lang="ts">
   /**
    * The witness pane of the edition editor: one witness's text, or its
-   * facsimile, for the segments on screen, with the words of the current
-   * site lit. Clicking a word adopts that witness at the site covering it.
+   * facsimile, for the segments on screen, in the order the witness has them,
+   * with the words of the current site lit. It follows the caret: the lit
+   * words, else the caret's segment, are kept in view. Clicking a word adopts
+   * that witness at the site covering it.
    * The image is the page the words stand on, mapped to it or not.
    */
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
@@ -12,16 +14,21 @@
   import { IconButton, Select, Spinner, Tabs, type Tab } from '$lib/components/ui';
   import type { FacsimileSource, FacsimileZone } from '$lib/facsimile/types';
   import { gapSign } from '$lib/reader/marks';
+  import { witnessRows } from '$lib/reader/witness-rows';
   import type { SiglumClient, WitnessSegment } from '$lib/edition/types';
   import { editor as s } from '$lib/strings/editor';
 
   interface Props {
     sigla: SiglumClient[];
-    /** Segment ids on screen, in order. */
+    /** Segment ids on screen, in the edition's order. */
     segmentIds: string[];
+    /** The segment the caret is in. */
+    caretSegment?: string | null;
     labelOf: Record<string, string>;
     /** Witness token ids to light: the current site's reading of the chosen witness. */
     highlightTokenIds: string[];
+    /** The segments whose order the current variant is about: lit, whole. */
+    highlightSegmentIds?: string[];
     selected?: string | null;
     mode?: 'text' | 'image';
     onpick?: (segmentId: string, tokenId: string) => void;
@@ -33,8 +40,10 @@
   let {
     sigla,
     segmentIds,
+    caretSegment = null,
     labelOf,
     highlightTokenIds,
+    highlightSegmentIds = [],
     selected = $bindable(null),
     mode = $bindable('text'),
     onpick,
@@ -91,6 +100,29 @@
   });
 
   const lit = $derived(new Set(highlightTokenIds));
+  const litSegments = $derived(new Set(highlightSegmentIds));
+
+  const rows = $derived(witnessRows(segmentIds, (id) => segments[id]?.runs));
+
+  // Follow the caret: when it moves on, or the text comes, the lit words, else the caret's segment, are
+  // brought into view. One that has been scrolled away by hand stays away until then.
+  let textEl = $state<HTMLElement | null>(null);
+  $effect(() => {
+    void rows;
+    void highlightTokenIds.join(',');
+    void highlightSegmentIds.join(',');
+    const at = caretSegment;
+    if (!textEl) return;
+    const target =
+      textEl.querySelector('[data-lit]') ??
+      (at ? textEl.querySelector(`[data-segment="${CSS.escape(at)}"]`) : null);
+    if (!target) return;
+    const view = textEl.getBoundingClientRect();
+    const box = target.getBoundingClientRect();
+    if (box.top >= view.top && box.bottom <= view.bottom) return;
+    const middle = (view.height - Math.min(box.height, view.height)) / 2;
+    textEl.scrollTo({ top: textEl.scrollTop + box.top - view.top - middle, behavior: 'smooth' });
+  });
 
   // Facsimile: the page the words stand on, mapped or not: the page of the run holding the
   // first lit word, else of the first run on screen. The arrows browse the witness's pages; a new site
@@ -317,23 +349,30 @@
     <p class="px-3 py-4 text-ink-muted">{s.witness.noTranscription}</p>
   {:else if mode === 'text'}
     <div
-      class="flex-1 overflow-y-auto px-3 py-2 font-serif text-reading leading-relaxed text-ink"
+      bind:this={textEl}
+      class="relative flex-1 overflow-y-auto px-3 py-2 font-serif text-reading leading-relaxed text-ink"
       dir="auto"
     >
       {#if loading && Object.keys(segments).length === 0}
         <Spinner />
       {/if}
-      {#each segmentIds as segmentId (segmentId)}
-        {@const segment = segments[segmentId]}
-        <div class="flex gap-3 py-1">
+      {#each rows as { key, segmentId, parts } (key)}
+        {#if parts[0]?.apart}
+          <!-- Other text of the witness stands here. -->
+          <div class="flex gap-3">
+            <span class="w-12 shrink-0"></span>
+            <span class="font-sans text-xs text-ink-muted">…</span>
+          </div>
+        {/if}
+        <div class="flex gap-3 py-1" data-segment={segmentId}>
           <span class="w-12 shrink-0 pt-1 font-sans text-xs text-ink-soft"
             >{labelOf[segmentId] ?? ''}</span
           >
           <div class="min-w-0 flex-1">
-            {#if !segment || segment.runs.length === 0}
+            {#if parts.length === 0}
               <span class="font-sans text-xs text-ink-muted">—</span>
             {:else}
-              {#each segment.runs as run, r (r)}
+              {#each parts as { run }, r (r)}
                 {#if r > 0}<span class="font-sans text-xs text-ink-muted"> … </span>{/if}
                 {#each run.items as item, i (item.id)}
                   {#if item.kind === 'token' && item.unassigned}
@@ -353,8 +392,10 @@
                         // The parts of a divided word stand together.
                         item.joinNext && 'pr-0',
                         continues(run.items, i) && 'pl-0',
-                        lit.has(item.id) && 'bg-accent-soft text-ink',
+                        (lit.has(item.id) || litSegments.has(segmentId)) &&
+                          'bg-accent-soft text-ink',
                       ]}
+                      data-lit={lit.has(item.id) || litSegments.has(segmentId) ? '' : undefined}
                       title={s.witness.pick}
                       onclick={() => onpick?.(segmentId, item.id)}
                       onmouseenter={() => onhover?.(item.id)}

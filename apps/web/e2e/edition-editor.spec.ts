@@ -11,7 +11,8 @@
  * used; it changes and removes them too, here or everywhere. The variant one
  * steps to stands at the top of the band, and has a key for each of its
  * buttons. The order of verses is counted, stepped to and reviewed as any
- * other variant is.
+ * other variant is. The witness beside the text stands in its own order and
+ * follows the caret, and so it stands in the reader's panel.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
@@ -517,4 +518,72 @@ test('the order of verses is reviewed like any other variant', async ({ page }) 
     .click();
   await page.keyboard.press('Escape');
   await expect(variants).toContainText('46–48');
+});
+
+test('the witness beside the text stands in its own order and follows the caret', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  // Low, so that the pane does not hold the whole text.
+  await page.setViewportSize({ width: 1440, height: 640 });
+  const edition = await makeEdition('witness');
+  await openEditor(page, edition);
+  const pane = page.locator('.witness-pane');
+  const labels = pane.locator('[data-segment] > span');
+  const ofR = ORDER_OF_R.map((k) => LABELS[k]!);
+  await expect(labels).toHaveText(ofR);
+  // A name that opens a verse stands with it, grey.
+  await expect(pane.locator('[data-segment]', { hasText: 'ταῦτʼ' })).toContainText('λυ ταῦτʼ αὐτὰ');
+  await expect(pane.locator('.text-ink-unassigned')).toHaveText(['λυ', 'κα', 'κα']);
+
+  /** The words of the pane that are lit, and whether the first is in view. */
+  const lit = async () => {
+    await page.waitForTimeout(600);
+    return pane.evaluate((node) => {
+      const words = [...node.querySelectorAll('[data-lit]')];
+      const view = node.querySelector('.overflow-y-auto')!.getBoundingClientRect();
+      const box = words[0]?.getBoundingClientRect();
+      return {
+        words: words.map((x) => x.textContent!.trim()).join(' '),
+        inView: !!box && box.top >= view.top && box.bottom <= view.bottom,
+      };
+    });
+  };
+  const verseInView = (label: string) =>
+    pane.evaluate((node, name) => {
+      const view = node.querySelector('.overflow-y-auto')!.getBoundingClientRect();
+      const row = [...node.querySelectorAll('[data-segment]')].find(
+        (x) => x.firstElementChild!.textContent === name,
+      )!;
+      const box = row.getBoundingClientRect();
+      return box.top >= view.top && box.bottom <= view.bottom;
+    }, label);
+
+  expect(await verseInView('51')).toBe(false);
+  await page.keyboard.press('Alt+ArrowUp');
+  expect(await lit()).toEqual({ words: 'ἐνθεῖν', inView: true });
+  await page.keyboard.press('Alt+n');
+  expect(await lit()).toEqual({ words: 'κεκαλυμμέναι', inView: true });
+  // Where the witness has nothing, and where the caret is in a verse without a variant, the verse is in view.
+  await word(page, 'λαβεῖν').click();
+  await expect.poll(() => verseInView('50')).toBe(true);
+  await word(page, 'γυναῖκες').click();
+  await expect.poll(() => verseInView('40')).toBe(true);
+  // The order of verses: they are lit, in R's order.
+  await word(page, 'χἤγχουσα').click();
+  await page.keyboard.press('Alt+n');
+  const { words, inView } = await lit();
+  expect(words).toMatch(/^ἀνδρῶν ἐπʼ ἀλλήλοισιν ἄρασθαι ξίφος χἤγχουσα .* μηδένα$/u);
+  expect(inView).toBe(true);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await shoot(page, 'witness-in-its-order');
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await shoot(page, 'witness-in-its-order-1024');
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/editions/${edition.slug}?draft=1`);
+  await page.waitForLoadState('networkidle');
+  await page.getByRole('button', { name: rd.toolbar.witnesses, exact: true }).click();
+  await expect(page.locator('.witness-text .witness-label')).toHaveText(ofR);
+  await shoot(page, 'reader-witness-in-its-order');
 });

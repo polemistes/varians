@@ -101,6 +101,9 @@ export interface ActiveSite {
 export interface WitnessSegment {
   runs: {
     items: import('@varians/core').Item[];
+    /** The place of its first item among the items of the whole text, and that after its last. */
+    from: number;
+    to: number;
     pageId: string | null;
     read: string;
     written: string;

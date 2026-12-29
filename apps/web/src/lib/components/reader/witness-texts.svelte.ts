@@ -8,6 +8,9 @@ import type { Item, Unit } from '@varians/core';
 
 export interface WitnessRun {
   items: Item[];
+  /** The place of its first item among the items of the whole text, and that after its last. */
+  from: number;
+  to: number;
   pageId: string | null;
   read: string;
   written: string;

@@ -578,6 +578,9 @@
     return site ? witnessTokensAt(site, witnessTextId) : [];
   });
 
+  /** Of a variant of the order of segments, those it concerns: they are lit in the witness as in the text. */
+  const witnessSegments = $derived(active ? (placeOf(orders, active)?.segments ?? []) : []);
+
   // The caret and the site
 
   /** The words selected are those a step or a move went to, and not a word the editor chose. */
@@ -1806,8 +1809,10 @@
           <WitnessPane
             {sigla}
             segmentIds={shownWithUnprinted}
+            caretSegment={caretSegment ?? centreOfActive()}
             {labelOf}
             highlightTokenIds={witnessHighlight}
+            highlightSegmentIds={witnessSegments}
             bind:selected={witnessSiglum}
             bind:mode={witnessMode}
             onpick={pickWitnessWord}

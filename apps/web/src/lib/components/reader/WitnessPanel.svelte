@@ -2,12 +2,14 @@
   /**
    * The witnesses beside the text: the conspectus siglorum (each siglum, its
    * witness and description, where it is absent), and the text of the chosen
-   * witness for the segments on screen, with the words of the open entry lit.
+   * witness for the segments on screen, in the order the witness has them,
+   * with the words of the open entry lit.
    */
   import X from '@lucide/svelte/icons/x';
   import type { Item } from '@varians/core';
   import { Select, Spinner } from '$lib/components/ui';
   import { absentRanges, formatRanges } from '$lib/reader/lines';
+  import { witnessRows } from '$lib/reader/witness-rows';
   import { gapSign, LEIDEN_SIGLA, printLine, type Printed } from '$lib/reader/marks';
   import type { ReaderSiglum } from '$lib/reader/types';
   import { reader as r } from '$lib/strings/reader';
@@ -63,6 +65,10 @@
   $effect(() => {
     if (transcriptionId && segmentIds.length) void texts.load(transcriptionId, segmentIds);
   });
+
+  const rows = $derived(
+    transcriptionId ? witnessRows(segmentIds, (id) => texts.get(transcriptionId, id)?.runs) : [],
+  );
 
   /** A run's items split at line breaks into printed pieces; page breaks are marked as well. */
   function printRun(items: Item[]): { pieces: Printed[]; brk: 'line' | 'page' | null }[] {
@@ -192,17 +198,22 @@
         <p class="text-sm text-ink-muted">{r.panels.nothingOnScreen}</p>
       {:else}
         {#if texts.failed}<p class="mb-2 text-sm text-danger">{r.panels.failed}</p>{/if}
-        {#each segmentIds as segmentId (segmentId)}
-          {@const segment = texts.get(transcriptionId, segmentId)}
+        {#each rows as { key, segmentId, parts } (key)}
+          {#if parts[0]?.apart}
+            <!-- Other text of the witness stands here. -->
+            <div class="witness-segment">
+              <span class="witness-label"></span><span class="sep">…</span>
+            </div>
+          {/if}
           <div class="witness-segment">
             <span class="witness-label">{labelOf[segmentId] ?? ''}</span>
             <div class="min-w-0 flex-1 font-serif text-ink" dir="auto">
-              {#if !segment}
+              {#if !texts.has(transcriptionId, segmentId)}
                 <Spinner size="sm" class="text-ink-muted" />
-              {:else if segment.runs.length === 0}
+              {:else if parts.length === 0}
                 <span class="font-sans text-xs text-ink-muted italic">{r.panels.absent}</span>
               {:else}
-                {#each segment.runs as run, k (k)}{#if k > 0}<span class="sep">
+                {#each parts as { run }, k (k)}{#if k > 0}<span class="sep">
                       …
                     </span>{/if}{#each printRun(run.items) as line, l (l)}{#if line.brk === 'line' && l > 0}<span
                         class="sep"
