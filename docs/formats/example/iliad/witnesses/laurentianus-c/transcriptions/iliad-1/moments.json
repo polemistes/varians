@@ -2,12 +2,12 @@
   "$schema": "https://varians.eu/formats/2/moments.schema.json",
   "moments": [
     {
-      "id": "01MB0WAMCGNQPQYP13QTDKTPDD",
+      "id": "01MB0Y4GYTH406A7ZRS76WKKCY",
       "version": 1,
       "name": "Version 1 (2026-12-29)",
       "kind": "published",
-      "personId": "01MB0WAM5QDFJZR4H613A7SEVP",
-      "at": "2026-12-29T12:27:43.887Z"
+      "personId": "01MB0Y4GNSFBBM98C0F2MBFBNY",
+      "at": "2026-12-29T12:59:20.920Z"
     }
   ]
 }

@@ -1,6 +1,6 @@
 {
   "$schema": "https://varians.eu/formats/2/witness.schema.json",
-  "id": "01MB0WAMAA6ZFVYMPP4SCKVS2J",
+  "id": "01MB0Y4GVZ7E8JZ7APE35S55R6",
   "slug": "townleianus-t",
   "siglum": "T",
   "name": "Townleianus",
@@ -22,14 +22,14 @@
   "iiifManifest": null,
   "imageRights": null,
   "imageAttribution": null,
-  "createdBy": "01MB0WAM5QDFJZR4H613A7SEVP",
-  "createdAt": "2026-12-29T12:27:43.818Z",
-  "updatedAt": "2026-12-29T12:27:43.818Z",
+  "createdBy": "01MB0Y4GNSFBBM98C0F2MBFBNY",
+  "createdAt": "2026-12-29T12:59:20.831Z",
+  "updatedAt": "2026-12-29T12:59:20.831Z",
   "maintainers": [
     {
-      "id": "01MB0WAM5QDFJZR4H613A7SEVP",
+      "id": "01MB0Y4GNSFBBM98C0F2MBFBNY",
       "name": "Example Editor",
-      "since": "2026-12-29T12:27:43.821Z"
+      "since": "2026-12-29T12:59:20.834Z"
     }
   ],
   "mergedIds": []

@@ -1,6 +1,6 @@
 {
   "$schema": "https://varians.eu/formats/2/witness.schema.json",
-  "id": "01MB0WAM8TJRMRW1B69GYP6RQ0",
+  "id": "01MB0Y4GSHD5487SC4DC3H41MR",
   "slug": "venetus-b",
   "siglum": "B",
   "name": "Venetus B",
@@ -22,14 +22,14 @@
   "iiifManifest": null,
   "imageRights": null,
   "imageAttribution": null,
-  "createdBy": "01MB0WAM5QDFJZR4H613A7SEVP",
-  "createdAt": "2026-12-29T12:27:43.770Z",
-  "updatedAt": "2026-12-29T12:27:43.770Z",
+  "createdBy": "01MB0Y4GNSFBBM98C0F2MBFBNY",
+  "createdAt": "2026-12-29T12:59:20.753Z",
+  "updatedAt": "2026-12-29T12:59:20.753Z",
   "maintainers": [
     {
-      "id": "01MB0WAM5QDFJZR4H613A7SEVP",
+      "id": "01MB0Y4GNSFBBM98C0F2MBFBNY",
       "name": "Example Editor",
-      "since": "2026-12-29T12:27:43.772Z"
+      "since": "2026-12-29T12:59:20.757Z"
     }
   ],
   "mergedIds": []

@@ -2,12 +2,12 @@
   "$schema": "https://varians.eu/formats/2/persons.schema.json",
   "persons": [
     {
-      "id": "01MB0WAM5QDFJZR4H613A7SEVP",
+      "id": "01MB0Y4GNSFBBM98C0F2MBFBNY",
       "name": "Example Editor",
       "orcid": null
     },
     {
-      "id": "01MB0WAM5R7FYM0KDBGFF0K7R3",
+      "id": "01MB0Y4GNVWNDFD1XJMY4NSJNT",
       "name": "Example Collaborator",
       "orcid": null
     }
