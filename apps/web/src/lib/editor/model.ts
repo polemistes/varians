@@ -272,12 +272,31 @@ function tokenIn(stream: Stream, id: Id): Token | undefined {
   return isToken(item) ? item : undefined;
 }
 
-function intentOps(sub: Stream, intent: Intent | undefined): Op[] {
+/**
+ * The operations that make the token `id`, joined to the next, unassigned as
+ * the next is, both being one word: the other half of an unassigned word just
+ * divided (`fresh`) is unassigned with it, and of two words made one, neither
+ * is unless both were.
+ */
+export function joinedAlike(stream: Stream, id: Id, fresh: (id: Id) => boolean): Op[] {
+  const at = stream.items.findIndex((item) => item.id === id);
+  const first = stream.items[at];
+  const next = stream.items.slice(at + 1).find((item) => !isBreak(item));
+  if (!isToken(first) || !isToken(next) || Boolean(first.unassigned) === Boolean(next.unassigned))
+    return [];
+  if (first.unassigned && fresh(next.id))
+    return [{ t: 'set', id: next.id, fields: { unassigned: true } }];
+  const unassigned = first.unassigned ? first : next;
+  return [{ t: 'set', id: unassigned.id, fields: { unassigned: null } }];
+}
+
+function intentOps(sub: Stream, intent: Intent | undefined, known: Map<Id, Item>): Op[] {
   const ops: Op[] = [];
   if (!intent) return ops;
   if (intent.join) {
     const token = tokenIn(sub, intent.join);
     if (token && !token.joinNext) ops.push(setJoin(token, true));
+    ops.push(...joinedAlike(sub, intent.join, (id) => !known.has(id)));
   }
   if (intent.unjoin) {
     const token = tokenIn(sub, intent.unjoin);
@@ -444,7 +463,7 @@ export function reconcileModel(
     sub = applyOps(model.view.stream, ops).stream;
     canonical = undefined;
   }
-  const extra = intentOps(sub, intent);
+  const extra = intentOps(sub, intent, model.byId);
   if (extra.length) {
     sub = applyOps(sub, extra).stream;
     ops = [...ops, ...extra];

@@ -12,6 +12,7 @@ import {
   isBreak,
   isNotTranscribed,
   isToken,
+  isUnassigned,
   shownBreaks,
   variantGroup,
   type Break,
@@ -126,7 +127,10 @@ class ObjectWidget extends WidgetType {
 
   override eq(other: ObjectWidget): boolean {
     return (
-      other.obj.id === this.obj.id && other.obj.type === this.obj.type && other.label === this.label
+      other.obj.id === this.obj.id &&
+      other.obj.type === this.obj.type &&
+      isUnassigned(other.obj) === isUnassigned(this.obj) &&
+      other.label === this.label
     );
   }
 
@@ -135,6 +139,7 @@ class ObjectWidget extends WidgetType {
     span.className = `cm-object cm-object-${this.obj.type}`;
     if (this.obj.type === 'gap' && isNotTranscribed(this.obj.attrs))
       span.classList.add('cm-object-untranscribed');
+    if (isUnassigned(this.obj)) span.classList.add('cm-unassigned');
     span.textContent = this.label;
     span.dataset.id = this.obj.id;
     return span;
@@ -367,7 +372,7 @@ export function buildDecorations(model: Model, perLineDirection: boolean): Decor
     if (Object.keys(attributes).length)
       ranges.push(Decoration.line({ attributes }).range(line.from));
     for (const start of line.starts) {
-      if (start.span === line.first) continue;
+      if (start === line.opens) continue;
       const widget = new SegmentLabelWidget(segmentLabel(model, start.segment), start.span.id);
       ranges.push(Decoration.widget({ widget, side: -1 }).range(start.span.from));
     }
@@ -390,6 +395,7 @@ export function buildDecorations(model: Model, perLineDirection: boolean): Decor
     if (!isToken(item) || span.to <= span.from) continue;
     const classes = ['cm-token'];
     if (item.unchecked) classes.push('cm-unchecked');
+    if (item.unassigned) classes.push('cm-unassigned');
     if (item.joinNext) classes.push('cm-joined');
     if (shown.hyphens.has(item.id))
       ranges.push(Decoration.widget({ widget: new HyphenWidget(), side: 1 }).range(span.to));

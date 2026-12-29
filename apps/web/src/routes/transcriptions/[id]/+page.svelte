@@ -8,7 +8,7 @@
    */
   import { onMount, tick as nextTick, untrack } from 'svelte';
   import { beforeNavigate, replaceState } from '$app/navigation';
-  import type { Id, Token } from '@varians/core';
+  import { startPlace, type Id, type Token } from '@varians/core';
   import TextEditor from '$lib/components/editor/TextEditor.svelte';
   import { Splitter } from '$lib/components/ui';
   import { PaneSize } from '$lib/layout/pane-size.svelte';
@@ -133,20 +133,8 @@
     const first = wb.selection.ids[0] ?? wb.selection.caret;
     if (!first) return;
     const lines = selectedLines(wb.pageStream, wb.selection.ids);
-    if (lines.length > 1) {
-      requestSegment(lines[0]!, currentLabel(lines[0]!), lines);
-      return;
-    }
-    const item = wb.stream.items.find((i) => i.id === first);
-    const start = item && item.kind !== 'break' ? item.segment : undefined;
-    requestSegment(
-      first,
-      start
-        ? start.segmentId === null
-          ? null
-          : (wb.segmentLabels[start.segmentId] ?? null)
-        : null,
-    );
+    if (lines.length > 1) requestSegment(lines[0]!, currentLabel(lines[0]!), lines);
+    else requestSegment(first, null);
   }
 
   // The zones of the page shown, for the facsimile and the unmapped count.
@@ -201,9 +189,12 @@
     remeasure();
   }
 
+  /** Ask for the segment that begins at a word: at the place its start stands, unassigned words left out. */
   function requestSegment(tokenId: Id, current: string | null, lines?: Id[]) {
     if (!wb.canEdit || wb.view === WHOLE) return;
-    segmentRequest = { tokenId, current, lines };
+    const index = wb.stream.items.findIndex((item) => item.id === tokenId);
+    const place = index < 0 ? tokenId : wb.stream.items[startPlace(wb.stream, index)]!.id;
+    segmentRequest = { tokenId: place, current: current ?? currentLabel(place), lines };
   }
 
   /** The label of the segment that begins at a word, null where text of no segment begins there. */
@@ -401,6 +392,7 @@
             onselection={selection}
             ontokenhover={(id) => (wb.hoveredToken = id)}
             onrequestsegment={requestSegment}
+            onunassign={() => wb.toggleUnassigned()}
             oncut={(cut) => wb.editorCut(cut)}
             oncopy={() => wb.editorCopy()}
             onpaste={(text) => wb.editorPaste(text)}
@@ -417,6 +409,7 @@
             onvariant={openVariant}
             oncorrection={openCorrection}
             onsegment={segmentOfSelection}
+            onunassign={() => wb.toggleUnassigned()}
           />
           <SegmentPopover
             {wb}

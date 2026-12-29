@@ -212,7 +212,12 @@
                       </span>{:else if line.brk === 'page'}<span class="sep" aria-hidden="true">
                         ‖
                       </span>{/if}{#each line.pieces as piece (piece.id)}{#if piece.space}{' '}{/if}{#if piece.kind === 'token'}{piece.before}<span
-                          class={['ww', lit.has(piece.id) && 'lit']}
+                          class={[
+                            'ww',
+                            lit.has(piece.id) && 'lit',
+                            piece.unassigned && 'unassigned',
+                          ]}
+                          title={piece.unassigned ? r.text.unassigned : undefined}
                           data-witness-token={piece.id}
                           >{#each piece.parts as part, p (p)}{#if part.struck}<s>{part.text}</s
                               >{:else}{part.text}{/if}{/each}</span
@@ -360,6 +365,11 @@
   .ww {
     border-radius: 0.15em;
     transition: background-color 120ms ease-out;
+  }
+
+  /* What the witness has beside its text, such as the name of a speaker. */
+  .unassigned {
+    color: var(--color-ink-unassigned);
   }
 
   .lit {

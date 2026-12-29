@@ -29,7 +29,9 @@ import {
   type Scheme,
   type Stream,
   type Token,
+  type Word,
   type ZoneGeometry,
+  words,
 } from '@varians/core';
 import { DEFAULT_MAX_UPLOAD_BYTES } from '$lib/components/pages/files';
 import type { PageView, WitnessPagesData } from '$lib/components/pages/types';
@@ -75,6 +77,7 @@ import {
   type WitnessPage,
 } from '$lib/workbench/pages';
 import type { SegmentInfo } from '$lib/workbench/segments';
+import { allUnassigned, unassignOps, wholeWords } from '$lib/workbench/unassigned';
 import { lineCount } from '$lib/workbench/view';
 import { workbench as t } from '$lib/strings/workbench';
 
@@ -797,6 +800,46 @@ export class Workbench {
     if (view === null || view === UNPLACED) return t.pages.unplaced;
     if (view === WHOLE) return t.pages.whole;
     return this.pageLabels[view] ?? '';
+  }
+
+  // Unassigning words
+
+  /** The words Unassign is for: those selected, else the one before the caret, whole. */
+  unassignTargets(): Id[] {
+    return wholeWords(this.stream, this.api?.selectedWords() ?? []);
+  }
+
+  /** Whether the selected words are all unassigned already. */
+  selectionUnassigned(): boolean {
+    return allUnassigned(this.stream, this.unassignTargets());
+  }
+
+  /**
+   * Unassign: the selected words, or the one before the caret, belong to no
+   * segment, and the one around them runs on. Where they are all unassigned
+   * already they are given back to the segment they stand in.
+   */
+  toggleUnassigned(): boolean {
+    if (!this.canEdit || this.view === WHOLE) return false;
+    const ids = this.unassignTargets();
+    if (ids.length === 0) return false;
+    return this.setUnassigned(ids, !allUnassigned(this.stream, ids));
+  }
+
+  /** Unassign words, or assign them again, as one step the undo takes back; and say so. */
+  setUnassigned(ids: Id[], unassign: boolean): boolean {
+    const ops = unassignOps(this.stream, ids, unassign);
+    if (ops.length === 0 || !this.api?.applyFields(ops)) return false;
+    const changed = new Set(ops.flatMap((op) => (op.t === 'set' ? [op.id] : [])));
+    const named = words(this.stream).filter((word) => word.tokens.some((t) => changed.has(t.id)));
+    const only = named.length === 1 ? this.shownWord(named[0]!) : null;
+    this.say(t.unassign.done(only, Math.max(named.length, 1), unassign));
+    return true;
+  }
+
+  /** A word as the text shows it, in the form shown. */
+  private shownWord(word: Word): string {
+    return this.editorForm === 'written' ? word.form : word.norm;
   }
 
   // Moving text (C5, C6)

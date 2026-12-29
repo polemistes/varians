@@ -5,7 +5,7 @@
  */
 
 import type { Break, Id, Item, SegmentStart } from '@varians/core';
-import { segmentStartOf } from '@varians/core';
+import { isUnassigned, segmentStartOf } from '@varians/core';
 import type { Ledger, Span } from './bridge.ts';
 
 export interface SegmentStartAt {
@@ -22,6 +22,8 @@ export interface LineInfo {
   first: Span | null;
   /** The segment runs beginning on the line, in order. */
   starts: SegmentStartAt[];
+  /** The one of them the line begins with: at its first item, unassigned words before it passed over. */
+  opens: SegmentStartAt | null;
   /** The line's number within its page, from 1. */
   numberInPage: number;
 }
@@ -36,7 +38,16 @@ export function lineIndex(ledger: Ledger, byId: Map<Id, Item>): LineInfo[] {
   const spans = ledger.spans;
   for (let pos = 0; pos <= text.length; pos++) {
     if (pos < text.length && text[pos] !== '\n') continue;
-    const line: LineInfo = { from, to: pos, opener, first: null, starts: [], numberInPage };
+    const line: LineInfo = {
+      from,
+      to: pos,
+      opener,
+      first: null,
+      starts: [],
+      opens: null,
+      numberInPage,
+    };
+    let opening = true;
     while (s < spans.length && spans[s]!.from < pos) {
       const span = spans[s]!;
       if (span.kind !== 'break') {
@@ -44,6 +55,8 @@ export function lineIndex(ledger: Ledger, byId: Map<Id, Item>): LineInfo[] {
         const item = byId.get(span.id);
         const segment = item ? segmentStartOf(item) : undefined;
         if (segment) line.starts.push({ span, segment });
+        if (segment && opening) line.opens = line.starts.at(-1)!;
+        if (!isUnassigned(item)) opening = false;
       }
       s++;
     }

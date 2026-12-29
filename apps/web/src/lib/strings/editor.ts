@@ -149,6 +149,7 @@ export const editor = {
     nextPage: 'Next Page of the Witness',
     loading: 'Loading…',
     pick: 'Adopt This Witness Here',
+    unassigned: 'Unassigned: in no segment, and not compared',
   },
   workspace: {
     witnesses: 'Witnesses',

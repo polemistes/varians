@@ -211,6 +211,22 @@ export const workbench = {
     correctionTitle: 'Say which hand made the selected deletion or addition, and at which stage',
     segment: 'Segment…',
     segmentTitle: 'Set the segment that begins at the first selected word',
+    unassign: 'Unassign',
+    unassignTitle:
+      'Take the selected words out of their segment: they are not compared, nor copied into an edition (Alt+L)',
+    assignTitle: 'Unassigned. Click to give the words back to the segment they stand in (Alt+L)',
+  },
+
+  /** What the status line says when words were unassigned, or assigned again. */
+  unassign: {
+    /** `word` where one word was changed, else null and how many were. */
+    done: (word: string | null, n: number, unassigned: boolean) => {
+      const what = word ?? plural(n, 'word', 'words');
+      const are = word !== null || n === 1 ? 'is' : 'are';
+      return unassigned
+        ? `${what} ${are} unassigned.`
+        : `${what} ${are} assigned to ${word !== null || n === 1 ? 'its' : 'their'} segment again.`;
+    },
   },
 
   /** The hand of a correction or a noted variant. */

@@ -48,7 +48,8 @@ export const editorStrings = {
   writtenForm: 'diplomatic',
   unchecked: 'normalized form unchecked',
   joined: 'one word with the next line',
-  unassigned: 'unassigned',
+  /** An unassigned word, in its tooltip. */
+  unassigned: 'unassigned: in no segment, and not compared',
   /** Gutter label of a run that names no segment. */
   unassignedShort: '–',
   gapUnknown: '[...]',

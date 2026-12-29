@@ -26,6 +26,24 @@ export function tokenSpanAt(ledger: Ledger, pos: number): Span | undefined {
   return ending ?? starting;
 }
 
+/**
+ * The word a command typed at the caret is for: the one the caret stands in,
+ * else the last before it on its line, which a space may follow, else the one
+ * the caret stands at the beginning of.
+ */
+export function wordBefore(ledger: Ledger, pos: number): Span | undefined {
+  let before: Span | undefined;
+  for (const span of ledger.spans) {
+    if (span.from >= pos) {
+      if (before || span.kind !== 'token' || span.from > pos) break;
+      return span;
+    }
+    if (span.kind === 'break') before = undefined;
+    else if (span.kind === 'token') before = span;
+  }
+  return before;
+}
+
 export function tokenAt(ledger: Ledger, byId: Map<Id, Item>, pos: number): Token | null {
   const span = tokenSpanAt(ledger, pos);
   const token = span ? byId.get(span.id) : undefined;

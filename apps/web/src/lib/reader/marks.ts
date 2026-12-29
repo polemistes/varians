@@ -64,6 +64,8 @@ export type Printed =
       after: string;
       /** The word is divided by the end of the line: a hyphen is drawn after it, and is not part of its text. */
       hyphen: boolean;
+      /** A witness's word that is not part of its text, such as the name of a speaker. */
+      unassigned?: boolean;
     })
   | (Spaced & { kind: 'lacuna'; text: string; extent: string | null })
   | (Spaced & {
@@ -233,6 +235,7 @@ export function printLine(
         parts: tokenParts(item, sigla, form),
         after,
         hyphen: hyphen && i === items.length - 1 && item.joinNext === true,
+        ...(item.unassigned ? { unassigned: true } : {}),
       });
       joinNext = item.joinNext === true;
       return;

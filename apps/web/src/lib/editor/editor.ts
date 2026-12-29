@@ -59,7 +59,7 @@ import {
 } from '@varians/core';
 import { editor as editorText } from '../strings/editor.ts';
 import { minimalChange } from './align.ts';
-import { setJoin, spanOf, type Form } from './bridge.ts';
+import { setJoin, spanOf, spansIn, type Form } from './bridge.ts';
 import {
   linesOf,
   objectLabel,
@@ -103,10 +103,17 @@ import {
   setMarginMarks,
   type MarginMark,
 } from './margin.ts';
-import { buildModel, type Model, type ModelOptions } from './model.ts';
+import { buildModel, joinedAlike, type Model, type ModelOptions } from './model.ts';
 import { hiddenBreakAt, lineationIn, markLineation, paragraphAt } from './paragraphs.ts';
 import { breakAt, breakPreview, setBreakPreview, type BreakPreview } from './preview.ts';
-import { insertionOps, planInsertion, selectionTokens, tokenAt, tokenSpanAt } from './selection.ts';
+import {
+  insertionOps,
+  planInsertion,
+  selectionTokens,
+  tokenAt,
+  tokenSpanAt,
+  wordBefore,
+} from './selection.ts';
 import {
   editIntent,
   modelEdit,
@@ -154,6 +161,8 @@ export interface EditorCallbacks {
   ontokenhover?: (tokenId: Id | null) => void;
   /** The user asked to set or change the segment that begins at this token; `current` is the label shown there. */
   onrequestsegment?: (tokenId: Id, current: string | null) => void;
+  /** Alt+L: the selected words are to be unassigned, or assigned again. Without it the key is not the parent's. */
+  onunassign?: () => void;
   /** Text is about to be cut: what it takes. The cut itself goes on as usual. */
   oncut?: (cut: CutRecord) => void;
   /** Text was copied. */
@@ -246,6 +255,16 @@ export interface EditorApi {
   focus(): void;
   tokenAtCaret(): Id | null;
   selectedTokens(): Id[];
+  /**
+   * The words and gaps selected; with nothing selected, the word before the
+   * caret on its line, or the one the caret stands in or begins.
+   */
+  selectedWords(): Id[];
+  /**
+   * Apply operations that change nothing of the text shown (which segment a
+   * word belongs to), as one step the undo history takes back.
+   */
+  applyFields(ops: Op[]): boolean;
   /** Text is selected, not only a caret placed. */
   hasRange(): boolean;
   undo(): boolean;
@@ -330,8 +349,8 @@ class LabelMarker extends GutterMarker {
 }
 
 /**
- * The segment run that gives a line its gutter label: at its first item,
- * else, on a page's first line, the segment running into the page (muted),
+ * The segment run that gives a line its gutter label: at its first item
+ * (unassigned words before it passed over), else, on a page's first line, the segment running into the page (muted),
  * else the first run beginning on the line.
  */
 export function lineLabel(
@@ -340,7 +359,7 @@ export function lineLabel(
 ): { tokenId: Id; label: string; running: boolean } | null {
   const info = lineAt(linesOf(model), line.from);
   if (!info) return null;
-  const own = info.starts.find((s) => s.span === info.first);
+  const own = info.opens;
   if (!own && info.from === 0 && model.inherited && info.first) {
     return { tokenId: info.first.id, label: segmentLabel(model, model.inherited), running: true };
   }
@@ -426,6 +445,7 @@ export function tooltipRows(
     }
     if (item.unchecked) rows.push([editorStrings.unchecked, '']);
     if (item.joinNext) rows.push([editorStrings.joined, '']);
+    if (item.unassigned) rows.push([editorStrings.unassigned, '']);
   } else if (item.kind === 'object' && item.type === 'gap' && isNotTranscribed(item.attrs)) {
     // Its reason and the words EpiDoc gives it are what the row's label already says.
     const { reason: _reason, desc, ...rest } = item.attrs ?? {};
@@ -638,6 +658,14 @@ export class VariansEditor implements EditorApi {
       bind('Mod-Shift-b', () => this.toggleMark('abbr')),
       bind('Mod-Shift-g', () => this.insertObject('gap', { reason: 'lost' })),
       bind('Mod-Shift-l', () => this.requestSegmentAtCaret()),
+      ...(this.callbacks.onunassign
+        ? [
+            bind('Alt-l', () => {
+              if (!this.props.readonly) this.callbacks.onunassign?.();
+              return true;
+            }),
+          ]
+        : []),
     ];
   }
 
@@ -1143,7 +1171,8 @@ export class VariansEditor implements EditorApi {
       if (isToken(item)) token = item;
     }
     if (!token) return false;
-    return this.edit([setJoin(token, !token.joinNext)]);
+    const alike = token.joinNext ? [] : joinedAlike(model.view.stream, token.id, () => false);
+    return this.edit([setJoin(token, !token.joinNext), ...alike]);
   }
 
   requestSegmentAtCaret(): boolean {
@@ -1277,6 +1306,23 @@ export class VariansEditor implements EditorApi {
   selectedTokens(): Id[] {
     const main = this.view.state.selection.main;
     return selectionTokens(this.model.ledger, main.from, main.to, main.head).tokenIds;
+  }
+
+  selectedWords(): Id[] {
+    const { ledger, byId } = this.model;
+    const main = this.view.state.selection.main;
+    if (!main.empty)
+      return spansIn(ledger, main.from, main.to).flatMap((span) => {
+        const item = byId.get(span.id);
+        return isToken(item) || (item?.kind === 'object' && item.type === 'gap') ? [item.id] : [];
+      });
+    const span = wordBefore(ledger, main.head);
+    return span ? [span.id] : [];
+  }
+
+  applyFields(ops: Op[]): boolean {
+    const shown = ops.every((op) => op.t === 'set' && this.model.byId.has(op.id));
+    return shown ? this.edit(ops) : this.applyWhole(ops);
   }
 
   undo(): boolean {

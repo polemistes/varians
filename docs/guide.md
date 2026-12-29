@@ -226,6 +226,23 @@ Segments are independent of pages. A segment runs on wherever its text runs: fro
 
 A segment is an address and not a unit of the text. It may begin or end inside a line, and a word divided at the end of a line may be divided where one segment ends and the next begins: the word is one word, its first part in the one segment and its second in the other, and it is compared whole.
 
+### Words beside the text
+
+A segment runs from where it begins to where the next one begins, so a name written within a verse is in that verse until it is unassigned. **Unassign**, beside **Segment…** in the toolbar under a selection, or Alt+L, takes the selected words out of their segment, and the segment runs on past them.
+
+It is for what a manuscript has beside the text it carries: the names of speakers in a play, a gloss over a word, a title or a hypothesis within the text, scholia that you do not give to a work of their own. All are written where they stand in the manuscript and unassigned, and Varians does not say which of them they are. Unassigned words are grey. They stay in the transcript, with their features and their boxes on the image, and in its TEI; but they are not compared, no edition has a variant from them, and they stay behind when text is copied into an edition.
+
+- With no words selected, Alt+L is for the word before the caret: type the name, a space, and Alt+L. Before the first word of a verse, press Home and do the same; the number of the verse stays in the margin.
+- The button stands pressed when the selected words are unassigned. Press it again, or Alt+L, and the words are back in the segment they stand in.
+- Text that has no segment yet can be unassigned too. **Segment…** and **Number Lines from Here…** then leave those words out, and a line that has nothing else gets no number. That is why unassigned words are grey, and text you have not assigned yet is not.
+- A word you type beside an unassigned one is in the segment, and black.
+
+If an edition shows a variant wherever a speaker's name stands, one of the transcripts has the names in its segments: unassign them there, and the variants go.
+
+In some texts the names of speakers are part of the text, as in a modern play. Then leave them in their segments, and they are compared like any other words.
+
+The speakers of an edition are its editors' own, put in with **Insert** in the edition editor (see _The editor_ under The edition), whatever the witnesses have.
+
 ### Mapping words to the image
 
 Words are mapped on their own page: in Staging and in the whole text the mapping tools are greyed. The line between the text and the side pane can be dragged, to give the image or the text more room. In the **Facsimile** pane, the words you select or point at in the text light up on the image (the caret alone lights nothing), and pointing at a mapped region shows its box and lights its words in the text. Other boxes are not drawn, so the page stays readable; **Show all boxes** draws them all, and your browser remembers the choice.
@@ -496,6 +513,7 @@ In the workbench:
 | Ctrl+Shift+B               | abbreviation                         |
 | Ctrl+Shift+G               | gap (text lost or illegible)         |
 | Ctrl+Shift+L               | segment label at the caret           |
+| Alt+L                      | unassign the words, or assign again  |
 | Alt+Page Down, Alt+Page Up | next or previous page, Staging first |
 | Ctrl+X, then Ctrl+V        | move the selected words to the caret |
 | Enter                      | new line                             |

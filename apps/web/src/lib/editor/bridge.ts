@@ -273,6 +273,12 @@ export function reconcile(
           else delete token.joinNext;
           setOps.push(setJoin(token, last.joinNext === true));
         }
+        // An unassigned word run together with one of the text is a word of the text.
+        if (token.unassigned && parts.some((part) => !part.unassigned)) {
+          token = { ...token };
+          delete token.unassigned;
+          setOps.push({ t: 'set', id: token.id, fields: { unassigned: null } });
+        }
         item = token;
       }
       push(item, slot);

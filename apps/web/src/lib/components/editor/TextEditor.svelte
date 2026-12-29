@@ -40,6 +40,8 @@
     onselection?: (tokenIds: Id[], caretTokenId: Id | null) => void;
     ontokenhover?: (tokenId: Id | null) => void;
     onrequestsegment?: (tokenId: Id, current: string | null) => void;
+    /** Alt+L, for a transcript: the selected words are to be unassigned, or assigned again. */
+    onunassign?: () => void;
     oncut?: (cut: CutRecord) => void;
     oncopy?: () => void;
     /** True when the parent put the pasted text in itself. */
@@ -70,6 +72,7 @@
     onselection,
     ontokenhover,
     onrequestsegment,
+    onunassign,
     oncut,
     oncopy,
     onpaste,
@@ -106,6 +109,7 @@
         onselection: (ids, caret) => onselection?.(ids, caret),
         ontokenhover: (id) => ontokenhover?.(id),
         onrequestsegment: (id, current) => onrequestsegment?.(id, current),
+        ...(onunassign ? { onunassign: () => onunassign() } : {}),
         oncut: (cut) => oncut?.(cut),
         oncopy: () => oncopy?.(),
         onpaste: (text) => onpaste?.(text) ?? false,
@@ -410,6 +414,11 @@
     text-decoration-color: color-mix(in srgb, var(--_muted) 55%, transparent);
     text-decoration-thickness: from-font;
     text-underline-offset: 0.3em;
+  }
+
+  /* A word of no segment, which is not compared: grey, where text not yet assigned is as black as any. */
+  .varians-editor :global(.cm-unassigned) {
+    color: var(--color-ink-unassigned, #76716a);
   }
 
   .varians-editor :global(.cm-join-hyphen) {

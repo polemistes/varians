@@ -336,7 +336,16 @@
               {#each segment.runs as run, r (r)}
                 {#if r > 0}<span class="font-sans text-xs text-ink-muted"> … </span>{/if}
                 {#each run.items as item, i (item.id)}
-                  {#if item.kind === 'token'}
+                  {#if item.kind === 'token' && item.unassigned}
+                    <!-- Beside the text, and no reading to adopt: shown where it stands, and lit on the image. -->
+                    <span
+                      class="px-0.5 text-ink-unassigned"
+                      title={s.witness.unassigned}
+                      role="presentation"
+                      onmouseenter={() => onhover?.(item.id)}
+                      onmouseleave={() => onhover?.(null)}>{shown(item)}</span
+                    >{#if !item.joinNext}{' '}{/if}
+                  {:else if item.kind === 'token'}
                     <button
                       type="button"
                       class={[

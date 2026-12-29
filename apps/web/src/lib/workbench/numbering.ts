@@ -4,12 +4,24 @@
  * first word. Pure: which tokens, which labels, which operations.
  */
 
-import { isBreak, isToken, lines, type Id, type Op, type Stream } from '@varians/core';
+import {
+  isBreak,
+  isToken,
+  isUnassigned,
+  lines,
+  startPlace,
+  type Id,
+  type Op,
+  type Stream,
+} from '@varians/core';
 import { segmentOp } from './segments.ts';
 
 /**
- * The first token of each line, from the line holding `fromItemId` to the
- * end of `stream` (a page), at most `count` of them. Lines without words are
+ * Where a segment begins with each line, from the line holding `fromItemId` to the
+ * end of `stream` (a page), at most `count` of them: at the line's first
+ * token. Unassigned words are left out: a line that has nothing else is
+ * passed over, and in another one that stands before the first word of the
+ * text only carries the start for it (`startPlace`). Lines without words are
  * passed over, and so is a line whose first word continues a word divided
  * at the previous line's end: a segment cannot begin inside a word.
  */
@@ -28,8 +40,8 @@ export function lineStarts(stream: Stream, fromItemId: Id, count?: number): Id[]
     let first: Id | null = null;
     for (let i = line.from; i < line.to; i++) {
       const item = stream.items[i]!;
-      if (isToken(item)) {
-        first = continuesWord(stream, i) ? null : item.id;
+      if (isToken(item) && !isUnassigned(item)) {
+        first = continuesWord(stream, i) ? null : stream.items[startPlace(stream, i)]!.id;
         break;
       }
     }

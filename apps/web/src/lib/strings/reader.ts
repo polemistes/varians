@@ -82,6 +82,7 @@ export const reader = {
     lacuna: 'Lacuna',
     lacunaOf: (extent: string) => `Lacuna: ${extent}`,
     notTranscribed: 'Not transcribed',
+    unassigned: 'Beside the text: in no segment, and not compared',
     gap: 'Text lost',
     gapOf: (quantity: number, unit: string) => `Text lost: about ${quantity} ${unit}`,
     space: 'Blank space',

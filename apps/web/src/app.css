@@ -265,6 +265,8 @@
   --color-ink: #211f1b;
   --color-ink-soft: #5d584f;
   --color-ink-muted: #8d877c;
+  /* Unassigned words of a transcript: told from the ink at a glance, and read as easily. */
+  --color-ink-unassigned: #76716a;
   --color-accent: #2d4b86;
   --color-accent-hover: #24407a;
   --color-accent-ink: #ffffff;
@@ -339,6 +341,7 @@
     --color-ink: #e9e5dd;
     --color-ink-soft: #b3ada2;
     --color-ink-muted: #817b70;
+    --color-ink-unassigned: #928c81;
     --color-accent: #93aadb;
     --color-accent-hover: #a8bbe4;
     --color-accent-ink: #121a2c;
@@ -364,6 +367,7 @@
   --color-ink: #e9e5dd;
   --color-ink-soft: #b3ada2;
   --color-ink-muted: #817b70;
+  --color-ink-unassigned: #928c81;
   --color-accent: #93aadb;
   --color-accent-hover: #a8bbe4;
   --color-accent-ink: #121a2c;

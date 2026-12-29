@@ -31,6 +31,8 @@
     oncorrection: () => void;
     /** Set the segment that begins at the first selected word. */
     onsegment: () => void;
+    /** Unassign the selected words, or, where they are all unassigned, assign them again. */
+    onunassign: () => void;
   }
 
   let {
@@ -42,6 +44,7 @@
     onvariant,
     oncorrection,
     onsegment,
+    onunassign,
   }: Props = $props();
 
   /** The places the words can go, besides the proposed page: Staging and every other page. */
@@ -107,6 +110,13 @@
     void wb.stream;
     void wb.selection;
     return wb.api?.correctionAtSelection() ?? null;
+  });
+
+  /** The selected words are all unassigned: the button stands pressed, and gives them back. */
+  const unassigned = $derived.by(() => {
+    void tick;
+    void wb.selection;
+    return wb.selectionUnassigned();
   });
 
   function removeVariant() {
@@ -189,6 +199,14 @@
       >
       <button
         type="button"
+        class="wb-tool"
+        aria-pressed={unassigned}
+        title={unassigned ? t.toolbar.assignTitle : t.toolbar.unassignTitle}
+        onpointerdown={keepFocus}
+        onclick={onunassign}>{t.toolbar.unassign}</button
+      >
+      <button
+        type="button"
         class="wb-tool disabled:opacity-50"
         title={wb.onPage ? t.toolbar.mapTitle : t.move.notMappable}
         disabled={!wb.onPage}
@@ -257,5 +275,10 @@
 
   .wb-tool:hover {
     background: color-mix(in srgb, var(--color-accent) 10%, transparent);
+  }
+
+  .wb-tool[aria-pressed='true'] {
+    background: var(--color-accent-soft);
+    color: var(--color-accent);
   }
 </style>
