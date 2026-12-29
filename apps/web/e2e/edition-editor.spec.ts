@@ -1,0 +1,378 @@
+/**
+ * Working in the edition editor, over verses of a play in two witnesses:
+ *
+ * - V has the verses 40 to 51 in the order of the work, each on its line.
+ * - R has 48 between 45 and 46, names of speakers before three of its verses,
+ *   in no segment, and other words in some of them.
+ *
+ * Every test has an edition of its own, whose text is V's.
+ *
+ * Speakers are put in with one small field, which knows the persons already
+ * used; it changes and removes them too, here or everywhere.
+ */
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { mkdirSync } from 'node:fs';
+import {
+  SCHEME_PRESETS,
+  fromText,
+  isToken,
+  newId,
+  type Item,
+  type Obj,
+  type Stream,
+  type Token,
+} from '@varians/core';
+import {
+  createDatabase,
+  editionSigla,
+  editions,
+  referenceSchemes,
+  transcriptions,
+  users,
+  witnesses,
+  works,
+  type Database,
+} from '@varians/db';
+import { eq, inArray } from 'drizzle-orm';
+import { s } from '../src/lib/strings/en';
+import { editor as ed } from '../src/lib/strings/editor';
+import { replaceContent } from '../src/lib/server/documents/service.ts';
+import { DEFAULT_CONVENTIONS } from '../src/lib/server/seed/sample.ts';
+import { resolveLabels, schemeOfWork } from '../src/lib/server/segments.ts';
+
+const DATABASE_URL = 'postgres://varians@127.0.0.1:54329/varians_test';
+const stamp = Date.now().toString(36);
+const email = `edit-${stamp}@example.org`;
+const password = 'a long enough password';
+const WORK = `edit-work-${stamp}`;
+const SLUGS = ['r', 'v'].map((x) => `edit-${x}-${stamp}`);
+const SHOTS = process.env.SHOTS_DIR ?? 'test-results/shots/edition-editor';
+
+const LINES = [
+  'τί δʼ ἂν γυναῖκες φρόνιμον ἐργασαίατο',
+  'ἢ λαμπρόν αἳ καθήμεθʼ ἐξηνθισμέναι',
+  'κροκωτοφοροῦσαι καὶ κεκαλλωπισμέναι',
+  'καὶ Κιμμερικʼ ὀρθοστάδια καὶ περιβαρίδας',
+  'ταῦτʼ αὐτὰ γάρ τοι κἄσθʼ ἃ σώσειν προσδοκῶ',
+  'τὰ κροκωτίδια καὶ τὰ μύρα καὶ ταὶ περιβαρίδες',
+  'χἤγχουσα καὶ τὰ διαφανῆ χιτώνια',
+  'τίνα δὴ τρόπον ποθʼ ὥστε τῶν νῦν μηδένα',
+  'ἀνδρῶν ἐπʼ ἀλλήλοισιν ἄρασθαι δόρυ',
+  'κροκωτὸν ἄρα νὴ τὼ θεὼ ʼγὼ βάψομαι',
+  'μηδʼ ἀσπίδα λαβεῖν Κιμμερικὸν ἐνδύσομαι',
+  'μηδὲ ξιφίδιον κτήσομαι περιβαρίδας',
+];
+const LABELS = LINES.map((_, k) => String(40 + k));
+/** A verse as R has it. */
+const inR = (line: string) =>
+  line
+    .replace('λαμπρόν', 'λαμπρὸν')
+    .replace('κεκαλλωπισμέναι', 'κεκαλυμμέναι')
+    .replace('σώσειν', 'σῶσαι')
+    .replace('δόρυ', 'ξίφος')
+    .replace('λαβεῖν ', '')
+    .replace('κτήσομαι', 'ἐνθεῖν');
+/** The verses in R's order. */
+const ORDER_OF_R = [0, 1, 2, 3, 4, 5, 8, 6, 7, 9, 10, 11];
+const NAMES_IN_R: Record<number, string> = { 4: 'λυ', 7: 'κα', 9: 'κα' };
+
+let db: Database;
+let pool: ReturnType<typeof createDatabase>['pool'];
+let userId = '';
+let workId = '';
+let segmentOf: Map<string, string>;
+const transcripts: { id: string; witnessId: string; siglum: string }[] = [];
+/** V's words, verse by verse: an edition's are taken from them. */
+const wordsOfV: Token[][] = [];
+
+function verses(order: number[], textOf: (k: number) => string, names: Record<number, string>) {
+  const items: Item[] = [];
+  order.forEach((k, n) => {
+    if (n > 0) items.push({ kind: 'break', id: newId(), type: 'line' });
+    const words = fromText(textOf(k), { lang: 'grc' }).items as Token[];
+    words[0]!.segment = { segmentId: segmentOf.get(LABELS[k]!)! };
+    if (names[k]) items.push({ kind: 'token', id: newId(), form: names[k]!, unassigned: true });
+    items.push(...words);
+  });
+  return items;
+}
+
+/** A draft edition of the verses as V has them, with nothing else in it. */
+async function makeEdition(name: string): Promise<{ id: string; slug: string }> {
+  const [id, slug] = [newId(), `edit-${name}-${stamp}`];
+  const V = transcripts.find((t) => t.siglum === 'V')!;
+  await db.insert(editions).values({
+    id,
+    workId,
+    slug,
+    title: `Lysistrata, ${name}`,
+    editors: ['Editor'],
+    ownerId: userId,
+    conventions: { ...DEFAULT_CONVENTIONS, lineation: 'verse' },
+  });
+  const items: Item[] = LINES.flatMap((_, k) => [
+    ...(k > 0 ? [{ kind: 'break', id: newId(), type: 'line' } as Item] : []),
+    ...wordsOfV[k]!.map((word) => ({
+      ...word,
+      id: newId(),
+      source: { kind: 'witness' as const, transcriptionId: V.id, tokenIds: [word.id] },
+    })),
+  ]);
+  await replaceContent(db, 'edition', id, userId, 0, { items }, 'start');
+  await db.insert(editionSigla).values(
+    transcripts.map((t, position) => ({
+      editionId: id,
+      witnessId: t.witnessId,
+      transcriptionId: t.id,
+      siglum: t.siglum,
+      position,
+    })),
+  );
+  return { id, slug };
+}
+
+test.describe.configure({ mode: 'serial' });
+
+test.beforeAll(async ({ browser }) => {
+  ({ db, pool } = createDatabase(DATABASE_URL));
+  const page = await browser.newPage();
+  await page.goto('/register');
+  await page.getByLabel(s.auth.name).fill('Edition Tester');
+  await page.getByLabel(s.auth.email).fill(email);
+  await page.getByLabel(s.auth.password, { exact: true }).fill(password);
+  await page.getByRole('button', { name: s.auth.registerAction }).click();
+  await page.waitForURL((url) => !url.pathname.startsWith('/register'));
+  await page.close();
+  const [user] = await db.select({ id: users.id }).from(users).where(eq(users.email, email));
+  userId = user!.id;
+  const schemeId = newId();
+  await db.insert(referenceSchemes).values({
+    id: schemeId,
+    name: `Verse ${stamp}`,
+    levels: SCHEME_PRESETS.find((p) => p.scheme.levels.length === 1)!.scheme.levels,
+    createdBy: userId,
+  });
+  workId = newId();
+  await db
+    .insert(works)
+    .values({ id: workId, slug: WORK, title: `Lysistrata ${stamp}`, schemeId, createdBy: userId });
+  const segments = await resolveLabels(db, await schemeOfWork(db, workId), LABELS);
+  segmentOf = new Map([...segments].map(([label, segment]) => [label, segment.id]));
+  for (const [k, siglum] of ['R', 'V'].entries()) {
+    const witnessId = newId();
+    await db.insert(witnesses).values({
+      id: witnessId,
+      slug: SLUGS[k]!,
+      siglum,
+      name: `Codex ${siglum}`,
+      createdBy: userId,
+    });
+    const id = newId();
+    await db
+      .insert(transcriptions)
+      .values({ id, witnessId, name: 'Lysistrata', ownerId: userId, keepsWrittenForm: false });
+    const items =
+      siglum === 'R'
+        ? verses(ORDER_OF_R, (n) => inR(LINES[n]!), NAMES_IN_R)
+        : verses(
+            LINES.map((_, n) => n),
+            (n) => LINES[n]!,
+            {},
+          );
+    await replaceContent(db, 'transcription', id, userId, 0, { items }, 'seed');
+    transcripts.push({ id, witnessId, siglum });
+    if (siglum === 'V') {
+      let verse: Token[] = [];
+      for (const item of items) {
+        if (isToken(item)) verse.push(item);
+        else {
+          wordsOfV.push(verse);
+          verse = [];
+        }
+      }
+      wordsOfV.push(verse);
+    }
+  }
+});
+
+test.afterAll(async () => {
+  await db.delete(works).where(eq(works.slug, WORK));
+  await db.delete(witnesses).where(inArray(witnesses.slug, SLUGS));
+  await db.delete(referenceSchemes).where(eq(referenceSchemes.createdBy, userId));
+  await db.delete(users).where(eq(users.email, email));
+  await pool.end();
+});
+
+async function openEditor(page: Page, edition: { slug: string }) {
+  await page.goto('/login');
+  await page.getByLabel(s.auth.email).fill(email);
+  await page.getByLabel(s.auth.password).fill(password);
+  await page.getByRole('button', { name: s.auth.logInAction }).click();
+  await page.waitForURL((url) => !url.pathname.startsWith('/login'));
+  await page.goto(`/editions/${edition.slug}/edit`);
+  await page.waitForLoadState('networkidle');
+  await expect(page.locator('.cm-content .cm-line')).toHaveCount(LINES.length);
+}
+
+/** The edition's text is saved, and the segments an edit touched are compared again. */
+async function saved(page: Page) {
+  await expect(page.locator('[aria-live=polite]').first()).toHaveText('Saved', { timeout: 15_000 });
+  await expect(page.locator('.apparatus-band [aria-busy=true]')).toHaveCount(0, {
+    timeout: 15_000,
+  });
+}
+
+/** The text of the draft as it is stored, verse by verse: `@` before a speaker. */
+async function stored(id: string): Promise<string[]> {
+  const [row] = await db
+    .select({ content: editions.content })
+    .from(editions)
+    .where(eq(editions.id, id));
+  const labels = new Map([...segmentOf].map(([label, segment]) => [segment, label]));
+  const lines: string[] = [''];
+  for (const item of (row!.content as Stream).items) {
+    if (item.kind === 'break') {
+      lines.push('');
+      continue;
+    }
+    const start = item.segment?.segmentId ? `${labels.get(item.segment.segmentId)}: ` : '';
+    const shown = isToken(item) ? item.form : `@${(item as Obj).text}`;
+    lines[lines.length - 1] += `${lines[lines.length - 1] ? ' ' : ''}${start}${shown}`;
+  }
+  return lines;
+}
+
+/** A picture in the light theme and in the dark. */
+async function shoot(page: Page, name: string) {
+  mkdirSync(SHOTS, { recursive: true });
+  const before = await page.evaluate(() => document.documentElement.dataset.theme);
+  for (const theme of ['light', 'dark'] as const) {
+    await page.evaluate((value) => (document.documentElement.dataset.theme = value), theme);
+    // Windows and menus fade in and out.
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `${SHOTS}/${name}-${theme}.png` });
+  }
+  await page.evaluate((value) => {
+    if (value === undefined) delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = value;
+  }, before);
+}
+
+const word = (page: Page, form: string): Locator =>
+  page.locator('.cm-content .cm-token').getByText(form, { exact: true }).first();
+
+test('a speaker is put in, changed and removed with one small field', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const edition = await makeEdition('speakers');
+  await openEditor(page, edition);
+  const field = page.getByRole('dialog', { name: ed.dialogs.speaker.title });
+  const input = field.getByRole('combobox');
+  const persons = field.getByRole('option');
+  const speakers = page.locator('.cm-object-paratext');
+
+  // Nobody has spoken yet: nothing is proposed, and a name is taken as it is typed.
+  await word(page, 'δʼ').click();
+  await page.keyboard.press('Alt+i');
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue('');
+  await expect(persons).toHaveCount(0);
+  await page.keyboard.type('Καλονίκη');
+  await page.keyboard.press('Enter');
+  await expect(field).toHaveCount(0);
+  await expect(speakers).toHaveText(['Καλονίκη']);
+  // It stands before the word the caret was in, and typing goes on in the text.
+  await expect(page.locator('.cm-content .cm-line').first()).toContainText('τί Καλονίκη δʼ ἂν');
+  await expect(page.locator('.cm-content')).toBeFocused();
+
+  // From the menu the field has the caret too. With the field kept open, a click takes it to the next place.
+  await word(page, 'ταῦτʼ').click();
+  await page.getByRole('button', { name: ed.dialogs.insert.menu, exact: true }).click();
+  await page.getByRole('menuitem', { name: ed.dialogs.insert.speaker }).click();
+  await expect(input).toBeFocused();
+  await expect(persons).toHaveText(['1 Καλονίκη']);
+  await field.getByText(ed.dialogs.speaker.keepOpen).click();
+  await input.click();
+  await page.keyboard.type('Λυσιστράτη');
+  await shoot(page, 'speaker-new');
+  await page.keyboard.press('Enter');
+  await expect(field).toBeVisible();
+  await expect(speakers).toHaveText(['Καλονίκη', 'Λυσιστράτη']);
+
+  // In a dialogue of two, the one who spoke last but one is proposed.
+  await word(page, 'τίνα').click();
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue('Καλονίκη');
+  await expect(persons).toHaveText(['1 Καλονίκη', '2 Λυσιστράτη']);
+  await shoot(page, 'speaker-proposed');
+  await page.keyboard.press('Enter');
+  await expect(speakers).toHaveText(['Καλονίκη', 'Λυσιστράτη', 'Καλονίκη']);
+  // A number takes a person, and letters narrow the list whatever their accents and capitals.
+  await word(page, 'ἀνδρῶν').click();
+  await expect(input).toHaveValue('Λυσιστράτη');
+  await page.keyboard.press('2');
+  await expect(speakers).toHaveCount(4);
+  await word(page, 'κροκωτὸν').click();
+  await expect(input).toHaveValue('Καλονίκη');
+  await page.keyboard.type('κα');
+  await expect(persons).toHaveText(['1 Καλονίκη', `${ed.dialogs.speaker.fresh} κα`]);
+  await page.keyboard.press('Enter');
+  await expect(speakers.last()).toHaveText('Καλονίκη');
+  // Ctrl+Z in the field, with nothing typed, is the text's.
+  await page.keyboard.press('Control+z');
+  await expect(speakers).toHaveCount(4);
+  await expect(input).toBeFocused();
+  await page.keyboard.press('Control+Shift+z');
+  await expect(speakers).toHaveCount(5);
+  await page.keyboard.press('Escape');
+  await expect(field).toHaveCount(0);
+  // Each number stands in the margin, once.
+  await expect(page.locator('.cm-segment-label')).toHaveText(LABELS);
+  await expect(page.locator('.cm-segment-inline')).toHaveCount(0);
+
+  // A click on a speaker opens the field to change it, here or everywhere, or to remove it.
+  await speakers.first().click();
+  await expect(input).toHaveValue('Καλονίκη');
+  await expect(field.getByText(ed.dialogs.speaker.keepOpen)).toBeVisible();
+  await field.getByLabel(ed.dialogs.speaker.everywhere(3)).check();
+  await input.fill('Καλονίκα');
+  await shoot(page, 'speaker-change');
+  await field.getByRole('option', { name: 'Καλονίκα' }).click();
+  // The field was kept open, and stands on the speaker.
+  await expect(speakers).toHaveText([
+    'Καλονίκα',
+    'Λυσιστράτη',
+    'Καλονίκα',
+    'Λυσιστράτη',
+    'Καλονίκα',
+  ]);
+  await field.getByText(ed.dialogs.speaker.keepOpen).click();
+  await input.press('Escape');
+  await speakers.first().click();
+  await field.getByRole('button', { name: ed.dialogs.speaker.remove, exact: true }).click();
+  await expect(field).toHaveCount(0);
+  await expect(speakers).toHaveCount(4);
+
+  // A selected word gives way to the speaker; one a step went to does not.
+  await word(page, 'χἤγχουσα').dblclick();
+  await page.keyboard.press('Alt+i');
+  await expect(field.getByText(`${ed.dialogs.speaker.instead} χἤγχουσα`)).toBeVisible();
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await shoot(page, 'speaker-instead-1024');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  // One person alone has spoken before: nobody is proposed.
+  await expect(input).toHaveValue('');
+  await page.keyboard.press('2');
+  await expect(word(page, 'χἤγχουσα')).toHaveCount(0);
+  await saved(page);
+  const text = await stored(edition.id);
+  expect(text[4]).toBe('44: @Λυσιστράτη ταῦτʼ αὐτὰ γάρ τοι κἄσθʼ ἃ σώσειν προσδοκῶ');
+  expect(text[6]).toBe('46: @Καλονίκα καὶ τὰ διαφανῆ χιτώνια');
+  expect(text[7]).toBe('47: @Καλονίκα τίνα δὴ τρόπον ποθʼ ὥστε τῶν νῦν μηδένα');
+  await page.locator('.apparatus-band').getByText('κεκαλλωπισμέναι').first().click();
+  await page.keyboard.press('Alt+i');
+  await expect(field).toBeVisible();
+  await expect(field.getByText(ed.dialogs.speaker.instead)).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(word(page, 'κεκαλλωπισμέναι')).toBeVisible();
+});

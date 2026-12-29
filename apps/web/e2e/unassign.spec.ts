@@ -368,9 +368,8 @@ test('names of speakers are unassigned, left out of the numbering, and make no v
   await page.locator('.cm-content .cm-line').nth(1).click();
   await page.keyboard.press('Home');
   await page.keyboard.press('Alt+i');
-  const insert = page.getByRole('dialog', { name: ed.dialogs.insert.title });
-  await insert.getByRole('textbox').first().fill('Καλονίκη');
-  await insert.getByRole('button', { name: ed.dialogs.insert.insert, exact: true }).click();
+  await page.keyboard.type('Καλονίκη');
+  await page.keyboard.press('Enter');
   await expect(page.locator('.cm-object-paratext')).toHaveText('Καλονίκη');
   await expect(page.locator('.cm-segment-label')).toHaveText(['6', '7', '8']);
   await expect(page.locator('.cm-segment-inline')).toHaveCount(0);
@@ -507,12 +506,12 @@ test('a note asks for its text, and what is no word opens on a click', async ({ 
   await page.waitForLoadState('networkidle');
   const speaker = page.locator('.cm-object-paratext');
   await speaker.click();
-  const said = window(obj.paratext.speaker!);
-  await said.getByLabel(obj.text, { exact: true }).fill('Κλεονίκη');
-  await said.getByRole('button', { name: obj.save }).click();
+  const said = window(ed.dialogs.speaker.title);
+  await said.getByRole('combobox').fill('Κλεονίκη');
+  await page.keyboard.press('Enter');
   await expect(speaker).toHaveText('Κλεονίκη');
   await speaker.click();
-  await said.getByRole('button', { name: obj.remove }).click();
+  await said.getByRole('button', { name: ed.dialogs.speaker.remove }).click();
   await expect(speaker).toHaveCount(0);
   await expect(page.locator('.cm-segment-label')).toHaveText(['6', '7', '8']);
 });

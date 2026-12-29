@@ -259,6 +259,8 @@ export interface EditorApi {
   clearSelection(): void;
   /** Where the selection stands on screen, for placing a toolbar under it; null without a selection. */
   selectionRect(): { top: number; bottom: number; left: number; right: number } | null;
+  /** Where an item stands on screen, or the caret (null), for placing a field at it; null where it is not drawn. */
+  itemRect(id: Id | null): { top: number; bottom: number; left: number; right: number } | null;
   focus(): void;
   tokenAtCaret(): Id | null;
   selectedTokens(): Id[];
@@ -267,6 +269,8 @@ export interface EditorApi {
    * caret on its line, or the one the caret stands in or begins.
    */
   selectedWords(): Id[];
+  /** The one word the selection covers from its beginning to its end; null where it covers less, or more. */
+  selectedWhole(): Id | null;
   /**
    * Apply operations that change nothing of the text shown (which segment a
    * word belongs to), as one step the undo history takes back.
@@ -1271,6 +1275,18 @@ export class VariansEditor implements EditorApi {
     };
   }
 
+  itemRect(id: Id | null): { top: number; bottom: number; left: number; right: number } | null {
+    const span = id === null ? null : spanOf(this.model.ledger, id);
+    if (span === undefined || this.destroyed) return null;
+    const { head } = this.view.state.selection.main;
+    const start = this.view.coordsAtPos(span ? span.from : head, 1);
+    const end = this.view.coordsAtPos(span ? span.to : head, -1);
+    if (!start) return null;
+    // An item that runs on over a line stands where it begins.
+    const right = end && end.top === start.top ? end.right : start.right;
+    return { top: start.top, bottom: start.bottom, left: start.left, right };
+  }
+
   focus(): void {
     this.view.focus();
   }
@@ -1354,6 +1370,14 @@ export class VariansEditor implements EditorApi {
       });
     const span = wordBefore(ledger, main.head);
     return span ? [span.id] : [];
+  }
+
+  selectedWhole(): Id | null {
+    const main = this.view.state.selection.main;
+    const spans = spansIn(this.model.ledger, main.from, main.to);
+    const [only] = spans;
+    if (main.empty || spans.length !== 1 || only?.kind !== 'token') return null;
+    return main.from <= only.from && only.to <= main.to ? only.id : null;
   }
 
   applyFields(ops: Op[]): boolean {

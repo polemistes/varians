@@ -1,11 +1,11 @@
 <script lang="ts">
-  /** Insert something at the caret that is not a word of the text: a speaker, a heading, a marginal note, a lacuna. */
+  /** Insert something at the caret that is not a word of the text: a heading, a stage direction, a marginal note, a lacuna. A speaker has a field of its own (SpeakerField). */
   import { Button, Dialog, Field, Input, Select } from '$lib/components/ui';
   import { editor } from '$lib/strings/editor';
 
   const t = editor.dialogs.insert;
 
-  export type InsertKind = 'speaker' | 'head' | 'stage' | 'margin' | 'lacuna';
+  export type InsertKind = 'head' | 'stage' | 'margin' | 'lacuna';
 
   interface Props {
     open: boolean;
@@ -21,7 +21,6 @@
   });
 
   const kinds = [
-    { value: 'speaker', label: t.speaker },
     { value: 'head', label: t.head },
     { value: 'stage', label: t.stage },
     { value: 'margin', label: t.margin },

@@ -16,6 +16,8 @@
     triggerClass?: string;
     align?: 'start' | 'center' | 'end';
     side?: 'top' | 'right' | 'bottom' | 'left';
+    /** The menu is gone and hands the focus back to its button, unless this prevents it. */
+    onCloseAutoFocus?: (event: Event) => void;
     class?: string;
   }
 
@@ -29,6 +31,7 @@
     triggerClass,
     align = 'end',
     side = 'bottom',
+    onCloseAutoFocus,
     class: className,
   }: Props = $props();
 </script>
@@ -49,6 +52,7 @@
       {align}
       {side}
       sideOffset={6}
+      {onCloseAutoFocus}
       class={[
         'z-50 min-w-44 rounded-md border border-line bg-surface p-1 font-sans text-sm shadow-pop outline-none animate-fade-in',
         className,

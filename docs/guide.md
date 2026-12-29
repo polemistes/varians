@@ -365,7 +365,11 @@ With words selected, the small toolbar under the selection offers:
 - **Line ↑** and **Line ↓**, which move whole lines, for an edition that prints its segments in another order than a witness has them. The band lists the order of segments as a variant (see _Adopting readings_), and the reader marks segments in another order, with a bracket in the margin in verse and on their labels in prose (see _The reader_).
 - **Conjecture…** and **Note…**.
 
-**Insert** at the top right of the text puts things that are not words at the caret: a speaker, a heading, a stage direction, a marginal note or a lacuna mark. A speaker put into the middle of a line of verse divides the verse: in the reader each part has a row of its own, set in to where the part before it ended, under one number, unless the edition's speakers stand among the words. There is nothing to mark, and the line need not be broken; a line you break with Enter begins at the left like any other. A note is free text on a segment or on some of its words, with references if you want them; readers find a note on words in the window of their variant and a note on a segment in the list of variants. A click on something that was put in opens it, to change what it says or to remove it.
+**Insert** at the top right of the text puts things that are not words at the caret: a speaker, a heading, a stage direction, a marginal note or a lacuna mark.
+
+**Speaker…**, or Alt+I, opens a small field at the word the caret is in, and the speaker goes before that word; the caret need not stand at its beginning. The field lists the persons your edition has already, numbered in the order they first speak, and proposes the one who spoke last but one, so that in a dialogue of two Enter is enough. A number puts that person in. Typing narrows the list, without regard to accents and capitals, and Enter takes the first; a name that no person has is taken as you type it, and where it is also the beginning of another name, the last row offers it as **New**. A selected word gives way to the speaker, for a text that was copied with the names in it; the field then says _In place of λυ_. Tick _Keep open for the next_ to go on: a click on another word takes the field there, and Escape closes it. A click on a speaker in the text, or Alt+I on the word after it, opens the field again to change the name or to remove it; _Everywhere in the text_, with the number of places, changes the name wherever that person speaks.
+
+A speaker put into the middle of a line of verse divides the verse: in the reader each part has a row of its own, set in to where the part before it ended, under one number, unless the edition's speakers stand among the words. There is nothing to mark, and the line need not be broken; a line you break with Enter begins at the left like any other. A note is free text on a segment or on some of its words, with references if you want them; readers find a note on words in the window of their variant and a note on a segment in the list of variants. A click on something that was put in opens it, to change what it says or to remove it.
 
 ### Publishing
 
@@ -499,16 +503,16 @@ _About This Edition_, at the foot of the reader, gives a citation of the publish
 
 In the edition editor:
 
-| Keys                     | Action                                                             |
-| ------------------------ | ------------------------------------------------------------------ |
-| Alt+↓, Alt+↑             | next or previous variant                                           |
-| Alt+N                    | next variant still to review                                       |
-| Alt+1 to Alt+9           | adopt the first to ninth row below your own at the caret's variant |
-| Alt+K                    | keep the text: mark the variant as reviewed                        |
-| Alt+C                    | register a conjecture on the selected words                        |
-| Alt+I                    | insert a speaker, heading, note or lacuna at the caret             |
-| Alt+Shift+↑, Alt+Shift+↓ | move the selected lines up or down                                 |
-| Ctrl+Z, Ctrl+Shift+Z     | undo and redo (Cmd on a Mac)                                       |
+| Keys                     | Action                                                                 |
+| ------------------------ | ---------------------------------------------------------------------- |
+| Alt+↓, Alt+↑             | next or previous variant                                               |
+| Alt+N                    | next variant still to review                                           |
+| Alt+1 to Alt+9           | adopt the first to ninth row below your own at the caret's variant     |
+| Alt+K                    | keep the text: mark the variant as reviewed                            |
+| Alt+C                    | register a conjecture on the selected words                            |
+| Alt+I                    | put in a speaker before the word at the caret, or change the one there |
+| Alt+Shift+↑, Alt+Shift+↓ | move the selected lines up or down                                     |
+| Ctrl+Z, Ctrl+Shift+Z     | undo and redo (Cmd on a Mac)                                           |
 
 Everywhere a pane can be resized, the line between the panes takes the keyboard too: reach it with Tab, move it with the arrow keys (with Shift in larger steps), and press Enter to put it back as it was.
 

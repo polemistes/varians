@@ -51,8 +51,19 @@
   import type { CitationDraft } from '$lib/bibliography/types';
   import ObjectDialog, { type InsertKind } from './ObjectDialog.svelte';
   import SegmentDialog from './SegmentDialog.svelte';
+  import SpeakerField, { type SpeakerRequest } from './SpeakerField.svelte';
   import WitnessPane from './WitnessPane.svelte';
   import { keyOfSite, opsForAttachment, opsForReading } from '$lib/edition/adopt-client';
+  import {
+    isSpeaker,
+    personsOf,
+    placesOf,
+    proposedSpeaker,
+    renameOps,
+    speakerOps,
+    speakerPlace,
+    type SpeakerPlace,
+  } from '$lib/edition/speakers';
   import { EditionText } from '$lib/reader/edition-text';
   import { DEFAULT_SIGLA } from '$lib/reader/marks';
   import { variantOf, type VariantContext } from '$lib/reader/variant';
@@ -546,8 +557,12 @@
 
   // The caret and the site
 
+  /** The words selected are those a step or a move went to, and not a word the editor chose. */
+  let selectedByStep = false;
+
   function onSelection(ids: Id[], caret: Id | null) {
     selection = { ids, caret };
+    selectedByStep = false;
     const anchor = caret ?? ids[0] ?? null;
     if (!anchor) return;
     const segmentId = segmentOfItem(stream, anchor);
@@ -602,6 +617,7 @@
     const ids = siteTokenIds(site, segment.baseUnits);
     if (ids.length) {
       api.selectTokens(ids[0]!, ids[ids.length - 1]!);
+      selectedByStep = true;
     } else {
       const before = segment.baseUnits[site.baseFrom - 1]?.tokenIds;
       const near = before?.[before.length - 1] ?? segment.baseUnits[site.baseFrom]?.tokenIds[0];
@@ -804,6 +820,7 @@
       await session.flush();
       // The selection follows the moved words.
       if (api && ids.length) api.selectTokens(ids[0]!, ids[ids.length - 1]!);
+      selectedByStep = true;
     } catch {
       toasts.error(s.workspace.adoptFailed);
     }
@@ -1217,7 +1234,20 @@
   // Inserting objects at the caret
 
   let objectOpen = $state(false);
-  let objectKind = $state<InsertKind>('speaker');
+  let objectKind = $state<InsertKind>('head');
+  /**
+   * What an item of the Insert menu does, once the menu is gone: a menu that
+   * is still closing takes the focus back, from the field of what it opened.
+   */
+  let afterMenu: (() => void) | null = null;
+
+  function insertMenuClosed(event: Event) {
+    const next = afterMenu;
+    if (!next) return;
+    afterMenu = null;
+    event.preventDefault();
+    setTimeout(next);
+  }
 
   function openInsert(kind: InsertKind) {
     if (!canEdit) return;
@@ -1234,13 +1264,100 @@
     refocus();
   }
 
-  /** The speaker, heading, note or lacuna whose window is open. */
+  /** The heading, note or lacuna whose window is open. */
   let objectAsked = $state.raw<Obj | null>(null);
 
-  /** Open the window of something in the text that is no word, to change what it says or to remove it. */
+  /** Open the window of something in the text that is no word, to change what it says or to remove it; a speaker has its field. */
   function openObject(id: string) {
     const obj = stream.items.find((item) => item.id === id);
-    if (canEdit && obj?.kind === 'object') objectAsked = obj;
+    if (!canEdit || obj?.kind !== 'object') return;
+    if (isSpeaker(obj)) askSpeaker({ kind: 'change', id });
+    else objectAsked = obj;
+  }
+
+  // Speakers
+
+  let speakerAsked = $state.raw<SpeakerRequest | null>(null);
+  let speakerKeepOpen = $state(false);
+
+  /** Speaker…: at the caret, or in place of the one word selected. */
+  function openSpeaker() {
+    if (!canEdit || !api) return;
+    const caret = api.caretPlace();
+    askSpeaker(
+      speakerPlace(stream, {
+        word: (api.hasRange() ? selection.ids[0] : null) ?? selection.caret,
+        instead: selectedByStep ? null : api.selectedWhole(),
+        after: caret && 'after' in caret ? caret.after : null,
+      }),
+    );
+  }
+
+  /** Open the field at a place, or take it there. */
+  function askSpeaker(place: SpeakerPlace) {
+    const item = stream.items.find((x) => x.id === place.id);
+    const name = place.kind === 'change' && isSpeaker(item) ? (item.text ?? '') : null;
+    speakerAsked = {
+      place,
+      persons: personsOf(stream),
+      proposal: proposedSpeaker(stream, place),
+      current: name === null ? null : { name, places: placesOf(stream, name) },
+      instead: place.kind === 'instead' && item?.kind === 'token' ? item.form : null,
+    };
+    const rect = speakerRect();
+    const pane = editorColumn?.getBoundingClientRect();
+    if (place.id && pane && (!rect || rect.top < pane.top || rect.bottom > pane.bottom))
+      api?.scrollToToken(place.id);
+  }
+
+  function speakerRect() {
+    const place = speakerAsked?.place;
+    return place ? (api?.itemRect(place.kind === 'after' ? null : place.id) ?? null) : null;
+  }
+
+  function putSpeaker(name: string, everywhere: boolean) {
+    const place = speakerAsked?.place;
+    if (!place) return;
+    const ops =
+      place.kind === 'change'
+        ? renameOps(stream, place.id, name, everywhere)
+        : speakerOps(stream, place, name);
+    const [put] = place.kind === 'change' ? [place.id] : insertedIds(ops);
+    if (ops.length) api?.applyWhole(ops);
+    // Kept open, it stands on the speaker put in until a click takes it to the next place.
+    if (speakerKeepOpen && put && stream.items.some((item) => item.id === put))
+      askSpeaker({ kind: 'change', id: put });
+    else closeSpeaker();
+  }
+
+  function removeSpeaker() {
+    const place = speakerAsked?.place;
+    if (place?.kind === 'change') api?.removeObject(place.id);
+    if (speakerKeepOpen) openSpeaker();
+    else closeSpeaker();
+  }
+
+  /** Back to the text, unless a click has given the focus to something else. */
+  function closeSpeaker() {
+    speakerAsked = null;
+    setTimeout(() => {
+      const on = document.activeElement;
+      if (!on || on === document.body || on.closest('.speaker-field')) api?.focus();
+    });
+  }
+
+  /** Ctrl+Z in the field, where nothing is typed in it, is the text's; the field goes to where the caret then is. */
+  function undoFromSpeaker(redo: boolean) {
+    if (redo) api?.redo();
+    else api?.undo();
+    openSpeaker();
+  }
+
+  /** With the field kept open, a click on a word takes it there. */
+  function onTextClick(event: MouseEvent) {
+    if (!speakerAsked || !speakerKeepOpen || !(event.target instanceof Element)) return;
+    // A click on a speaker has taken it there already.
+    if (event.target.closest('.cm-content') && !event.target.closest('.cm-object')) openSpeaker();
   }
 
   // Copying text from a transcript of the conspectus
@@ -1315,7 +1432,7 @@
       );
       if (site) void setReviewed(active.segmentId, site, true);
     } else if (canEdit && event.code === 'KeyC') openConjecture();
-    else if (canEdit && event.code === 'KeyI') openInsert('speaker');
+    else if (canEdit && event.code === 'KeyI') openSpeaker();
     else handled = false;
     if (handled) {
       event.preventDefault();
@@ -1439,6 +1556,7 @@
       bind:this={editorColumn}
       onpointerup={() => setTimeout(() => selectionTick++, 0)}
       onkeyup={() => selectionTick++}
+      onclick={onTextClick}
       role="presentation"
     >
       {#if canEdit}
@@ -1463,15 +1581,32 @@
             <MenuSeparator />
             <MenuItem onSelect={() => api?.newParagraph()}>{s.dialogs.paragraph.begin}</MenuItem>
           </Menu>
-          <Menu label={s.dialogs.insert.menu} triggerVariant="ghost" triggerSize="sm" align="end">
+          <Menu
+            label={s.dialogs.insert.menu}
+            triggerVariant="ghost"
+            triggerSize="sm"
+            align="end"
+            onCloseAutoFocus={insertMenuClosed}
+          >
             {#snippet trigger()}{s.dialogs.insert.menu}{/snippet}
-            <MenuItem onSelect={() => openInsert('speaker')}>{s.dialogs.insert.speaker}…</MenuItem>
-            <MenuItem onSelect={() => openInsert('head')}>{s.dialogs.insert.head}…</MenuItem>
-            <MenuItem onSelect={() => openInsert('stage')}>{s.dialogs.insert.stageMenu}…</MenuItem>
-            <MenuItem onSelect={() => openInsert('margin')}>{s.dialogs.insert.marginMenu}…</MenuItem
+            <MenuItem onSelect={() => (afterMenu = openSpeaker)}
+              >{s.dialogs.insert.speaker}…</MenuItem
             >
-            <MenuItem onSelect={() => openInsert('lacuna')}>{s.dialogs.insert.lacuna}…</MenuItem>
-            <MenuItem onSelect={() => openConjecture()}>{s.dialogs.insert.conjecture}</MenuItem>
+            <MenuItem onSelect={() => (afterMenu = () => openInsert('head'))}
+              >{s.dialogs.insert.head}…</MenuItem
+            >
+            <MenuItem onSelect={() => (afterMenu = () => openInsert('stage'))}
+              >{s.dialogs.insert.stageMenu}…</MenuItem
+            >
+            <MenuItem onSelect={() => (afterMenu = () => openInsert('margin'))}
+              >{s.dialogs.insert.marginMenu}…</MenuItem
+            >
+            <MenuItem onSelect={() => (afterMenu = () => openInsert('lacuna'))}
+              >{s.dialogs.insert.lacuna}…</MenuItem
+            >
+            <MenuItem onSelect={() => (afterMenu = () => openConjecture())}
+              >{s.dialogs.insert.conjecture}</MenuItem
+            >
             <MenuSeparator />
             <MenuItem disabled={copyTranscripts.length === 0} onSelect={() => void openCopy()}
               >{s.dialogs.copyText.menu}</MenuItem
@@ -1512,7 +1647,7 @@
         bind:api
         class="min-h-0 flex-1 px-2"
       />
-      {#if toolbarAt}
+      {#if toolbarAt && !speakerAsked}
         <div
           class="absolute z-20 flex items-center gap-1 rounded-md border border-line bg-surface px-1.5 py-1 font-sans text-xs shadow-pop"
           style={`top:${toolbarAt.top}px;left:${toolbarAt.left}px`}
@@ -1729,6 +1864,16 @@
   bind:kind={objectKind}
   oninsert={insertObject}
   oncancel={() => (objectOpen = false)}
+/>
+<SpeakerField
+  request={speakerAsked}
+  bind:keepOpen={speakerKeepOpen}
+  root={editorColumn}
+  placeRect={speakerRect}
+  onput={putSpeaker}
+  onremove={removeSpeaker}
+  onundo={undoFromSpeaker}
+  onclose={closeSpeaker}
 />
 <ConfirmDialog
   bind:open={noteDeleteOpen}
