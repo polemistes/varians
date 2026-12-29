@@ -181,6 +181,20 @@ describe('collating in passages', () => {
       inPassage: 's1',
     });
   });
+
+  it('leads to a stretch in another order that a word has left for another passage', () => {
+    const edition = text('E', 's1: a b c μοι d e f g h', 's2: i j');
+    const { passages } = collatePassages(edition, [
+      text('A', 's1: a b d c e f g h', 's2: i μοι j'),
+    ]);
+    expect(ids(passages)).toEqual([['s1'], ['s2']]);
+    const order = passages[0]!.collation.sites[0]!;
+    const point = passages[1]!.collation.sites[0]!;
+    expect(summary(passages[0]!.collation)).toEqual(['c μοι d ed : d c A']);
+    expect(order.transposition).toEqual({ withSite: 0, textIds: ['A'] });
+    expect(point.transposition).toEqual({ withSite: 0, textIds: ['A'], inPassage: 's1' });
+    expect(additionIn(point, 'E', false)).toEqual([]);
+  });
 });
 
 describe('a word that stands twice, on either side of a boundary', () => {
