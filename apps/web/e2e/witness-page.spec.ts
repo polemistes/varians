@@ -2,13 +2,15 @@
  * The form of a witness and the page made from it: the catalogue number
  * beside the shelfmark, the schemes of the identifiers in a witness's order,
  * what the label of a hand is for, and the diplomatic form explained where it
- * is asked for. Screenshots go to SHOTS_DIR (or E2E_SHOTS) when one is set.
+ * is asked for; and the guide, in the menu under one's name, from the page of
+ * the witness and from the workbench. Screenshots go to SHOTS_DIR (or E2E_SHOTS) when one is set.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { createDatabase, users, witnesses } from '@varians/db';
+import { createDatabase, transcriptions, users, witnesses } from '@varians/db';
 import { eq } from 'drizzle-orm';
 import { s } from '../src/lib/strings/en';
 import { registry as r } from '../src/lib/strings/registry';
+import { site } from '../src/lib/strings/site';
 
 const DATABASE_URL = 'postgres://varians@127.0.0.1:54329/varians_test';
 const stamp = Date.now().toString(36);
@@ -23,7 +25,11 @@ async function shot(page: Page, name: string) {
 
 test.afterAll(async () => {
   const { db, pool } = createDatabase(DATABASE_URL);
-  await db.delete(witnesses).where(eq(witnesses.name, witnessName));
+  const [witness] = await db.select().from(witnesses).where(eq(witnesses.name, witnessName));
+  if (witness) {
+    await db.delete(transcriptions).where(eq(transcriptions.witnessId, witness.id));
+    await db.delete(witnesses).where(eq(witnesses.id, witness.id));
+  }
   await db.delete(users).where(eq(users.email, email));
   await pool.end();
 });
@@ -87,4 +93,26 @@ test('a witness is described on its form and shown so on its page', async ({ pag
   await expect(dialog.getByRole('checkbox', { name: r.transcription.keepsWritten })).toBeVisible();
   await expect(dialog.getByText(r.transcription.keepsWrittenHint)).toBeVisible();
   await shot(page, 'new-transcript');
+  await dialog.getByRole('button', { name: r.transcription.create, exact: true }).click();
+  await page.waitForURL(/\/transcriptions\/[^/]+$/);
+  await page.waitForLoadState('networkidle');
+
+  // From the workbench the guide opens at Transcribing, in a new tab: the transcript stays where it was.
+  const guideItem = page.getByRole('menuitem', { name: site.guide.title, exact: true });
+  await page.getByRole('button', { name: s.shell.userMenu }).click();
+  await shot(page, 'guide-in-menu');
+  const opened = page.waitForEvent('popup');
+  await guideItem.click();
+  const guide = await opened;
+  await expect(guide).toHaveURL(/\/guide#transcribing$/);
+  await expect(guide.getByRole('heading', { name: 'Transcribing', exact: true })).toBeInViewport();
+  await guide.close();
+  await expect(page).toHaveURL(/\/transcriptions\/[^/]+$/);
+
+  // From any other page it opens at its beginning, in the same tab.
+  await page.goto('/witnesses');
+  await page.waitForLoadState('networkidle');
+  await page.getByRole('button', { name: s.shell.userMenu }).click();
+  await guideItem.click();
+  await expect(page).toHaveURL(/\/guide$/);
 });

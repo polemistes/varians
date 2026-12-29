@@ -3,6 +3,7 @@
   import { page } from '$app/state';
   import favicon from '$lib/assets/favicon.svg';
   import { Header } from '$lib/components/shell';
+  import { guideSection } from '$lib/components/shell/screens';
   import { Toaster } from '$lib/components/ui';
   import { applyPreferences } from '$lib/preferences';
   import { s } from '$lib/strings';
@@ -12,10 +13,7 @@
   let { data, children }: LayoutProps = $props();
 
   /** The workbench and the edition editor fill the window: no footer under them. */
-  const fullHeight = $derived(
-    page.url.pathname.startsWith('/transcriptions/') ||
-      /^\/editions\/[^/]+\/edit$/.test(page.url.pathname),
-  );
+  const fullHeight = $derived(guideSection(page.url.pathname) !== null);
 
   // The server stamps data-theme and data-font on <html> for the first paint;
   // this keeps them current when the preferences change without a reload.

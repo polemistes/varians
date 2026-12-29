@@ -16,7 +16,7 @@ Works, witnesses and the bibliography form a shared **registry**: before you add
 
 The **front page** shows visitors what Varians is and lists the published editions. Signed in, it offers the ways in: **Make New Edition**, **Add New Work**, **Add New Witness** and **Make New Transcript**; under **Continue** are your most recent editions and transcripts, so that one click takes you back into them; and under **Editions** the published editions, as for visitors.
 
-The header leads everywhere else: **Your Work** (all your editions and transcripts, and what others share with you), **Editions** (everything published, to read), **Works** and **Witnesses** (the registry), and **Bibliography**. **Search:** in the header is the one search: it finds published editions, works, witnesses and bibliography entries at once. This guide is at **Guide** in the footer of every page.
+The header leads everywhere else: **Your Work** (all your editions and transcripts, and what others share with you), **Editions** (everything published, to read), **Works** and **Witnesses** (the registry), and **Bibliography**. **Search:** in the header is the one search: it finds published editions, works, witnesses and bibliography entries at once. This guide is at **Guide** in the menu under your name, on every page, and in the footer of the pages that have one. From the workbench it opens at _Transcribing_ and from the edition editor at _The editor_, both in a new tab, so that your work stays where it was.
 
 **Make New Edition** opens the one page on which an edition is made (see _Making one_ under The edition). **Make New Transcript** asks which witness, then opens its form for a new transcript.
 
