@@ -52,8 +52,14 @@ export const limits = {
   loginByAddress: new RateLimiter(100, 10 * 60_000),
   /** Logins to one account, from anywhere. */
   loginByAccount: new RateLimiter(10, 15 * 60_000),
-  /** New accounts from one address. */
-  registerByAddress: new RateLimiter(30, 60 * 60_000),
+  /**
+   * New accounts from one address. The browser tests make more than this in
+   * one run, all from this machine; the server they start says so.
+   */
+  registerByAddress: new RateLimiter(
+    process.env.VARIANS_BROWSER_TESTS === '1' ? 1000 : 30,
+    60 * 60_000,
+  ),
   /** Requests for a new password from one address. */
   resetByAddress: new RateLimiter(20, 60 * 60_000),
   /** Messages to one account (new passwords, confirmations), however asked for. */

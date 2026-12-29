@@ -25,6 +25,8 @@ export default defineConfig({
       ? `pnpm exec vite build --mode test && pnpm exec vite preview --mode test --port ${port} --strictPort`
       : `pnpm exec vite dev --mode test --port ${port} --strictPort`,
     url: `http://localhost:${port}`,
+    // Every spec makes accounts of its own, together more than an address may make in an hour.
+    env: { VARIANS_BROWSER_TESTS: '1' },
     reuseExistingServer: !process.env.CI,
     timeout: 180_000,
   },
