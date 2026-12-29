@@ -417,6 +417,9 @@ Designed or wanted, and not there:
 Known gaps in what is built:
 
 - A link between two variants in different passages is found among the passages planned around what a page asks for. At the far edge of that stretch a link may be wanting that the whole text collated at once would give.
+- A variant leads to one other at the most, so that where several witnesses have a word elsewhere, in different places, the link is right for some of them only; and a word moved farther than a transposition reaches has no link where it is set against a word it has nothing to do with.
+- In rare cases the comparison gives two readings that overlap without the one lying within the other, where two witnesses both have losses, and compares a divided word otherwise than the same word undivided, where the word stands two or three times close together. The random tests find them among some hundred thousand cases.
+- A variant over more than some seventy words cannot be marked reviewed or minor: the key it is kept under, made of its words, passes the length the server takes. The list of variants leaves it out and says so; the band's buttons do nothing.
 - The Review tab of an edition's history shows the stored lines of a prose paragraph, where the moments show it run on.
 - In the reader, the label of a prose paragraph's first segment is a link to the segment; where the order of segments is marked on it, it opens the variant and is no link.
 - Adopting the absence of a whole segment removes the segment from the edition's text, where it then stands as a variant the edition does not print, unless it was the first or the last segment. A segment the edition leaves out cannot yet be printed in brackets.
