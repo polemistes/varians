@@ -560,8 +560,8 @@
   }
 
   /**
-   * The site an adoption left: the one holding the new words, or the gap where
-   * removed words stood. Of a segment just printed, the one over the whole
+   * The site an adoption left: the one over the new words, else one holding
+   * them, or the gap where removed words stood. Of a segment just printed, the one over the whole
    * segment for the witnesses without it comes first: it is what the variant
    * of the line not printed has become.
    */
@@ -579,9 +579,13 @@
           )
         : undefined;
     if (whole) return whole;
-    for (const site of segment.collation.sites) {
-      if (siteTokenIds(site, segment.baseUnits).some((id) => wanted.has(id))) return site;
-    }
+    const holding = segment.collation.sites.filter((site) =>
+      siteTokenIds(site, segment.baseUnits).some((id) => wanted.has(id)),
+    );
+    const over = holding.find((site) =>
+      siteTokenIds(site, segment.baseUnits).every((id) => wanted.has(id)),
+    );
+    if (holding.length) return over ?? holding[0]!;
     const at =
       before === null ? 0 : segment.baseUnits.findIndex((u) => u.tokenIds.includes(before)) + 1;
     return (

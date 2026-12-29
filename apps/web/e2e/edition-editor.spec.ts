@@ -790,6 +790,42 @@ test('the witness beside the text stands in its own order and follows the caret'
   await shoot(page, 'reader-witness-in-its-order');
 });
 
+test('a conjecture that is adopted has an entry over its own words, and the variant beside it stays reviewed', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const edition = await makeEdition('beside');
+  await openEditor(page, edition);
+  const entry = (words: string) => band(page).locator('[data-site]').filter({ hasText: words });
+  const rows = (words: string) => entry(words).locator('.rows .row');
+
+  // Both witnesses have ἄρασθαι; after it V has δόρυ and R ξίφος, which is reviewed.
+  await word(page, 'δόρυ').click();
+  await expect(active(page)).toContainText('ξίφος');
+  await page.keyboard.press('Alt+k');
+  await expect(entry('ξίφος').getByRole('button', { name: ed.kept, exact: true })).toBeVisible();
+  await word(page, 'ἄρασθαι').dblclick();
+  await page.keyboard.press('Alt+c');
+  const window = page.getByRole('dialog', { name: ed.conjecture.title });
+  await window.getByLabel(ed.conjecture.reading, { exact: true }).fill('αἴρειν τι');
+  await window.getByLabel(ed.conjecture.proposer, { exact: true }).fill('Bentley');
+  await window.getByRole('button', { name: ed.conjecture.registerAdopt }).click();
+  await expect(word(page, 'αἴρειν')).toBeVisible();
+  await saved(page);
+
+  await expect(rows('Bentley')).toHaveText([
+    /αἴρειν τι\s+Bentley, conjecture/u,
+    /ἄρασθαι\s+R\s+V/u,
+  ]);
+  await expect(rows('ξίφος')).toHaveText([/δόρυ\s+V/u, /ξίφος\s+R/u]);
+  await expect(entry('ξίφος').getByRole('button', { name: ed.kept, exact: true })).toBeVisible();
+  // The conjecture is reviewed by its adoption, and is an entry of the list by itself too.
+  await expect(entry('Bentley').getByRole('button', { name: ed.kept, exact: true })).toBeVisible();
+  await shoot(page, 'conjecture-beside');
+  await db.delete(conjectures).where(eq(conjectures.reading, 'αἴρειν τι'));
+});
+
 test('Ctrl+Z takes back whatever was done last, and the list of adopted conjectures follows', async ({
   page,
 }) => {

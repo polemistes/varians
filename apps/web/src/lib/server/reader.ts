@@ -1065,13 +1065,11 @@ export function attachRecords(
           ...rangeOf(c.segmentId),
         };
         if (records.adopted.has(c.id)) candidate.adopted = true;
-        // A conjecture stands where it was registered, and where the edition has its words: an adopted one
-        // is found by them when its lemma is printed no longer.
-        const anchor = [
-          ...(c.anchor && 'tokenIds' in c.anchor ? c.anchor.tokenIds : []),
-          ...(sourced.get(c.id) ?? []),
-        ];
-        if (anchor.length) candidate.anchorTokenIds = anchor;
+        // A conjecture stands where the edition has its words, else where it was registered.
+        const printed = sourced.get(c.id);
+        if (printed) candidate.printedTokenIds = printed;
+        if (c.anchor && 'tokenIds' in c.anchor && c.anchor.tokenIds.length)
+          candidate.anchorTokenIds = c.anchor.tokenIds;
         return candidate;
       }),
     ...here
