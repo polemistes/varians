@@ -394,7 +394,7 @@
             {tokenClasses}
             handLabel={nameHand}
             bind:api={wb.api}
-            onops={(ops, next) => wb.editorOps(ops, next)}
+            onops={(ops, next, _step, undone) => wb.editorOps(ops, next, undone)}
             onselection={selection}
             ontokenhover={(id) => (wb.hoveredToken = id)}
             onrequestsegment={requestSegment}

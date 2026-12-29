@@ -93,14 +93,20 @@ export function agreeUnderFold(form: string, norm: string, profile: Normalizatio
   );
 }
 
-/** A remembered written-to-read pair confirmed by an editor. */
+/**
+ * A remembered written-to-read pair confirmed by an editor. One whose two
+ * forms are the same says that the word reads as it is written, where another
+ * read form had been remembered for it.
+ */
 export interface MemoryEntry {
   form: string;
   norm: string;
   count: number;
+  /** The written form is an abbreviation, and the read form what it stands for. */
+  abbreviation?: true;
 }
 
-/** The normalization memory of a transcription: confirmed pairs, most used first. */
+/** The normalization memory of a transcription: for each written form the read form confirmed for it last, most used first. */
 export class NormalizationMemory {
   private readonly entries = new Map<string, MemoryEntry>();
 
@@ -108,19 +114,29 @@ export class NormalizationMemory {
     for (const entry of entries) this.entries.set(entry.form, { ...entry });
   }
 
-  remember(form: string, norm: string): void {
+  /** Remember a pair, instead of any other for the written form. Whether it is an abbreviation is kept where nothing is said of it. */
+  remember(form: string, norm: string, abbreviation?: boolean): void {
     const key = form.normalize('NFC');
     const existing = this.entries.get(key);
-    if (existing && existing.norm === norm) existing.count++;
-    else this.entries.set(key, { form: key, norm, count: 1 });
+    const same = existing?.norm === norm ? existing : undefined;
+    this.entries.set(key, {
+      form: key,
+      norm,
+      count: (same?.count ?? 0) + 1,
+      ...((abbreviation ?? same?.abbreviation) ? { abbreviation: true as const } : {}),
+    });
   }
 
   forget(form: string): void {
     this.entries.delete(form.normalize('NFC'));
   }
 
+  entry(form: string): MemoryEntry | undefined {
+    return this.entries.get(form.normalize('NFC'));
+  }
+
   propose(form: string): string | undefined {
-    return this.entries.get(form.normalize('NFC'))?.norm;
+    return this.entry(form)?.norm;
   }
 
   toJSON(): MemoryEntry[] {

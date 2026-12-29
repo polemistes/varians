@@ -17,12 +17,13 @@ import {
   typedReadForms,
   uncheckedIn,
   wordsGone,
+  worthRemembering,
 } from './normalization.ts';
 
 const wire = (ops: Op[]): Op[] => JSON.parse(JSON.stringify(ops)) as Op[];
 
 describe('typed read forms', () => {
-  it('reads the pairs set operations leave and drops cleared ones', () => {
+  it('reads the pairs set operations leave: a cleared one reads as it is written', () => {
     const s = fromText('ΜΗΝΙΝ ΑΕΙΔΕ', { lang: 'grc', ids: sequentialIds() });
     const ops: Op[] = [
       { t: 'set', id: 't1', fields: { norm: 'μῆνιν' } },
@@ -31,9 +32,18 @@ describe('typed read forms', () => {
     const after = applyOps(s, ops).stream;
     expect(typedReadForms(ops, after)).toEqual([
       { tokenId: 't1', pair: { form: 'ΜΗΝΙΝ', norm: 'μῆνιν' } },
-      { tokenId: 't2', pair: null },
+      { tokenId: 't2', pair: { form: 'ΑΕΙΔΕ', norm: 'ΑΕΙΔΕ' } },
     ]);
     expect(typedReadForms([{ t: 'set', id: 't1', fields: { form: 'x' } }], after)).toEqual([]);
+  });
+
+  it('are remembered as they are written only where something else is remembered for them', () => {
+    const memory = new NormalizationMemory([{ form: 'μὲν', norm: 'παρὰ', count: 1 }]);
+    expect(worthRemembering({ form: 'μὲν', norm: 'μὲν' }, memory)).toBe(true);
+    expect(worthRemembering({ form: 'δὲ', norm: 'δὲ' }, memory)).toBe(false);
+    expect(worthRemembering({ form: 'δὲ', norm: 'δέ' }, memory)).toBe(true);
+    memory.remember('μὲν', 'μὲν');
+    expect(worthRemembering({ form: 'μὲν', norm: 'μὲν' }, memory)).toBe(false);
   });
 
   it('removes repeated pairs', () => {

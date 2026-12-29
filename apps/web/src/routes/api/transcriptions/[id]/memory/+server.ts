@@ -1,7 +1,10 @@
 /**
- * The normalization memory of a transcription.
+ * The normalization memory of a transcription, which everyone who edits the
+ * transcription shares.
  *   GET            the remembered pairs
- *   POST { form, norm } | { forget: form }
+ *   POST { form, norm, abbreviation } | { forget: form }: one pair, or what
+ *                  is remembered for a form no more; answers with the memory
+ *                  as it then is, with what others have done to it
  */
 import { error, json } from '@sveltejs/kit';
 import { NormalizationMemory } from '@varians/core';
@@ -12,7 +15,10 @@ import type { RequestHandler } from './$types';
 import { loadTranscriptionAccess } from '$lib/server/transcription-access';
 
 const word = z.string().min(1).max(200);
-const body = z.union([z.object({ form: word, norm: word }), z.object({ forget: word })]);
+const body = z.union([
+  z.object({ form: word, norm: word, abbreviation: z.boolean().optional() }),
+  z.object({ forget: word }),
+]);
 
 /** A memory holds the pairs of one transcription; this many is far beyond any real one. */
 const MAX_PAIRS = 50_000;
@@ -29,14 +35,22 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
   if (!access.canEdit) throw error(403, 'You may not edit this transcription');
   const parsed = body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) throw error(400, 'form and norm, or forget, are required');
-  const memory = new NormalizationMemory(access.transcription.memory);
-  if ('forget' in parsed.data) memory.forget(parsed.data.forget);
-  else memory.remember(parsed.data.form, parsed.data.norm);
-  const entries = memory.toJSON();
-  if (entries.length > MAX_PAIRS) throw error(400, 'The memory is full');
-  await locals.db
-    .update(transcriptions)
-    .set({ memory: entries })
-    .where(eq(transcriptions.id, params.id));
+  const change = parsed.data;
+  const entries = await locals.db.transaction(async (tx) => {
+    // Two who work on the transcription at once must not lose each other's pairs.
+    const [row] = await tx
+      .select({ memory: transcriptions.memory })
+      .from(transcriptions)
+      .where(eq(transcriptions.id, params.id))
+      .for('update');
+    if (!row) throw error(404, 'No such transcription');
+    const memory = new NormalizationMemory(row.memory);
+    if ('forget' in change) memory.forget(change.forget);
+    else memory.remember(change.form, change.norm, change.abbreviation);
+    const next = memory.toJSON();
+    if (next.length > MAX_PAIRS) throw error(400, 'The memory is full');
+    await tx.update(transcriptions).set({ memory: next }).where(eq(transcriptions.id, params.id));
+    return next;
+  });
   return json({ memory: entries });
 };

@@ -127,7 +127,7 @@ geometry = obj({'rect': obj({'x': {'type': 'number'}, 'y': {'type': 'number'}, '
 schema('zones', 'Zones', 'zones.json: areas of page images and the tokens they show (specification 4.9).', None,
   ('zones', obj({'id': ref('id'), 'pageId': ref('id'), 'tokenIds': arr(ref('id')), 'geometry': geometry, 'feature': {'type': ['object', 'null']}, 'createdAt': ref('timeOrNull')}, ['id', 'pageId', 'tokenIds', 'geometry'])))
 schema('memory', 'Normalization memory', 'memory.json: written forms with the read forms confirmed for them (specification 4.9).', None,
-  ('entries', obj({'form': {'type': 'string'}, 'norm': {'type': 'string'}, 'count': {'type': 'integer', 'minimum': 0}}, ['form', 'norm'])))
+  ('entries', obj({'form': {'type': 'string'}, 'norm': {'type': 'string'}, 'count': {'type': 'integer', 'minimum': 0}, 'abbreviation': {'const': True}}, ['form', 'norm'])))
 schema('reviews', 'Reviews', 'reviews.json: the sites of an edition looked at, and each person\'s review position (specification 4.9).', obj({
   **top('reviews'),
   'sites': arr(obj({'segmentId': ref('id'), 'siteKey': {'type': 'string'}, 'personId': ref('idOrNull'), 'reviewedAt': ref('timeOrNull')}, ['segmentId', 'siteKey'])),

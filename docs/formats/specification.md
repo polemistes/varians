@@ -138,7 +138,7 @@ The **stream** is the text, `{ "items": [...] }`, an ordered list of items, each
 
 `{ "zones": [ { "id", "pageId", "tokenIds", "geometry", "feature", "createdAt" } ] }`: an area of a page image, with the tokens it shows (or a `feature` `{ kind, description }` for something that is not text). `geometry` is `{ rect: { x, y, w, h } }` or `{ polygon: [ { x, y } ] }`, in fractions of the image's width and height from its top left, with an optional `rotate` in degrees clockwise.
 
-`{ "entries": [ { "form", "norm", "count" } ] }`: the normalization memory, written forms with the read forms confirmed for them.
+`{ "entries": [ { "form", "norm", "count", "abbreviation" } ] }`: the normalization memory, one entry for each written form with the read form confirmed for it last. An entry whose `norm` is its `form` says that the word reads as it is written, where another read form had been remembered for it. `abbreviation` is `true` where the written form is an abbreviation and the read form what it stands for, so that a word given the pair is marked as one (`abbr`, 4.8), and is absent otherwise.
 
 `{ "sites": [...], "states": [...] }`: for an edition, `sites` are the places of variation the editors have looked at, `{ segmentId, siteKey, personId, reviewedAt }`; for both kinds of document, `states` are each person's review position, `{ personId, fromVersion, accepted }` (the version they review from and the changeset ids they have accepted since). Review positions are process state: they are in an installation's own archive and left out of archives and packages made for others.
 

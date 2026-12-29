@@ -167,7 +167,7 @@ export interface EditorCallbacks {
    * step where the edit is one that was named, as it is made or taken back.
    * The parent passes `next` back as `stream`.
    */
-  onops?: (ops: Op[], next: Stream, step?: Step) => void;
+  onops?: (ops: Op[], next: Stream, step?: Step, undone?: boolean) => void;
   onselection?: (tokenIds: Id[], caretTokenId: Id | null) => void;
   ontokenhover?: (tokenId: Id | null) => void;
   /** The user asked to set or change the segment that begins at this token; `current` is the label shown there. */
@@ -857,9 +857,10 @@ export class VariansEditor implements EditorApi {
       const after = tr.state.field(modelField, false);
       if (!before || !after || before === after) continue;
       modelChanged = true;
-      if (after.ops.length) this.emit(after.ops);
+      const undone = tr.isUserEvent('undo');
+      if (after.ops.length) this.emit(after.ops, undefined, undone);
       for (const edit of after.whole ?? []) {
-        if (!overwrites(tr, this.whole, edit)) this.emit(edit.ops, edit.step);
+        if (!overwrites(tr, this.whole, edit)) this.emit(edit.ops, edit.step, undone);
         rebuild = true;
       }
     }
@@ -867,7 +868,7 @@ export class VariansEditor implements EditorApi {
     if (update.selectionSet || update.docChanged || modelChanged) this.emitSelection();
   }
 
-  private emit(ops: Op[], step?: Step): void {
+  private emit(ops: Op[], step?: Step, undone = false): void {
     try {
       this.whole = applyOps(this.whole, ops).stream;
     } catch (error) {
@@ -875,7 +876,7 @@ export class VariansEditor implements EditorApi {
       this.resync();
       return;
     }
-    this.callbacks.onops?.(ops, this.whole, step);
+    this.callbacks.onops?.(ops, this.whole, step, undone);
   }
 
   /** Tell of a new selection: other words, or a stretch where there was a caret or the reverse, as when a word selected is typed over. */

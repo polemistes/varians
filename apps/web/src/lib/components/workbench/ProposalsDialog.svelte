@@ -2,10 +2,11 @@
   /**
    * Read forms proposed: from the profile where the step is
    * mechanical and from the memory of pairs confirmed before. The editor
-   * picks which to accept; each accepted pair is remembered.
+   * picks which to accept; each accepted pair is remembered. A pair that
+   * should not be is taken out of the memory with Forget.
    */
   import { untrack } from 'svelte';
-  import { acceptProposals, type Proposal } from '@varians/core';
+  import type { Proposal } from '@varians/core';
   import { Badge, Button, Dialog, toasts } from '$lib/components/ui';
   import { workbench as t } from '$lib/strings/workbench';
   import type { Workbench } from './workbench.svelte';
@@ -24,12 +25,14 @@
 
   $effect(() => {
     if (!open) return;
-    const which = scope;
+    void scope;
     untrack(() => {
-      list = which === 'page' ? wb.proposals : wb.proposalsEverywhere();
+      list = proposed();
       chosen = Object.fromEntries(list.map((p) => [p.tokenId, true]));
     });
   });
+
+  const proposed = () => (scope === 'page' ? wb.proposals : wb.proposalsEverywhere());
 
   const selected = $derived(list.filter((p) => chosen[p.tokenId]));
 
@@ -40,13 +43,17 @@
   function accept() {
     const picked = selected;
     if (picked.length === 0) return;
-    if (wb.apply(acceptProposals(picked))) {
-      wb.remember(
-        picked.map((p) => ({ form: p.form, norm: p.norm })).filter((p) => p.norm !== p.form),
-      );
-      toasts.success(t.proposals.accepted(picked.length));
-    }
+    if (wb.accept(picked)) toasts.success(t.proposals.accepted(picked.length));
     open = false;
+  }
+
+  /** Take a pair out of the memory: it goes from every row, and what the rules of the language propose instead comes unticked. */
+  function forget(form: string) {
+    wb.forget(form);
+    list = proposed();
+    chosen = Object.fromEntries(
+      list.map((p) => [p.tokenId, p.form !== form && (chosen[p.tokenId] ?? false)]),
+    );
   }
 </script>
 
@@ -110,9 +117,20 @@
                 <td class="px-2 py-1 font-serif text-base">{proposal.form}</td>
                 <td class="px-2 py-1 font-serif text-base">{proposal.norm}</td>
                 <td class="px-2 py-1">
-                  <Badge tone={proposal.source === 'memory' ? 'accent' : 'neutral'}>
-                    {proposal.source === 'memory' ? t.proposals.memory : t.proposals.profile}
-                  </Badge>
+                  <span class="flex items-center gap-3">
+                    <Badge tone={proposal.source === 'memory' ? 'accent' : 'neutral'}>
+                      {proposal.source === 'memory' ? t.proposals.memory : t.proposals.profile}
+                    </Badge>
+                    {#if proposal.source === 'memory'}
+                      <button
+                        type="button"
+                        class="ml-auto text-accent hover:underline"
+                        title={t.proposals.forgetTitle}
+                        aria-label={t.proposals.forgetOf(proposal.form, proposal.norm)}
+                        onclick={() => forget(proposal.form)}>{t.proposals.forget}</button
+                      >
+                    {/if}
+                  </span>
                 </td>
               </tr>
             {/each}

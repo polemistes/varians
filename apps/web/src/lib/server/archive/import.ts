@@ -32,6 +32,7 @@ import {
   type DataLicence,
   type Level,
   type Item,
+  type MemoryEntry,
   type Op,
   type Stream,
   type ZoneGeometry,
@@ -1077,10 +1078,7 @@ async function importInto(
       if (!t) continue;
       transcriptionCount++;
       const memory =
-        (await reader.list<{ form: string; norm: string; count: number }>(
-          path.join(tdir, 'memory.json'),
-          'entries',
-        )) ?? [];
+        (await reader.list<MemoryEntry>(path.join(tdir, 'memory.json'), 'entries')) ?? [];
       const meta = {
         witnessId: w.id,
         name: t.name,

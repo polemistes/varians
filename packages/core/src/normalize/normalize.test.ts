@@ -109,4 +109,24 @@ describe('NormalizationMemory', () => {
     memory.forget('ΜΗΝΗΝ');
     expect(memory.propose('ΜΗΝΗΝ')).toBeUndefined();
   });
+
+  it('has the last read form confirmed for a written one, also where that is the written form itself', () => {
+    const memory = new NormalizationMemory([{ form: 'μὲν', norm: 'παρὰ', count: 7 }]);
+    memory.remember('μὲν', 'μέν');
+    expect(memory.entry('μὲν')).toEqual({ form: 'μὲν', norm: 'μέν', count: 1 });
+    memory.remember('μὲν', 'μὲν');
+    expect(memory.toJSON()).toEqual([{ form: 'μὲν', norm: 'μὲν', count: 1 }]);
+  });
+
+  it('knows an abbreviation for one as long as the pair is the same and nothing else is said of it', () => {
+    const memory = new NormalizationMemory();
+    memory.remember('γρ', 'γὰρ', true);
+    memory.remember('γρ', 'γὰρ');
+    expect(memory.entry('γρ')).toEqual({ form: 'γρ', norm: 'γὰρ', count: 2, abbreviation: true });
+    memory.remember('γρ', 'γὰρ', false);
+    expect(memory.entry('γρ')?.abbreviation).toBeUndefined();
+    memory.remember('γρ', 'γὰρ', true);
+    memory.remember('γρ', 'γράφει');
+    expect(memory.entry('γρ')).toEqual({ form: 'γρ', norm: 'γράφει', count: 1 });
+  });
 });

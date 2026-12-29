@@ -396,6 +396,10 @@ export const workbench = {
     source: 'From',
     memory: 'memory',
     profile: 'profile',
+    /** Beside a pair that is remembered. */
+    forget: 'Forget',
+    forgetOf: (form: string, norm: string) => `Forget ${form}, ${norm}`,
+    forgetTitle: 'Take the pair out of the memory: it is not proposed again',
     all: 'Select All',
     none: 'Select None',
     accept: (n: number) => (n === 1 ? 'Accept 1' : `Accept ${n}`),

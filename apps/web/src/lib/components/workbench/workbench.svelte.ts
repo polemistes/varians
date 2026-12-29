@@ -8,6 +8,7 @@
 import { untrack } from 'svelte';
 import type { WitnessHand } from '@varians/db';
 import {
+  acceptProposals,
   applyOps,
   insertIntoPage,
   moveToPage,
@@ -29,6 +30,7 @@ import {
   type MemoryEntry,
   type Obj,
   type Op,
+  type Proposal,
   type Scheme,
   type Stream,
   type Token,
@@ -38,7 +40,12 @@ import {
 } from '@varians/core';
 import { DEFAULT_MAX_UPLOAD_BYTES } from '$lib/components/pages/files';
 import type { PageView, WitnessPagesData } from '$lib/components/pages/types';
-import { abbreviationOp, noAbbreviationOp, type Abbreviation } from '$lib/editor/abbreviation';
+import {
+  abbreviationOf,
+  abbreviationOp,
+  noAbbreviationOp,
+  type Abbreviation,
+} from '$lib/editor/abbreviation';
 import {
   correctionOf,
   correctionOps,
@@ -73,6 +80,7 @@ import {
   typedReadForms,
   uncheckedIn,
   wordsGone,
+  worthRemembering,
   type FormPair,
 } from '$lib/workbench/normalization';
 import {
@@ -295,6 +303,10 @@ export class Workbench {
   private memory: NormalizationMemory;
   private memoryTick = $state(0);
   private memoryQueue: Promise<void> = Promise.resolve();
+  /** How many changes of the memory the server has not answered yet. */
+  private memoryWaiting = 0;
+  /** What was typed for a word last and is remembered, with what was remembered for its form before: undoing the typing brings that back. */
+  private learnt = new Map<Id, { pair: FormPair; before: MemoryEntry | undefined }>();
 
   private session: DocumentSession | null = null;
   private typed = new Map<Id, FormPair>();
@@ -563,8 +575,8 @@ export class Workbench {
     return true;
   }
 
-  /** The editor made an edit: `next` is the stream after it. */
-  editorOps(ops: Op[], next: Stream): void {
+  /** The editor made an edit, or took one back (`undone`): `next` is the stream after it. */
+  editorOps(ops: Op[], next: Stream, undone = false): void {
     const before = this.stream;
     this.stream = next;
     this.session?.apply(ops, next);
@@ -577,8 +589,9 @@ export class Workbench {
     // Read forms typed in the read view are remembered once the word is left.
     if (this.keepsWrittenForm && this.editorForm === 'read') {
       for (const { tokenId, pair } of typedReadForms(ops, next)) {
-        if (pair) this.typed.set(tokenId, pair);
-        else this.typed.delete(tokenId);
+        this.typed.delete(tokenId);
+        if (undone) this.unlearn(tokenId, pair);
+        else if (worthRemembering(pair, this.memory)) this.typed.set(tokenId, pair);
       }
     }
     // A written form changed under a read form it still folds to is confirmed by itself.
@@ -609,9 +622,23 @@ export class Workbench {
     for (const id of ids ?? [...this.typed.keys()]) {
       const pair = this.typed.get(id);
       this.typed.delete(id);
-      if (pair) pairs.push(pair);
+      if (!pair || !worthRemembering(pair, this.memory)) continue;
+      const before = this.memory.entry(pair.form);
+      if (before?.norm !== pair.norm) this.learnt.set(id, { pair, before });
+      pairs.push(pair);
     }
     if (pairs.length) this.remember(pairs);
+  }
+
+  /** The typing of a word's read form was undone: what it taught the memory goes with it, unless something else has been remembered since. */
+  private unlearn(tokenId: Id, now: FormPair): void {
+    const learnt = this.learnt.get(tokenId);
+    if (!learnt || learnt.pair.norm === now.norm) return;
+    this.learnt.delete(tokenId);
+    const { pair, before } = learnt;
+    if (this.memory.propose(pair.form) !== pair.norm) return;
+    if (before) this.remember([{ ...before, abbreviation: before.abbreviation ?? false }]);
+    else this.forget(pair.form);
   }
 
   private confirmAgreeing(): void {
@@ -627,19 +654,59 @@ export class Workbench {
   remember(pairs: FormPair[]): void {
     const distinct = distinctPairs(pairs);
     if (distinct.length === 0 || !this.canEdit) return;
-    for (const pair of distinct) {
-      this.memory.remember(pair.form, pair.norm);
-      this.memoryQueue = this.memoryQueue
-        .then(async () => {
-          await fetch(`/api/transcriptions/${this.id}/memory`, {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify(pair),
-          });
-        })
-        .catch(() => undefined);
+    for (const { form, norm, abbreviation } of distinct) {
+      this.memory.remember(form, norm, abbreviation);
+      this.sendToMemory({ form, norm, abbreviation });
     }
     this.memoryTick++;
+  }
+
+  /** Take what is remembered for a written form out of the memory, here and on the server: it is proposed no more. */
+  forget(form: string): void {
+    if (!this.canEdit) return;
+    for (const [id, pair] of this.typed) if (pair.form === form) this.typed.delete(id);
+    this.memory.forget(form);
+    this.sendToMemory({ forget: form });
+    this.memoryTick++;
+  }
+
+  /**
+   * One change of the memory for the server, after those before it. Others who
+   * edit the transcript share the memory: when the server has answered the
+   * last, the memory is what it then holds, theirs with it.
+   */
+  private sendToMemory(change: FormPair | { forget: string }): void {
+    this.memoryWaiting++;
+    this.memoryQueue = this.memoryQueue
+      .then(async () => {
+        const response = await fetch(`/api/transcriptions/${this.id}/memory`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(change),
+        });
+        if (!response.ok || this.memoryWaiting > 1) return;
+        const held = (await response.json()) as { memory: MemoryEntry[] };
+        if (this.memoryWaiting > 1) return;
+        this.memory = new NormalizationMemory(held.memory);
+        this.memoryTick++;
+      })
+      .catch(() => undefined)
+      .finally(() => this.memoryWaiting--);
+  }
+
+  /** Give words the read forms proposed; one remembered as an abbreviation is marked as one. */
+  accept(proposals: Proposal[]): boolean {
+    const ops = proposals.flatMap((proposal) => {
+      const token = proposal.abbreviation && this.token(proposal.tokenId);
+      return token
+        ? [abbreviationOp(token, { written: proposal.form, standsFor: proposal.norm })]
+        : acceptProposals([proposal]);
+    });
+    if (!this.apply(ops)) return false;
+    this.remember(
+      proposals.filter((p) => p.norm !== p.form).map(({ form, norm }) => ({ form, norm })),
+    );
+    return true;
   }
 
   /** Confirm the read forms of the selected (or caret) words as they stand. */
@@ -964,13 +1031,17 @@ export class Workbench {
   saveAbbreviation(id: Id, given: Abbreviation): void {
     const token = this.token(id);
     if (!token || !this.api?.applyWhole([abbreviationOp(token, given)])) return;
-    if (given.written) this.remember([{ form: given.written, norm: given.standsFor }]);
+    if (given.written)
+      this.remember([{ form: given.written, norm: given.standsFor, abbreviation: true }]);
     this.api.placeCaret(id, 'end');
   }
 
   removeAbbreviation(id: Id): void {
     const token = this.token(id);
-    if (token) this.api?.applyFields([noAbbreviationOp(token)]);
+    if (!token || !this.api?.applyFields([noAbbreviationOp(token)])) return;
+    const { written, standsFor } = abbreviationOf(token);
+    if (written && this.memory.entry(written)?.norm === standsFor)
+      this.remember([{ form: written, norm: standsFor, abbreviation: false }]);
   }
 
   /** The boxes that words of a page have are those of these other words as well. */

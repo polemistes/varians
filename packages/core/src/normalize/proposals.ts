@@ -21,6 +21,8 @@ export interface Proposal {
   norm: string;
   /** Where the proposal comes from. */
   source: 'memory' | 'profile';
+  /** The pair remembered is an abbreviation and what it stands for. */
+  abbreviation?: true;
 }
 
 /**
@@ -50,8 +52,8 @@ export function proposeNorms(
     if (!isToken(item)) continue;
     const profile = profileOf(profiles, item);
     if (item.norm !== undefined && !item.unchecked) continue;
-    const remembered = memory?.propose(item.form);
-    const proposed = remembered ?? proposeReadForm(item.form, item.marks, profile);
+    const remembered = memory?.entry(item.form);
+    const proposed = remembered?.norm ?? proposeReadForm(item.form, item.marks, profile);
     if (proposed === undefined) continue;
     if (proposed === readForm(item) && !item.unchecked) continue;
     if (item.norm !== undefined && item.unchecked && agreeUnderFold(item.form, item.norm, profile))
@@ -60,7 +62,8 @@ export function proposeNorms(
       tokenId: item.id,
       form: item.form,
       norm: proposed,
-      source: remembered !== undefined ? 'memory' : 'profile',
+      source: remembered ? 'memory' : 'profile',
+      ...(remembered?.abbreviation ? { abbreviation: true as const } : {}),
     });
   }
   return out;

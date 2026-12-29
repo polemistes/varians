@@ -44,6 +44,19 @@ describe('proposeNorms', () => {
     expect(proposeNorms(accepted, grc, memory)).toEqual([]);
   });
 
+  it('proposes nothing for a word remembered to read as it is written, nor what was remembered before', () => {
+    const s = fromText('μὲν γρ ΜΗΝΙΝ', { lang: 'grc', ids: sequentialIds() });
+    const memory = new NormalizationMemory();
+    memory.remember('μὲν', 'παρὰ');
+    memory.remember('γρ', 'γὰρ', true);
+    expect(proposeNorms(s, grc, memory).map((p) => p.norm)).toEqual(['παρὰ', 'γὰρ', 'μηνιν']);
+    memory.remember('μὲν', 'μὲν');
+    memory.remember('ΜΗΝΙΝ', 'ΜΗΝΙΝ');
+    expect(proposeNorms(s, grc, memory)).toEqual([
+      { tokenId: 't2', form: 'γρ', norm: 'γὰρ', source: 'memory', abbreviation: true },
+    ]);
+  });
+
   it('leaves an unchecked token alone when written and read forms agree under the fold', () => {
     const s = fromText('ΜΗΝΙΝ', { lang: 'grc', ids: sequentialIds() });
     (s.items[0] as Token).norm = 'μῆνιν';

@@ -26,6 +26,8 @@ import { endingStops } from '$lib/editor/unicode';
 export interface FormPair {
   form: string;
   norm: string;
+  /** Whether the written form is an abbreviation of the read form, where that is said. */
+  abbreviation?: boolean;
 }
 
 /** A read form typed for a token: the pair to remember once the user has left the word. */
@@ -35,25 +37,26 @@ export interface TypedReadForm extends FormPair {
 
 /**
  * The read forms set by operations, read from the stream after them: one
- * entry per token whose read form now differs from its written form. A
- * token whose read form was cleared is reported with `norm` null, so that
- * a pending pair for it can be dropped.
+ * entry per token. A token whose read form was cleared reads as it is
+ * written, and its pair says so.
  */
-export function typedReadForms(ops: Op[], after: Stream): { tokenId: Id; pair: FormPair | null }[] {
+export function typedReadForms(ops: Op[], after: Stream): { tokenId: Id; pair: FormPair }[] {
   const touched = new Set<Id>();
   for (const op of ops) if (op.t === 'set' && 'norm' in op.fields) touched.add(op.id);
   if (touched.size === 0) return [];
-  const out: { tokenId: Id; pair: FormPair | null }[] = [];
-  for (const item of after.items) {
-    if (!isToken(item) || !touched.has(item.id)) continue;
-    const norm = item.norm;
-    out.push({
-      tokenId: item.id,
-      pair:
-        norm !== undefined && norm !== '' && norm !== item.form ? { form: item.form, norm } : null,
-    });
-  }
+  const out: { tokenId: Id; pair: FormPair }[] = [];
+  for (const item of after.items)
+    if (isToken(item) && touched.has(item.id))
+      out.push({ tokenId: item.id, pair: { form: item.form, norm: item.norm || item.form } });
   return out;
+}
+
+/**
+ * Whether a pair is one to remember. That a word reads as it is written is
+ * only where something else is remembered for it, which was a slip.
+ */
+export function worthRemembering({ form, norm }: FormPair, memory: NormalizationMemory): boolean {
+  return norm !== form || (memory.propose(form) ?? form) !== form;
 }
 
 /** Pairs without repeats, in order of first appearance. */
