@@ -83,6 +83,7 @@ src/
       loaded-streams.ts     the texts of transcriptions and editions as loaded, kept while their rows are unchanged
       reader.ts             the view of an edition (whole, by stretch, or its outline): lines, sites, apparatus entries, drift
       site-marks.ts         the editors' word on variants (a kind, and whether minor) as a published version fixes them
+      judgements.ts         many variants reviewed or marked minor at once, and such an act taken back
       registry.ts           works, witnesses, transcriptions, maintainers, search
       registry-forms.ts     a work, witness or transcript made from its form, for the full pages and the windows alike
       edition-form.ts       the conspectus, the name and the settings as Make New Edition and Edition Settings read and check them
