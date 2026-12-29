@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   applyOps,
   fromText,
+  isToken,
   sequentialIds,
   toText,
   type Id,
@@ -10,7 +11,7 @@ import {
   type Token,
 } from '@varians/core';
 import { render, type Form } from './bridge.ts';
-import { planInsertion, selectionTokens, tokenAt, type Insertion } from './selection.ts';
+import { pastWord, planInsertion, selectionTokens, tokenAt, type Insertion } from './selection.ts';
 
 function setup(text: string, form: Form = 'written') {
   const stream = fromText(text, { lang: 'grc', ids: sequentialIds() });
@@ -155,6 +156,28 @@ describe('planInsertion', () => {
         ]).stream,
       ),
     ).toBe('[...]');
+  });
+});
+
+describe('pastWord', () => {
+  it('is the end of the word the caret stands inside, and else where the caret is', () => {
+    const { ledger, byId } = setup('the quick fox');
+    expect([3, 4, 6, 8, 9, 10].map((pos) => pastWord(ledger, byId, pos))).toEqual([
+      3, 4, 9, 9, 9, 10,
+    ]);
+  });
+
+  it('is the end of the whole of a word divided at the end of a line', () => {
+    const stream = fromText('the qu\nick fox', { ids: sequentialIds() });
+    const byId = new Map<Id, Item>(stream.items.map((i) => [i.id, i]));
+    const first = stream.items.find((i): i is Token => isToken(i) && i.form === 'qu')!;
+    first.joinNext = true;
+    const ledger = render(stream, 'written');
+    const text = ledger.text;
+    const end = text.indexOf('ick') + 3;
+    for (const pos of [text.indexOf('qu') + 1, text.indexOf('qu') + 2, end - 3, end - 1])
+      expect(pastWord(ledger, byId, pos)).toBe(end);
+    expect(pastWord(ledger, byId, text.indexOf('qu'))).toBe(text.indexOf('qu'));
   });
 });
 

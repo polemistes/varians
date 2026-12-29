@@ -30,6 +30,7 @@
   import VariantDialog from '$lib/components/workbench/VariantDialog.svelte';
   import SidePane from '$lib/components/workbench/SidePane.svelte';
   import StatusLine from '$lib/components/workbench/StatusLine.svelte';
+  import TakenOutNotice from '$lib/components/workbench/TakenOutNotice.svelte';
   import TextBar from '$lib/components/workbench/TextBar.svelte';
   import WorkbenchHeader from '$lib/components/workbench/WorkbenchHeader.svelte';
   import { pageOf, UNPLACED, WHOLE } from '$lib/workbench/pages';
@@ -429,6 +430,7 @@
           <DiacriticChooser {wb} root={editorArea} />
         {/if}
       </div>
+      <TakenOutNotice {wb} />
     </div>
     {#if paneOpen}
       <Splitter

@@ -11,7 +11,15 @@ import {
   type Token,
 } from '@varians/core';
 import { lineStarts, numberingOps, selectedLines } from './numbering.ts';
-import { allUnassigned, cutApart, unassignOps, wholeWords, writtenAlike } from './unassigned.ts';
+import {
+  allUnassigned,
+  cutApart,
+  stillOut,
+  takenOut,
+  unassignOps,
+  wholeWords,
+  writtenAlike,
+} from './unassigned.ts';
 
 /** The words of a text on lines, those after `°` unassigned, `-` joining a word to the next. */
 function page(text: string): Stream {
@@ -53,6 +61,55 @@ describe('unassigning words', () => {
     // Some of them unassigned already: the others follow.
     expect(unassignOps(there, [...ids, ...idsOf(there, 'τι')], true)).toHaveLength(1);
     expect(allUnassigned(stream, [])).toBe(false);
+  });
+});
+
+describe('segments that unassigning leaves without words', () => {
+  /** Three verses, with a name in the first and in the second that is unassigned already. */
+  const verses = () => {
+    const stream = page('°κα χαιρε φιλη\nτι °λυ δε\nνυν');
+    ['κα', 'τι', 'νυν'].forEach((form, k) => {
+      const token = stream.items.find((i) => isToken(i) && i.form === form) as Token;
+      token.segment = { segmentId: `s${k + 1}` };
+    });
+    return stream;
+  };
+  const act = (stream: Stream, ids: string[]) => {
+    const ops = unassignOps(stream, ids, true);
+    const after = applyOps(stream, ops).stream;
+    return {
+      after,
+      out: takenOut(
+        stream,
+        after,
+        ops.flatMap((op) => (op.t === 'set' ? [op.id] : [])),
+      ),
+    };
+  };
+
+  it('are counted with the words the act changed, and undone without what was unassigned before', () => {
+    const stream = verses();
+    const all = stream.items.filter(isToken).map((t) => t.id);
+    const { after, out } = act(stream, all);
+    expect(out?.segmentIds).toEqual(['s1', 's2', 's3']);
+    expect(stillOut(after, out!)).toEqual({ words: 5, segments: 3 });
+    expect(applyOps(after, unassignOps(after, out!.ids, false)).stream).toEqual(stream);
+  });
+
+  it('are not told of where each segment keeps a word, nor for one word alone', () => {
+    const stream = verses();
+    expect(act(stream, idsOf(stream, 'χαιρε', 'δε')).out).toBeNull();
+    expect(act(stream, idsOf(stream, 'νυν')).out).toBeNull();
+  });
+
+  it('are no longer told of once they have words again, by whatever way', () => {
+    const stream = verses();
+    const { after, out } = act(stream, idsOf(stream, 'χαιρε', 'φιλη', 'νυν'));
+    expect(stillOut(after, out!)).toEqual({ words: 3, segments: 2 });
+    const one = applyOps(after, unassignOps(after, idsOf(after, 'φιλη'), false)).stream;
+    expect(stillOut(one, out!)).toEqual({ words: 2, segments: 1 });
+    const both = applyOps(one, unassignOps(one, idsOf(one, 'νυν'), false)).stream;
+    expect(stillOut(both, out!)).toBeNull();
   });
 });
 

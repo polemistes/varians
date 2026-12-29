@@ -102,9 +102,12 @@ import type { SegmentInfo } from '$lib/workbench/segments';
 import {
   allUnassigned,
   cutApart,
+  stillOut,
+  takenOut,
   unassignOps,
   wholeWords,
   writtenAlike,
+  type TakenOut,
   type WordPlace,
 } from '$lib/workbench/unassigned';
 import { lineCount } from '$lib/workbench/view';
@@ -945,32 +948,73 @@ export class Workbench {
   /**
    * Unassign: the selected words, or the one before the caret, belong to no
    * segment, and the one around them runs on. Where they are all unassigned
-   * already they are given back to the segment they stand in.
+   * already they are given back to the segment they stand in; and where that
+   * is after an act that took whole segments out, the act is taken back, so
+   * that the names of speakers among the words stay as they were. A name that was
+   * just typed into a word of the text comes out of it, and the word is whole.
    */
   toggleUnassigned(): boolean {
     if (!this.canEdit || this.view === WHOLE) return false;
+    const typed = this.api?.unassignTyped();
+    if (typed) {
+      this.tellUnassigned([typed], true);
+      return true;
+    }
     const ids = this.unassignTargets();
     if (ids.length === 0) return false;
-    return this.setUnassigned(ids, !allUnassigned(this.stream, ids));
+    const given = allUnassigned(this.stream, ids);
+    const act = this.leftOut && this.lastTakenOut;
+    if (given && act && act.ids.every((id) => ids.includes(id))) return this.undoTakenOut();
+    return this.setUnassigned(ids, !given);
+  }
+
+  /** The last act that took every word of a segment, or of several, out of the comparison. */
+  private lastTakenOut = $state.raw<TakenOut | null>(null);
+  /** What is still out of the comparison by it: said over the foot of the text until it is taken back or dismissed. */
+  readonly leftOut = $derived(this.lastTakenOut && stillOut(this.stream, this.lastTakenOut));
+
+  /** Take that act back, whatever was done since: the words it changed and no others, on whatever page. */
+  undoTakenOut(): boolean {
+    const act = this.lastTakenOut;
+    if (!act || !this.canEdit) return false;
+    const ops = unassignOps(this.stream, act.ids, false);
+    const shown = this.view !== WHOLE && this.api?.applyFields(ops);
+    if (!shown && !this.apply(ops)) return false;
+    this.lastTakenOut = null;
+    this.say(t.unassign.undone);
+    return true;
+  }
+
+  dismissTakenOut(): void {
+    this.lastTakenOut = null;
   }
 
   /** Unassign words, or assign them again, as one step the undo takes back; and say so. */
   setUnassigned(ids: Id[], unassign: boolean): boolean {
     const ops = unassignOps(this.stream, ids, unassign);
+    const before = this.stream;
     if (ops.length === 0 || !this.api?.applyFields(ops)) return false;
     const changed = new Set(ops.flatMap((op) => (op.t === 'set' ? [op.id] : [])));
+    if (unassign)
+      this.lastTakenOut = takenOut(before, this.stream, [...changed]) ?? this.lastTakenOut;
+    this.tellUnassigned(changed, unassign);
+    return true;
+  }
+
+  /** Say in the status line which word was unassigned, or assigned again, or how many; of one, how many others are written alike. */
+  private tellUnassigned(ids: Iterable<Id>, unassign: boolean): void {
+    const changed = new Set(ids);
     const named = words(this.stream).filter((word) => word.tokens.some((t) => changed.has(t.id)));
     const only = named.length === 1 ? named[0]! : null;
     const done = t.unassign.done(only && this.shownWord(only), Math.max(named.length, 1), unassign);
     if (!only) {
       this.say(done);
-      return true;
+      return;
     }
     const alike = { form: only.form, tokenIds: only.tokens.map((x) => x.id), unassign };
     const more = this.placesAlike(alike).length;
     if (more === 0) this.say(done);
     else this.say(`${done} ${t.unassign.alike(more)}`, null, alike);
-    return true;
   }
 
   /** The words written as one that was unassigned, or assigned again, that were not: on every page. */

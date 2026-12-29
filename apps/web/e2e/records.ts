@@ -13,6 +13,7 @@ import {
   segmentRuns,
   type Item,
   type Stream,
+  type Token,
 } from '@varians/core';
 import {
   createDatabase,
@@ -38,7 +39,11 @@ const PASSWORD = 'a long enough password';
 
 type Cookies = Parameters<ReturnType<Page['context']>['addCookies']>[0];
 
-/** A page of a stream, or Staging under `''`, with its lines; a line may name the segment that begins with it. */
+/**
+ * The text of the pages by their labels, that of Staging under `''`, line by
+ * line; a line may name the segment that begins with it, and a word after `°`
+ * is unassigned.
+ */
 export type Paged = Record<string, (string | [label: string, words: string])[]>;
 
 export class Records {
@@ -191,6 +196,9 @@ export class Records {
         if (k > 0) items.push({ kind: 'break', id: newId(), type: 'line' });
         const [segment, words] = typeof line === 'string' ? [null, line] : line;
         const made = fromText(words, { lang: 'grc' }).items;
+        for (const item of made)
+          if (item.kind === 'token' && item.form.startsWith('°'))
+            Object.assign(item, { form: item.form.slice(1), unassigned: true });
         const first = made[0];
         if (segment && first && first.kind !== 'break')
           first.segment = { segmentId: await this.segment(segment) };
@@ -241,6 +249,17 @@ export class Records {
     });
     await pool.end();
     return slug;
+  }
+
+  /** The words of a transcript as stored, with their forms and features. */
+  async tokens(id: string): Promise<Token[]> {
+    const { db, pool } = createDatabase(DATABASE_URL);
+    const [row] = await db
+      .select({ content: transcriptions.content })
+      .from(transcriptions)
+      .where(eq(transcriptions.id, id));
+    await pool.end();
+    return row!.content.items.filter((item) => item.kind === 'token');
   }
 
   /** The words of a transcript as stored, run by run: the segment's label, unassigned words in brackets. */

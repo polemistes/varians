@@ -11,6 +11,7 @@ import {
   isToken,
   isUnassigned,
   segmentAt,
+  segmentRuns,
   unassignedWord,
   words,
   type Id,
@@ -44,6 +45,55 @@ export function unassignOps(stream: Stream, ids: readonly Id[], unassign: boolea
   return stream.items
     .filter((item) => !isBreak(item) && wanted.has(item.id) && isUnassigned(item) !== unassign)
     .map((item) => ({ t: 'set', id: item.id, fields: { unassigned: unassign ? true : null } }));
+}
+
+/** The segments that have words of the text here: one with nothing but unassigned words has none. */
+function withWords(stream: Stream): Set<Id> {
+  const out = new Set<Id>();
+  for (const run of segmentRuns(stream)) {
+    if (run.segmentId === null || out.has(run.segmentId)) continue;
+    for (let i = run.from; i < run.to; i++) {
+      const item = stream.items[i]!;
+      if (!isToken(item) || isUnassigned(item)) continue;
+      out.add(run.segmentId);
+      break;
+    }
+  }
+  return out;
+}
+
+/** What one act of unassigning took out of the comparison: every word of a segment, or of several. */
+export interface TakenOut {
+  /** The words it changed, and no others: what was unassigned before is not of them. */
+  ids: Id[];
+  /** The segments it left without words. */
+  segmentIds: Id[];
+}
+
+/** What was taken out where several words were unassigned at once and a segment has none left; else null. */
+export function takenOut(before: Stream, after: Stream, ids: readonly Id[]): TakenOut | null {
+  const changed = new Set(ids);
+  if (words(after).filter((word) => word.tokens.some((t) => changed.has(t.id))).length < 2)
+    return null;
+  const left = withWords(after);
+  const segmentIds = [...withWords(before)].filter((id) => !left.has(id));
+  return segmentIds.length ? { ids: [...ids], segmentIds } : null;
+}
+
+/** How many of those words are unassigned still, and how many of the segments still have none; null once every segment has some. */
+export function stillOut(
+  stream: Stream,
+  { ids, segmentIds }: TakenOut,
+): { words: number; segments: number } | null {
+  const left = withWords(stream);
+  const there = new Set(segmentRuns(stream).map((run) => run.segmentId));
+  const segments = segmentIds.filter((id) => there.has(id) && !left.has(id)).length;
+  if (segments === 0) return null;
+  const changed = new Set(ids);
+  const out = words(stream).filter(
+    (word) => unassignedWord(word.tokens) && word.tokens.some((t) => changed.has(t.id)),
+  );
+  return { words: out.length, segments };
 }
 
 /**

@@ -65,6 +65,29 @@ export function selectionTokens(
   return { tokenIds, caret: caret ? caret.id : null };
 }
 
+/**
+ * Where something that never divides a word goes: at the caret, and where the
+ * caret stands inside a word, after it. A word divided at the end of a line is
+ * one word, and the caret at its hyphen stands inside it.
+ */
+export function pastWord(ledger: Ledger, byId: Map<Id, Item>, pos: number): number {
+  let begins: number | null = null;
+  for (const span of ledger.spans) {
+    if (span.kind === 'break') continue;
+    const item = byId.get(span.id);
+    if (!isToken(item)) {
+      begins = null;
+      continue;
+    }
+    begins ??= span.from;
+    if (item.joinNext) continue;
+    if (begins < pos && pos < span.to) return span.to;
+    if (span.from >= pos) break;
+    begins = null;
+  }
+  return pos;
+}
+
 export interface Insertion {
   /** The shown item the new item follows; null when it comes first. */
   after: Id | null;

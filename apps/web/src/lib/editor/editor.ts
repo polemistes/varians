@@ -111,6 +111,7 @@ import type { Box } from './selection-bar.ts';
 import { breakAt, breakPreview, setBreakPreview, type BreakPreview } from './preview.ts';
 import {
   insertionOps,
+  pastWord,
   planInsertion,
   selectionTokens,
   tokenAt,
@@ -129,6 +130,7 @@ import {
 } from './state.ts';
 import type { Step } from './steps.ts';
 import { tidyNow, tidyPlaces } from './tidy.ts';
+import { liftTyped, typedField } from './typed.ts';
 
 export type Direction = 'auto' | 'ltr' | 'rtl';
 
@@ -164,8 +166,8 @@ export interface EditorProps {
 export interface EditorCallbacks {
   /**
    * After every edit: the operations and the stream they produce, with the
-   * step where the edit is one that was named, as it is made or taken back.
-   * The parent passes `next` back as `stream`.
+   * step where the edit is one that was named, as it is made or taken back,
+   * and whether the edit is an undo. The parent passes `next` back as `stream`.
    */
   onops?: (ops: Op[], next: Stream, step?: Step, undone?: boolean) => void;
   onselection?: (tokenIds: Id[], caretTokenId: Id | null) => void;
@@ -215,7 +217,10 @@ export interface EditorApi {
   removeVariant(): boolean;
   /** Give the deletions and additions of the selection, of words or of letters, a hand and a stage. */
   setCorrection(attrs: CorrectionAttrs): boolean;
-  /** Insert an object at the caret: after the word the caret stands in, or dividing it. */
+  /**
+   * Insert an object at the caret. A gap, a space or a lacuna may stand within
+   * a word, and divides the one the caret stands in; anything else goes after it.
+   */
   insertObject(type: ObjectType, attrs?: MarkAttrs, text?: string): boolean;
   /** Change what is said of an object: its text, its attributes. */
   setObject(id: Id, fields: Record<string, unknown>): boolean;
@@ -292,6 +297,12 @@ export interface EditorApi {
   /** The one word the selection covers from its beginning to its end; null where it covers less, or more. */
   selectedWhole(): Id | null;
   /**
+   * With nothing selected, and letters just typed into a word of the text:
+   * they are a word of its own beside it, unassigned, and it is the word it
+   * was. The id of the unassigned word; null where that is not so.
+   */
+  unassignTyped(): Id | null;
+  /**
    * Apply operations that change nothing of the text shown (which segment a
    * word belongs to), as one step the undo history takes back.
    */
@@ -324,6 +335,9 @@ interface Settled {
   marginMarks: MarginMark[] | null;
   handLabel?: (value: string) => string;
 }
+
+/** What the witness, or an edition, may have in the middle of a word. */
+const WITHIN_WORDS: ReadonlySet<ObjectType> = new Set<ObjectType>(['gap', 'space', 'lacuna']);
 
 const NO_CLASSES: TokenClasses = {};
 const NO_PAGES: readonly string[] = [];
@@ -381,7 +395,7 @@ class LabelMarker extends GutterMarker {
 
 /**
  * The segment run that gives a line its gutter label: at its first item
- * (unassigned words before it passed over), else, on a page's first line, the segment running into the page (muted),
+ * (unassigned words before it passed over), else, where a page goes on with it, the segment running into the page (muted),
  * else the first run beginning on the line.
  */
 export function lineLabel(
@@ -391,7 +405,7 @@ export function lineLabel(
   const info = lineAt(linesOf(model), line.from);
   if (!info) return null;
   const own = info.opens;
-  if (!own && info.from === 0 && model.inherited && info.first) {
+  if (!own && info.goesOn && model.inherited && info.first) {
     return { tokenId: info.first.id, label: segmentLabel(model, model.inherited), running: true };
   }
   const start = own ?? info.starts[0];
@@ -595,6 +609,7 @@ export class VariansEditor implements EditorApi {
     return [
       modelField.init(() => ({ model, ops: [] })),
       modelExtensions,
+      typedField,
       breakPreview,
       tokenClassField,
       this.undoHistory.of(history()),
@@ -1184,13 +1199,9 @@ export class VariansEditor implements EditorApi {
   insertObject(type: ObjectType, attrs?: MarkAttrs, text?: string): boolean {
     if (this.props.readonly) return false;
     const model = this.model;
-    const plan = planInsertion(
-      model.ledger,
-      model.byId,
-      model.form,
-      this.view.state.selection.main.head,
-      'object',
-    );
+    const { head } = this.view.state.selection.main;
+    const at = WITHIN_WORDS.has(type) ? head : pastWord(model.ledger, model.byId, head);
+    const plan = planInsertion(model.ledger, model.byId, model.form, at, 'object');
     const obj: Obj = { kind: 'object', id: this.ids(), type };
     if (attrs && Object.keys(attrs).length) obj.attrs = attrs;
     if (text) obj.text = text;
@@ -1483,6 +1494,14 @@ export class VariansEditor implements EditorApi {
     const [only] = spans;
     if (main.empty || spans.length !== 1 || only?.kind !== 'token') return null;
     return main.from <= only.from && only.to <= main.to ? only.id : null;
+  }
+
+  unassignTyped(): Id | null {
+    const { state } = this.view;
+    const typed = state.field(typedField);
+    if (this.props.readonly || !typed || !state.selection.main.empty) return null;
+    const lifted = liftTyped(this.model, state.doc.toString(), typed, this.ids);
+    return lifted && this.edit(lifted.ops, lifted.change, lifted.caret) ? lifted.id : null;
   }
 
   applyFields(ops: Op[]): boolean {

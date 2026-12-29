@@ -231,7 +231,7 @@ Both mean that the witness is not there at that stretch when the transcript is c
 
 ### Notes, signs and other things that are no words
 
-**Insert**, **Note…** asks for your own remark on a place and puts it at the caret: doubtful letters, an erasure, another ink, "λυ in the margin". It shows as _note_ in the text, and pointing at it reads it. A note takes no part in the comparison, and is published with the transcript and written in its TEI.
+**Insert**, **Note…** asks for your own remark on a place and puts it at the caret, or after the word the caret is in: doubtful letters, an erasure, another ink, "λυ in the margin". It shows as _note_ in the text, and pointing at it reads it. A note takes no part in the comparison, and is published with the transcript and written in its TEI.
 
 A click on anything in the text that is not a word opens it: a note with its text, a gap or a space with how many letters or lines it is, a drawing with a description, a sign that came in with a papyrus, such as a dicolon or a paragraphos, with its name. Change what it says and **Save**, or take it out of the text with **Remove**. Speakers, headings and notes in the edition editor open the same way.
 
@@ -249,9 +249,10 @@ A segment runs from where it begins to where the next one begins, so a name writ
 
 It is for what a manuscript has beside the text it carries: the names of speakers in a play, a gloss over a word, a title or a hypothesis within the text, scholia that you do not give to a work of their own. All are written where they stand in the manuscript and unassigned, and Varians does not say which of them they are. Unassigned words are grey. They stay in the transcript, with their features and their boxes on the image, and in its TEI; but they are not compared, no edition has a variant from them, and they stay behind when text is copied into an edition.
 
-- What stands before the first segment, such as a title or a hypothesis at the head of a play, belongs to no segment as it is: type it there, on lines of its own.
-- With no words selected, Alt+L is for the word before the caret: type the name, a space, and Alt+L. Before the first word of a verse, press Home and do the same; the number of the verse stays in the margin.
+- What stands before the first segment, such as a title or a hypothesis at the head of a play, belongs to no segment as it is: type it there, on lines of its own. Typed before the first word of the first verse, with Enter after it, it is in that verse until you unassign it; the number then stands beside the verse.
+- With no words selected, Alt+L is for the word before the caret: type the name, a space, and Alt+L. Before the first word of a verse, press Home and do the same; the number of the verse stays in the margin. Within a verse, click between two words; where the caret came to stand inside one of them, or at its end, the name typed there comes out of it with Alt+L and stands beside it, on the side that was nearer, and the word is whole again.
 - The button stands pressed when the selected words are unassigned. Press it again, or Alt+L, and the words are back in the segment they stand in.
+- When whole segments are left without words, as when a page was selected, a line at the foot of the text says how many words and segments that is. It stays while you go on, on other pages too: **Undo** in it gives back those words and no others, so that the names you had unassigned before stay so, whatever you have done since.
 - When you have unassigned one word, the line at the foot says how many more in the transcript are written alike, with the same letters, accents and capitals. **Show Them** lists them all, on every page, each in its line with its number. Take away the tick at one that is a word of the text, and **Unassign** does the rest at once. Assigning a word again offers the same the other way.
 - Text that has no segment yet can be unassigned too. **Segment…** and **Number Lines from Here…** then leave those words out, and a line that has nothing else gets no number. That is why unassigned words are grey, and text you have not assigned yet is not.
 - A word you type beside an unassigned one is in the segment, and black.

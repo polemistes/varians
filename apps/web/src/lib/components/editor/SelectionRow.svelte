@@ -69,6 +69,7 @@
 
   function pointerdown(event: PointerEvent) {
     const { target } = event;
+    pointer = { x: event.clientX, y: event.clientY };
     if (!(target instanceof Node) || !container?.contains(target) || row?.contains(target)) return;
     selecting = true;
     dismissed = false;

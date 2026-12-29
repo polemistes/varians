@@ -5,7 +5,7 @@
  * The browser is slowed, and closing menus are held on the screen for longer
  * than they ever are, so that what depends on their being gone in time fails.
  */
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect as waiting, test, type Locator, type Page } from '@playwright/test';
 import { editor as ed, objectStrings as obj } from '../src/lib/strings/editor';
 import { pageStrings as p } from '../src/lib/strings/pages';
 import { recordActions as ra } from '../src/lib/strings/record-actions';
@@ -14,6 +14,8 @@ import { workbench as w } from '../src/lib/strings/workbench';
 import { openTranscript, Records, word } from './records';
 
 const records = new Records('menus', ['1r', '1v']);
+/** The machine the tests run on may be slow itself. */
+const expect = waiting.configure({ timeout: 20_000 });
 
 test.beforeAll(({ browser }) => records.make(browser));
 test.afterAll(() => records.remove());

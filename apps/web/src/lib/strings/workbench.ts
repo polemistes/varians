@@ -288,6 +288,12 @@ export const workbench = {
     alike: (n: number) =>
       n === 1 ? '1 more word is written alike.' : `${n} more words are written alike.`,
     show: 'Show Them',
+    /** Said at the foot of the text while an act has left whole segments without words. */
+    out: (words: number, segments: number) =>
+      `${plural(words, 'word is', 'words are')} unassigned. ${plural(segments, 'segment has', 'segments have')} no words left, and ${segments === 1 ? 'is' : 'are'} not compared.`,
+    undo: 'Undo',
+    undone: 'The words are assigned to their segments again, as they were.',
+    dismiss: 'Dismiss',
     /** The window that shows them. */
     title: 'Words Written Alike',
     description: (word: string, unassign: boolean) =>

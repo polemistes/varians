@@ -93,6 +93,24 @@ describe('the label of a line that begins with unassigned words', () => {
     expect(inline('|5 a °λυ |6 χαιρε')).toEqual(['6']);
     expect(labels('|5 a °λυ |6 χαιρε')).toEqual(['5']);
   });
+
+  it('stands at the line where the words of the segment begin, below a title that carries its beginning', () => {
+    expect(labels('|5 a\n|6 °λυσιστρατη\nχαιρε')).toEqual(['5', null, '6']);
+    expect(labels('|6 °αριστοφανους\n°λυσιστρατη\n°λυ χαιρε\nτι')).toEqual([null, null, '6', null]);
+    expect(inline('|6 °λυσιστρατη\nχαιρε')).toEqual([]);
+    expect(labels('|5 a |6 °λυσιστρατη\nχαιρε')).toEqual(['5', '6']);
+    // Nothing of the segment follows: its number stays where it begins.
+    expect(labels('|6 °λυσιστρατη\n|7 χαιρε')).toEqual(['6', '7']);
+    expect(labels('|6 °λυσιστρατη\n°κα')).toEqual(['6', null]);
+    // A page that goes on with the segment of the page before: beside its words, and not beside the title over them.
+    const goesOn = (text: string) => linesOf(modelOf(text)).map((line) => line.goesOn);
+    expect(goesOn('χαιρε\nτι')).toEqual([true, false]);
+    expect(goesOn('°λυσιστρατη\n°λυ χαιρε\nτι')).toEqual([false, true, false]);
+    expect(goesOn('°λυσιστρατη\n|6 χαιρε')).toEqual([false, false]);
+    expect(goesOn('°λυσιστρατη\n°κα')).toEqual([true, false]);
+    // Another begins before its words would.
+    expect(labels('|5 °λυ\n|6 °κα\nχαιρε')).toEqual(['5', null, '6']);
+  });
 });
 
 describe('typing beside an unassigned word', () => {

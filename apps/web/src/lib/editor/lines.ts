@@ -20,10 +20,16 @@ export interface LineInfo {
   opener: Span | null;
   /** The first token or object on the line. */
   first: Span | null;
-  /** The segment runs beginning on the line, in order. */
+  /**
+   * The segment runs beginning on the line, in order. One whose beginning
+   * unassigned words carry, a title on lines of its own above a verse, begins
+   * on the line where its own words do.
+   */
   starts: SegmentStartAt[];
   /** The one of them the line begins with: at its first item, unassigned words before it passed over. */
   opens: SegmentStartAt | null;
+  /** The text goes on here with the segment that runs into it from before: the line of its first words, where they begin no segment. */
+  goesOn: boolean;
   /** The line's number within its page, from 1. */
   numberInPage: number;
 }
@@ -45,6 +51,7 @@ export function lineIndex(ledger: Ledger, byId: Map<Id, Item>): LineInfo[] {
       first: null,
       starts: [],
       opens: null,
+      goesOn: false,
       numberInPage,
     };
     let opening = true;
@@ -70,7 +77,39 @@ export function lineIndex(ledger: Ledger, byId: Map<Id, Item>): LineInfo[] {
     numberInPage = item && item.kind === 'break' && item.type === 'page' ? 1 : numberInPage + 1;
     from = pos + 1;
   }
+  startsWithTheirWords(lines, spans, byId);
   return lines;
+}
+
+/** Puts the runs that unassigned words carry the beginning of on the line of the first item that belongs to them, where they have one. */
+function startsWithTheirWords(lines: LineInfo[], spans: Span[], byId: Map<Id, Item>): void {
+  const items = spans.filter((span) => span.kind !== 'break');
+  /** The first item from `at` on that is in the segment in force there; none where another begins before it. */
+  const own = (at: number, begins: boolean): Span | null => {
+    for (let k = at; k < items.length; k++) {
+      const item = byId.get(items[k]!.id);
+      if (item && segmentStartOf(item) && !(begins && k === at)) return null;
+      if (!isUnassigned(item)) return items[k]!;
+    }
+    return null;
+  };
+  for (const line of lines) {
+    for (const start of [...line.starts]) {
+      const first = own(items.indexOf(start.span), true);
+      const there = first && first.from > line.to ? lineAt(lines, first.from) : undefined;
+      if (!first || !there) continue;
+      line.starts.splice(line.starts.indexOf(start), 1);
+      if (line.opens === start) line.opens = null;
+      // Only unassigned words stand before it on its line.
+      there.opens = { span: first, segment: start.segment };
+      there.starts.unshift(there.opens);
+    }
+  }
+  // Where the whole text shown is unassigned, the segment runs on past it from its first line.
+  const none = items.every((span) => isUnassigned(byId.get(span.id)));
+  const first = own(0, false) ?? (none && lines.every((l) => !l.starts.length) ? items[0] : null);
+  const line = first && lineAt(lines, first.from);
+  if (line) line.goesOn = true;
 }
 
 /** The line holding a position, by binary search. */
