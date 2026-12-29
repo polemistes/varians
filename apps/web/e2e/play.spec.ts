@@ -5,7 +5,9 @@
  *
  * - R stands on two pages, 1r (segments 1 to 6) and 1v (7 to 12), each with
  *   an uploaded image.
- * - V has the same text but for one word in 1.1 and one in 1.9, and no pages.
+ * - V has the same text but for one word in 1.1, one in 1.9, two in 1.5 that
+ *   are the edition's in another form, and two in 1.11 that are others; and
+ *   no pages.
  * - P has no transcript.
  *
  * The facsimile, in the reader's panel and in the editor's pane, is asked for
@@ -82,6 +84,14 @@ const SPEAKERS: Record<number, string> = {
   9: 'Λυσιστράτη',
 };
 
+/** A line as V has it. */
+const inV = (line: string) =>
+  line
+    .replace('βακχεῖον', 'καπηλεῖον')
+    .replace('ὀφρῦς', 'ῥῖνας')
+    .replace('κωμῆτις ἥδʼ', 'κωμῆτης ἥδε')
+    .replace('γυναικῶν ἄχθομαι', 'ἀνδρῶν ἥδομαι');
+
 let db: Database;
 let pool: ReturnType<typeof createDatabase>['pool'];
 /** The transcript of R, whose pages have images. */
@@ -115,6 +125,8 @@ async function build(page: Page, userId: string) {
   const segments = await resolveLabels(db, await schemeOfWork(db, workId), LABELS);
 
   const sigla: { witnessId: string; transcriptionId: string | null; siglum: string }[] = [];
+  /** R's words, line by line: the edition's are taken from them. */
+  const wordsOfR: Token[][] = [];
   for (const [k, siglum] of ['R', 'V', 'P'].entries()) {
     const witnessId = newId();
     await db.insert(witnesses).values({
@@ -151,11 +163,11 @@ async function build(page: Page, userId: string) {
       if (n % 6 === 0 && pageIds.length)
         items.push({ kind: 'break', id: newId(), type: 'page', pageId: pageIds[n / 6]! });
       else if (n > 0) items.push({ kind: 'break', id: newId(), type: 'line' });
-      const text =
-        siglum === 'V' ? line.replace('βακχεῖον', 'καπηλεῖον').replace('ὀφρῦς', 'ῥῖνας') : line;
+      const text = siglum === 'V' ? inV(line) : line;
       const words = fromText(text, { lang: 'grc' });
       (words.items[0] as Token).segment = { segmentId: segments.get(LABELS[n]!)!.id };
       items.push(...words.items);
+      if (siglum === 'R') wordsOfR.push(words.items as Token[]);
     });
     const transcriptionId = newId();
     await db.insert(transcriptions).values({
@@ -176,6 +188,10 @@ async function build(page: Page, userId: string) {
     if (n > 0) stream.items.push({ kind: 'break', id: newId(), type: 'line' });
     const segment = { segmentId: segments.get(LABELS[n]!)!.id };
     const words = fromText(line, { lang: 'grc' });
+    (words.items as Token[]).forEach((token, k) => {
+      const tokenIds = [wordsOfR[n]![k]!.id];
+      token.source = { kind: 'witness', transcriptionId: transcriptOfR, tokenIds };
+    });
     if (SPEAKERS[n])
       stream.items.push({
         kind: 'object',
@@ -255,6 +271,14 @@ function watch(page: Page) {
     if (url.pathname === `/api/transcriptions/${transcriptOfR}/zones`) asked.push(url.search);
   });
   return { asked, errors };
+}
+
+/** The edition's text is saved, and the segments an edit touched are compared again. */
+async function saved(page: Page) {
+  await expect(page.locator('[aria-live=polite]').first()).toHaveText('Saved', { timeout: 15_000 });
+  await expect(page.locator('.apparatus-band [aria-busy=true]')).toHaveCount(0, {
+    timeout: 15_000,
+  });
 }
 
 /** Long enough for a request sent by mistake to be seen. */
@@ -445,6 +469,57 @@ test('a conjecture saved without a proposer is credited to nobody', async ({ pag
     `${rd.variant.conjecture}, ${rd.variant.proposerNotNamed}`,
   );
   await expect(window).not.toContainText(rd.variant.theEditor);
+});
+
+test('neighbouring words in another form are two variants, and a conjecture on one word of a wider variant takes that word', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1300, height: 900 });
+  await signIn(page);
+  await page.goto(`/editions/${EDITION}/edit`);
+  await page.waitForLoadState('networkidle');
+  const text = page.locator('.cm-content');
+  const band = page.locator('.apparatus-band');
+  const entry = (words: string) =>
+    band.locator('.entry').filter({ has: page.getByRole('button', { name: words, exact: true }) });
+
+  // Each of the two is the edition's word in another form: V's reading of the one is adopted without the other.
+  await text.getByText('κωμῆτις').click();
+  await expect(entry('κωμῆτις')).toHaveCount(1);
+  await expect(entry('ἥδʼ')).toHaveCount(1);
+  await entry('ἥδʼ').locator('button[title="Adopt"]').click();
+  await expect(text).toContainText('κωμῆτις ἥδε ἐξέρχεται');
+
+  // Two other words are one variant; the conjecture is on the one selected.
+  await text.getByText('γυναικῶν').dblclick();
+  await expect(entry('γυναικῶν ἄχθομαι')).toHaveCount(1);
+  await page
+    .getByRole('toolbar', { name: ed.dialogs.insert.marks })
+    .getByRole('button', { name: ed.register })
+    .click();
+  const dialog = page.getByRole('dialog', { name: ed.conjecture.title });
+  await expect(dialog).toContainText(/1\.11\s+γυναικῶν/);
+  await expect(dialog).not.toContainText('ἄχθομαι');
+  await dialog.getByLabel(ed.conjecture.reading, { exact: true }).fill('παρθένων');
+  await dialog.getByRole('button', { name: ed.conjecture.registerOnly, exact: true }).click();
+  await expect(dialog).toBeHidden();
+
+  // It has an entry of its own beside the wider one, and is adopted for its own word.
+  await expect(entry('γυναικῶν')).toContainText('παρθένων');
+  await expect(entry('γυναικῶν ἄχθομαι')).not.toContainText('παρθένων');
+  await page.screenshot({ path: `${SHOTS}/conjecture-on-one-word.png` });
+  await entry('γυναικῶν').getByRole('button', { name: 'παρθένων' }).click();
+  await expect(text).toContainText('ὑπὲρ ἡμῶν τῶν παρθένων ἄχθομαι');
+
+  // A word typed by the editor is proposed as a conjecture against what the witness has for it alone.
+  await text.getByText('ἄχθομαι').dblclick();
+  await page.keyboard.type('ὀργίζομαι');
+  await saved(page);
+  await text.getByText('ὀργίζομαι').dblclick();
+  await page.keyboard.press('Alt+c');
+  await expect(dialog).toContainText(/1\.11\s+ἄχθομαι/);
+  await expect(dialog.getByLabel(ed.conjecture.reading, { exact: true })).toHaveValue('ὀργίζομαι');
+  await dialog.getByRole('button', { name: ed.conjecture.cancel }).click();
 });
 
 test('a segment that begins inside a line begins with its next word when its first is deleted, in both editors', async ({

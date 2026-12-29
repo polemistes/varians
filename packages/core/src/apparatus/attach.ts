@@ -121,10 +121,12 @@ function toAttachment(c: AttachmentCandidate): Attachment {
 }
 
 /**
- * Match each candidate to a site: first by anchor token ids (a site that
- * covers one of them), then by lemma against the base reading, then by
- * lemma against any reading, then by the proposed reading against the base
- * (an adopted conjecture whose lemma is no longer printed).
+ * Match each candidate to a site: first by its anchor token ids (the site
+ * over its lemma there, or over the words the edition has there now, opened
+ * where the comparison has none over exactly those), then by lemma against
+ * the base reading, then by lemma against any reading, then by the proposed
+ * reading against the base (an adopted conjecture whose lemma is no longer
+ * printed).
  */
 export function attachToSites(
   collation: Collation,
@@ -137,6 +139,13 @@ export function attachToSites(
   const sites: Site[] = [...collation.sites];
   const { key, baseKeys } = keysOf(baseUnits, fold);
   const baseFoldOver = (from: number, to: number) => baseKeys.slice(from, to).join(' ');
+  /** The site over some words of the base, opened where there is none. */
+  const placeOver = (from: number, to: number): number => {
+    const k = sites.findIndex((site) => site.baseFrom === from && site.baseTo === to);
+    if (k >= 0) return k;
+    sites.push(siteOver(collation, baseUnits, from, to, sites.length));
+    return sites.length - 1;
+  };
   for (const candidate of candidates) {
     const lemma = key(candidate.lemma);
     const reading = key(candidate.reading);
@@ -154,17 +163,39 @@ export function attachToSites(
           return true;
       return false;
     };
+    /** The record's reading is printed at its anchor, though the place found may cover more words. */
+    let printed = false;
     if (candidate.anchorTokenIds?.length) {
       const covering = sites
         .map((site, k) => ({ site, k }))
         .filter(({ site }) => anchored(site.baseFrom, site.baseTo));
-      // The site over the lemma's own words first. The site over the whole segment, for the
-      // witnesses without it, holds every word of the segment: a record on some of its words is
-      // not placed there, or adopting it would replace the whole segment.
+      // Where the edition has some words at the anchor.
+      const atAnchor = (words: string) =>
+        words === ''
+          ? undefined
+          : lemmaOccursIn(baseUnits, words, fold).find(
+              (o) => inRange(o.from, o.to) && anchored(o.from, o.to),
+            );
+      // The site over the lemma's own words, whether or not the comparison has one: those words may stand
+      // within a wider variant, or have a narrower one within them, and to adopt the record there would
+      // replace other words than its own.
       const exact = covering.find(
         ({ site }) => lemma !== '' && baseFoldOver(site.baseFrom, site.baseTo) === lemma,
       );
-      found = (exact ?? covering.find(({ site }) => !site.wanting))?.k ?? null;
+      const own = exact ? undefined : atAnchor(candidate.lemma);
+      if (exact) found = exact.k;
+      else if (own) found = placeOver(own.from, own.to);
+      else {
+        // The edition prints other words there than the lemma. The site at the anchor is over them, or over
+        // more: then the record stands on the anchor's words alone, unless it is what the edition prints
+        // there. Never the site over the whole segment, for the witnesses without it, which has every word.
+        const site = covering.find((c) => !c.site.wanting);
+        if (site) {
+          printed = atAnchor(candidate.reading) !== undefined;
+          const at = baseUnits.flatMap((_, i) => (anchored(i, i + 1) ? [i] : []));
+          found = printed ? site.k : placeOver(at[0]!, at[at.length - 1]! + 1);
+        }
+      }
     }
     if (found === null && lemma !== '') {
       found =
@@ -197,10 +228,7 @@ export function attachToSites(
         (candidate.anchorTokenIds?.length
           ? occurrences.find((o) => anchored(o.from, o.to))
           : undefined) ?? occurrences[0];
-      if (where) {
-        sites.push(siteOver(collation, baseUnits, where.from, where.to, sites.length));
-        found = sites.length - 1;
-      }
+      if (where) found = placeOver(where.from, where.to);
     }
     if (found === null) {
       unplaced.push(toAttachment(candidate));
@@ -212,7 +240,8 @@ export function attachToSites(
     if (
       !attachment.adopted &&
       reading !== '' &&
-      (site.readings.some((r) => r.base && r.fold === reading) ||
+      (printed ||
+        site.readings.some((r) => r.base && r.fold === reading) ||
         baseFoldOver(site.baseFrom, site.baseTo) === reading)
     ) {
       attachment.adopted = true;

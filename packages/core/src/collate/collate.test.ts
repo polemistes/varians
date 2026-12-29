@@ -184,6 +184,83 @@ describe('collate', () => {
   });
 });
 
+describe('neighbouring words that a witness reads otherwise', () => {
+  /** The variants of two texts, as `base / witness`, with either of them the base. */
+  const variants = (one: string, other: string): string[] => {
+    const read = (base: string, witness: string) =>
+      collate(text('E', 'ed', base, 'grc'), [text('A', 'A', witness, 'grc')]).sites.map((s) =>
+        s.readings.map((r) => r.text || 'om.'),
+      );
+    const found = read(one, other).map(([b, w]) => `${b} / ${w}`);
+    expect(
+      read(other, one).map(([b, w]) => `${w} / ${b}`),
+      'with the other text for the base',
+    ).toEqual(found);
+    return found;
+  };
+
+  it('are variants of their own where each is the edition’s word in another form', () => {
+    expect(variants('ἀνεξητημένον πολλαῖσί τʼ', 'ἀνεζητημένον πολλαῖσιν')).toEqual([
+      'ἀνεξητημένον / ἀνεζητημένον',
+      'πολλαῖσί τʼ / πολλαῖσιν',
+    ]);
+    expect(variants('μηδʼ ἀσπίδα', 'μήτʼ ἀσπίδας')).toEqual(['μηδʼ / μήτʼ', 'ἀσπίδα / ἀσπίδας']);
+    expect(variants('ἐς ξυνουσίαν', 'εἰς συνουσίαν')).toEqual([
+      'ἐς / εἰς',
+      'ξυνουσίαν / συνουσίαν',
+    ]);
+    // Two endings that hang together: the comparison cannot tell them from the first of these.
+    expect(variants('τοῖς ἀνδράσι', 'τοὺς ἄνδρας')).toEqual(['τοῖς / τοὺς', 'ἀνδράσι / ἄνδρας']);
+    // So too where only the accents differ.
+    expect(variants('ἦ μάλα', 'ἤ μαλά')).toEqual(['ἦ / ἤ', 'μάλα / μαλά']);
+  });
+
+  it('are one variant where another word stands there, a word is wanting, or the order differs', () => {
+    expect(variants('τὴν γυναῖκα', 'τὸν ἄνδρα')).toEqual(['τὴν γυναῖκα / τὸν ἄνδρα']);
+    expect(variants('καλὸν ἔργον ποιεῖν', 'δεινὰ μέντοι πάσχω')).toEqual([
+      'καλὸν ἔργον ποιεῖν / δεινὰ μέντοι πάσχω',
+    ]);
+    expect(variants('ἄνδρα καλόν', 'καλὸν ἄνδρα')).toEqual(['ἄνδρα καλόν / καλὸν ἄνδρα']);
+    expect(variants('πολλαῖσί τʼ', 'πολλαῖσιν')).toEqual(['πολλαῖσί τʼ / πολλαῖσιν']);
+    // A word wanting between two in another form holds the three together.
+    expect(variants('πολλαῖσί τʼ ἀσπίδα', 'πολλαῖσιν ἀσπίδας')).toEqual([
+      'πολλαῖσί τʼ ἀσπίδα / πολλαῖσιν ἀσπίδας',
+    ]);
+  });
+
+  it('are one variant where letters pass from the one word to the other', () => {
+    const c = collate(text('E', 'ed', 'οὐκ ἔτι', 'grc'), [text('A', 'A', 'οὐ κέτι', 'grc')]);
+    expect(summary(c)).toEqual(['οὐκ ἔτι ed : οὐ κέτι A']);
+    expect(c.sites[0]!.kind).toBe('interpretative');
+    expect(variants('οὐκ ἔτι', 'οὐ κέτʼ')).toEqual(['οὐκ ἔτι / οὐ κέτʼ']);
+  });
+
+  it('are parted at each boundary by the two words that meet there', () => {
+    // The third word is another, and holds the second to it, not the first.
+    expect(variants('μηδʼ ἀσπίδα γυναῖκα', 'μήτʼ ἀσπίδας ἄνδρα')).toEqual([
+      'μηδʼ / μήτʼ',
+      'ἀσπίδα γυναῖκα / ἀσπίδας ἄνδρα',
+    ]);
+    expect(variants('γυναῖκα ἀσπίδα μηδʼ', 'ἄνδρα ἀσπίδας μήτʼ')).toEqual([
+      'γυναῖκα ἀσπίδα / ἄνδρα ἀσπίδας',
+      'μηδʼ / μήτʼ',
+    ]);
+  });
+
+  it('are one variant where any of the witnesses that depart there has another word', () => {
+    const base = text('E', 'ed', 'μηδʼ ἀσπίδα λαβεῖν', 'grc');
+    const forms = text('A', 'A', 'μήτʼ ἀσπίδας λαβεῖν', 'grc');
+    const others = text('B', 'B', 'καὶ τόξον λαβεῖν', 'grc');
+    expect(summary(collate(base, [forms, { ...forms, id: 'C', siglum: 'C' }]))).toEqual([
+      'μηδʼ ed : μήτʼ AC',
+      'ἀσπίδα ed : ἀσπίδας AC',
+    ]);
+    expect(summary(collate(base, [forms, others]))).toEqual([
+      'μηδʼ ἀσπίδα ed : μήτʼ ἀσπίδας A : καὶ τόξον B',
+    ]);
+  });
+});
+
 describe('witnesses that lack a whole segment', () => {
   it('reports a present witness without units as omitting, and an absent one nowhere', () => {
     const empty = { ...text('B', 'B', ''), present: true };

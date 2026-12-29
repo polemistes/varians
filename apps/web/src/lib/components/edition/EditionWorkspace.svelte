@@ -75,6 +75,7 @@
     segmentOrder,
     segmentsTouched,
     siteForTokens,
+    witnessedAt,
     sitesInOrder,
     stepSite,
     tokenClassesFor,
@@ -921,8 +922,11 @@
       segment = views[segmentId];
       target = site;
     } else if (active) {
+      // The selected words, which may be some of the active variant's; the variant where nothing is selected, or where it has no words.
       segment = views[active.segmentId];
       target = segment?.collation.sites.find((x) => x.index === active!.siteIndex) ?? null;
+      if (segment && target && target.baseTo > target.baseFrom && selection.ids.length)
+        target = siteForTokens(segment, selection.ids) ?? target;
     } else {
       const anchor = selection.caret ?? selection.ids[0] ?? null;
       const id = anchor ? segmentOfItem(stream, anchor) : caretSegment;
@@ -961,9 +965,8 @@
         return item?.kind === 'token' && (!item.source || item.source.kind === 'editor');
       });
     if (typed) {
-      const witnessed = target.readings.find((r) => !r.base && !r.omission && r.text !== '');
       reading = lemma;
-      lemma = witnessed?.text ?? lemma;
+      lemma = witnessedAt(segment, target) ?? lemma;
     }
     conjectureTarget = {
       passage: segment.segmentId,

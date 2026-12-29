@@ -623,3 +623,153 @@ function show(collation: Collation): string[] {
 function words(siglum: string, list: string[]): TextsCase['witnesses'][number] {
   return { siglum, words: list, present: true };
 }
+
+// ---------------------------------------------------------------------------
+// Neighbouring departures: a phrase, or words each in another form
+
+/** Words of which no two are near one another, in letters alone, so that they can be written backwards. */
+const APART = ['γυναικα', 'μελισσα', 'ορθρον', 'πυκνοτης', 'δαφνη', 'ξιφος', 'χλωρον', 'ταυρω'];
+const OTHERS = ['κηδεμων', 'ζυγον', 'βραχεια', 'ψηφιζω'];
+
+/** A base and what each witness has for each of its words: the word, another form of it, another word, or nothing; and what it adds before it. */
+interface FormsCase {
+  base: string[];
+  witnesses: { does: ('same' | 'form' | 'other' | 'none')[]; adds: boolean[] }[];
+}
+
+/**
+ * With one witness, any of these. With several, no witness adds a word, or
+ * has another word beside one it is without: nothing tells on which side the
+ * one belongs or which of the two the other stands against, and what the
+ * alignment takes shows where a second witness parts the two.
+ */
+function formsCase(rng: Rng, size: number, witnesses: number): FormsCase {
+  const base = rng.shuffle(APART).slice(0, rng.between(2, Math.min(APART.length, 2 + size)));
+  return {
+    base,
+    witnesses: Array.from({ length: witnesses }, () => {
+      const does = base.map(() =>
+        rng.weighted([
+          ['same', 2],
+          ['form', 5],
+          ['other', 1],
+          ['none', 1],
+        ] as const),
+      );
+      if (witnesses > 1)
+        does.forEach((d, k) => {
+          if (d === 'none' && (does[k - 1] === 'other' || does[k + 1] === 'other'))
+            does[k] = 'same';
+        });
+      return { does, adds: does.map(() => witnesses === 1 && rng.chance(0.15)) };
+    }),
+  };
+}
+
+/** Another form of a word: a letter within it is another. */
+const formOf = (word: string) => word.slice(0, 2) + 'ϟ' + word.slice(3);
+
+/** The texts of a case, the base first; `backwards` writes each from its last letter to its first. */
+function formsTexts(c: FormsCase, backwards = false): string[][] {
+  const texts = [
+    c.base,
+    ...c.witnesses.map((w) => {
+      let other = 0;
+      return c.base.flatMap((word, k) => {
+        const added = w.adds[k] ? ['εμβολον'] : [];
+        const does = w.does[k]!;
+        if (does === 'none') return added;
+        return [
+          ...added,
+          does === 'same'
+            ? word
+            : does === 'form'
+              ? formOf(word)
+              : OTHERS[other++ % OTHERS.length]!,
+        ];
+      });
+    }),
+  ];
+  if (!backwards) return texts;
+  return texts.map((t) => t.map((w) => Array.from(w).reverse().join('')).reverse());
+}
+
+function formsCollation(texts: string[][]): Collation {
+  const [base, ...rest] = texts.map(
+    (t, k): CollationText => ({
+      id: `T${k}`,
+      siglum: String.fromCharCode(64 + k),
+      units: unitsOf(`T${k}`, t),
+      present: true,
+    }),
+  );
+  return collate(base!, rest);
+}
+
+const showForms = (c: FormsCase) =>
+  formsTexts(c)
+    .map((t) => t.join(' '))
+    .join('\n');
+
+describe('collation: neighbouring departures do not depend on where one begins (random)', () => {
+  it('gives the variants of the texts written backwards, backwards', () => {
+    runProperty('collate: the texts from their end to their beginning', {
+      generate: (rng, size) => formsCase(rng, size, rng.between(1, 3)),
+      show: showForms,
+      check(c: FormsCase) {
+        const forwards = formsCollation(formsTexts(c));
+        const backwards = formsCollation(formsTexts(c, true));
+        const n = c.base.length;
+        const places = (collation: Collation, turned: boolean) =>
+          collation.sites
+            .map((s) => {
+              const [from, to] = turned ? [n - s.baseTo, n - s.baseFrom] : [s.baseFrom, s.baseTo];
+              const readings = s.readings.map((r) => {
+                const text = turned ? Array.from(r.text).reverse().join('') : r.text;
+                return `${text}<-${[...r.sigla].sort().join('')}`;
+              });
+              return `[${from},${to}) ${readings.sort().join(' | ')}`;
+            })
+            .sort();
+        const [one, other] = [places(forwards, false), places(backwards, true)];
+        expect(other, `forwards:\n${one.join('\n')}\nbackwards:\n${other.join('\n')}`).toEqual(one);
+      },
+    });
+  });
+
+  it('gives the same variants of two texts, whichever of them is the base', () => {
+    runProperty('collate: two texts changed about', {
+      generate: (rng, size) => formsCase(rng, size, 1),
+      show: showForms,
+      check(c: FormsCase) {
+        const [one, other] = formsTexts(c);
+        const variants = (collation: Collation, turned: boolean) =>
+          collation.sites.map((s) => {
+            const base = s.readings.find((r) => r.base)!.text;
+            const witness = s.readings.find((r) => !r.base)!.text;
+            return turned ? `${witness} / ${base}` : `${base} / ${witness}`;
+          });
+        expect(variants(formsCollation([other!, one!]), true)).toEqual(
+          variants(formsCollation([one!, other!]), false),
+        );
+      },
+    });
+  });
+
+  it('parts two neighbours where each is the base’s word in another form, and there alone', () => {
+    runProperty('collate: neighbours are parted between two words in another form', {
+      generate: (rng, size) => formsCase(rng, size, 1),
+      show: showForms,
+      check(c: FormsCase) {
+        const { sites } = formsCollation(formsTexts(c));
+        const { does, adds } = c.witnesses[0]!;
+        for (let k = 1; k < c.base.length; k++) {
+          if (does[k - 1] === 'same' || does[k] === 'same') continue;
+          const parted = does[k - 1] === 'form' && does[k] === 'form' && !adds[k];
+          const over = sites.filter((s) => s.baseFrom < k && k < s.baseTo);
+          expect(over.length, `variants over the words ${k} and ${k + 1}`).toBe(parted ? 0 : 1);
+        }
+      },
+    });
+  });
+});

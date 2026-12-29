@@ -619,23 +619,23 @@ describe.skipIf(!xmllint)('edition TEI is valid', slow, () => {
     expect(errors(xml)).toEqual([]);
   });
 
-  it('with an adopted conjecture and the same letters read otherwise across the boundary of two segments', () => {
-    const edition = ['s1: μῆνιν ἦ', 's2: μέγα ἔργον'];
+  it('with an adopted conjecture and the same letters divided otherwise across the boundary of two segments', () => {
+    const edition = ['s1: μῆνιν οὐκ', 's2: ἔτι ἔργον'];
     const crossing = collatedLines(edition, {
       A: edition,
-      B: ['s1: μῆνιν ἢ', 's2: μέγᾱ ἔργον'],
+      B: ['s1: μῆνιν οὐ', 's2: κέτι ἔργον'],
     });
     const xml = exportEditionTei({
       title: 't',
       witnesses: [{ siglum: 'A' }, { siglum: 'B' }],
       ...passageText(crossing, {
         attachments: {
-          0: [{ kind: 'conjecture', id: 'c1', text: 'ἦ μέγα', name: 'Bentley', adopted: true }],
+          0: [{ kind: 'conjecture', id: 'c1', text: 'οὐκ ἔτι', name: 'Bentley', adopted: true }],
         },
       }),
     });
     expect(xml).toContain(
-      '<app type="interpretative"><lem wit="#wit-A" resp="#resp-Bentley">ἦ <milestone unit="segment" n="s2"/>μέγα</lem>',
+      '<app type="interpretative"><lem wit="#wit-A" resp="#resp-Bentley">οὐκ <milestone unit="segment" n="s2"/>ἔτι</lem>',
     );
     expect(errors(xml)).toEqual([]);
   });

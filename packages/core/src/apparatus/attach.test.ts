@@ -165,6 +165,71 @@ describe('attachToSites', () => {
     expect(attached.unplaced.map((a) => a.id)).toEqual(['m']);
   });
 
+  it('gives a record on some of the words of a wider variant a place of its own', () => {
+    const edition = fromText('τὴν γυναῖκα λαβεῖν', { lang: 'grc', ids: sequentialIds('e') });
+    const baseUnits = units(edition, 0, edition.items.length);
+    const c = collate({ id: 'E', siglum: 'ed.', units: baseUnits }, [
+      witness('A', 'A', 'τὸν ἄνδρα λαβεῖν'),
+      witness('B', 'B', 'τὴν γυναῖκα λαβεῖν'),
+    ]);
+    expect(c.sites.map((s) => [s.baseFrom, s.baseTo])).toEqual([[0, 2]]);
+    const on = (lemma: string, reading: string, anchor: string[]) => ({
+      id: reading,
+      kind: 'conjecture' as const,
+      lemma,
+      reading,
+      name: 'K',
+      conjectureKind: 'substitution' as const,
+      anchorTokenIds: anchor,
+    });
+    const attached = attachToSites(c, baseUnits, [
+      on('γυναῖκα', 'παρθένον', ['e2']),
+      on('γυναῖκα', 'μητέρα', ['e2']),
+      on('τὴν γυναῖκα', 'πάντας', ['e1', 'e2']),
+      on('γυναῖκα λαβεῖν', 'φυγεῖν', ['e2', 'e3']),
+    ]);
+    const places = Object.entries(attached.bySite).map(([index, list]) => {
+      const site = attached.collation.sites[Number(index)]!;
+      return [site.baseFrom, site.baseTo, list.map((a) => a.id).join(' ')];
+    });
+    expect(places).toEqual([
+      [0, 2, 'πάντας'],
+      [1, 2, 'παρθένον μητέρα'],
+      [1, 3, 'φυγεῖν'],
+    ]);
+    // So too where the edition prints another word than the lemma at the anchor.
+    const typed = attachToSites(c, baseUnits, [on('ἄνδρα', 'παρθένον', ['e2'])]);
+    expect(typed.collation.sites.map((s) => [s.baseFrom, s.baseTo])).toEqual([
+      [0, 2],
+      [1, 2],
+    ]);
+    expect(typed.bySite[1]!.map((a) => a.id)).toEqual(['παρθένον']);
+    // A has other words there, which the wider variant gives: only B has the edition's.
+    expect(attached.collation.sites[1]!.readings.map((r) => r.sigla)).toEqual([['ed.', 'B']]);
+    expect(attached.unplaced).toEqual([]);
+  });
+
+  it('names a record whose reading is printed among the words of a wider variant as adopted there', () => {
+    const edition = fromText('πᾶσαν γυναῖκα λαβεῖν', { lang: 'grc', ids: sequentialIds('e') });
+    const baseUnits = units(edition, 0, edition.items.length);
+    const c = collate({ id: 'E', siglum: 'ed.', units: baseUnits }, [
+      witness('A', 'A', 'τὸν ἄνδρα λαβεῖν'),
+    ]);
+    const attached = attachToSites(c, baseUnits, [
+      {
+        id: 'k',
+        kind: 'conjecture',
+        lemma: 'τὸν',
+        reading: 'πᾶσαν',
+        name: 'K',
+        conjectureKind: 'substitution',
+        anchorTokenIds: ['e1'],
+      },
+    ]);
+    expect(attached.collation.sites).toHaveLength(1);
+    expect(attached.bySite[0]).toMatchObject([{ id: 'k', adopted: true }]);
+  });
+
   it('opens the site at the occurrence the anchor names when the words stand twice', () => {
     const edition = fromText('a b a c', { lang: 'en', ids: sequentialIds('e') });
     const baseUnits = units(edition, 0, edition.items.length);
