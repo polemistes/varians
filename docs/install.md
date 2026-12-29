@@ -6,7 +6,7 @@ There are two ways to install it. **Docker Compose** is the simpler: one file st
 
 ## What it needs
 
-- A small server: two cores, two gigabytes of memory, and disk for the images (the uploads are kept as they came, with a tile pyramid beside each; allow a few gigabytes per thousand pages).
+- A small server: two cores, two gigabytes of memory, and disk for the images (the uploads are kept at full size, with a tile pyramid beside each; allow a few gigabytes per thousand pages).
 - A domain name pointing at the server, and ports 80 and 443 open to it.
 - For Docker Compose: Docker Engine with the compose plugin.
 - For the native installation: Linux with glibc on x64 or arm64 (Debian, Ubuntu, Fedora, Arch and the like), Node.js 24 or later, PostgreSQL 16 or later (18 is what the image uses), git, tar, and the PostgreSQL client tools (`pg_dump`, `pg_restore`, `psql`) of the server's major version, for backups.
@@ -236,7 +236,7 @@ This downloads the lexicon published for the release (29 MB, checked against its
 ## Where the data is
 
 - **The database** holds everything that is edited: the registry, the transcriptions and editions with their full history, the accounts.
-- **The storage** (`STORAGE_DIR`) holds `images/` (each upload as it came), `tiles/` (the pyramids the viewer shows) and `archives/`: one git repository per work, with the work's records, transcriptions and editions as open files (JSON and TEI, specified in [formats/](formats/)). The archives are a second, independent copy of the scholarship, written after changes and every night; they outlive the application. `varians cli export-all` writes every changed work at once; `varians cli import-archive <dir> --user <email>` reads one back.
+- **The storage** (`STORAGE_DIR`) holds `images/` (each upload, without the metadata it came with), `tiles/` (the pyramids the viewer shows) and `archives/`: one git repository per work, with the work's records, transcriptions and editions as open files (JSON and TEI, specified in [formats/](formats/)). The archives are a second, independent copy of the scholarship, written after changes and every night; they outlive the application. `varians cli export-all` writes every changed work at once; `varians cli import-archive <dir> --user <email>` reads one back.
 
 In the container the storage is the volume `varians_storage` at `/data/storage`; natively `/var/lib/varians/storage`.
 

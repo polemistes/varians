@@ -3,7 +3,7 @@
  *
  * Layout under the storage directory (STORAGE_DIR):
  *
- *   images/<pageId>/original.<ext>    the upload as it was received
+ *   images/<pageId>/original.<ext>    the upload, without its metadata (metadata.ts)
  *   tiles/<pageId>/image.dzi          Deep Zoom descriptor
  *   tiles/<pageId>/image_files/...    the pyramid, one folder per level
  *
