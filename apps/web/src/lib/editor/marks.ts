@@ -265,38 +265,9 @@ export interface CorrectionAttrs {
   seq?: number;
 }
 
-/** The correction found on tokens: which kinds of mark, and the hand and stage of the first that names them. */
-export interface CorrectionFound extends CorrectionAttrs {
-  kinds: ('del' | 'add')[];
-}
-
 /** A deletion or an addition: what a scribe or a later hand did to the text. */
 export function isCorrection(mark: Mark): mark is Mark & { kind: 'del' | 'add' } {
   return mark.kind === 'del' || mark.kind === 'add';
-}
-
-/** The deletions and additions the targets touch, with the hand and stage they carry. */
-export function correctionIn(byId: Map<Id, Item>, targets: MarkTarget[]): CorrectionFound | null {
-  const kinds = new Set<'del' | 'add'>();
-  let hand: string | undefined;
-  let seq: number | undefined;
-  for (const target of targets) {
-    const token = byId.get(target.tokenId);
-    if (!isToken(token)) continue;
-    for (const mark of token.marks ?? []) {
-      if (!isCorrection(mark)) continue;
-      kinds.add(mark.kind);
-      if (hand === undefined && typeof mark.attrs?.hand === 'string' && mark.attrs.hand !== '')
-        hand = mark.attrs.hand;
-      if (seq === undefined && typeof mark.attrs?.seq === 'number') seq = mark.attrs.seq;
-    }
-  }
-  if (kinds.size === 0) return null;
-  return {
-    kinds: [...kinds],
-    ...(hand !== undefined ? { hand } : {}),
-    ...(seq !== undefined ? { seq } : {}),
-  };
 }
 
 /** Operations giving every deletion and addition on the targets' tokens the hand and stage; a missing hand or stage takes it away. */

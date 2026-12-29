@@ -82,6 +82,8 @@ export const editorStrings = {
   /** The hand and stage of a deletion or an addition, in its tooltip. */
   correctionHand: (hand: string) => `hand ${hand}`,
   correctionStage: (n: number) => `stage ${n}`,
+  /** A word corrected into another, in the tooltip of either. */
+  corrected: (first: string, second: string) => `${first} corrected to ${second}`,
   /** The title of words a variant covers: `{reading}` its words, `{place}` where it stands. */
   variantTitle: (reading: string, place: string) =>
     reading === '' ? `Variant ${place}: leaves these words out` : `Variant ${place}: ${reading}`,

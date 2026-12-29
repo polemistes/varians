@@ -41,6 +41,7 @@ import {
 } from '@codemirror/view';
 import {
   applyOps,
+  correctionSide,
   coversWord,
   isNotTranscribed,
   isToken,
@@ -59,6 +60,7 @@ import {
 } from '@varians/core';
 import { editor as editorText } from '../strings/editor.ts';
 import { minimalChange } from './align.ts';
+import { correctionOf } from './correction.ts';
 import { setJoin, spanOf, spansIn, type Form } from './bridge.ts';
 import {
   linesOf,
@@ -79,7 +81,7 @@ import { editorStrings, markLabels, objectLabels } from './labels.ts';
 import { lineAt, type BreakTarget, type BreakType } from './lines.ts';
 import {
   addMarkOps,
-  correctionIn,
+  isCorrection,
   markTargets,
   setCorrectionOps,
   marksOfKind,
@@ -91,7 +93,6 @@ import {
   type MarkAttrs,
   type MarkTarget,
   type CorrectionAttrs,
-  type CorrectionFound,
   type VariantAttrs,
   type VariantFound,
 } from './marks.ts';
@@ -203,9 +204,7 @@ export interface EditorApi {
   setVariant(variant: VariantAttrs): boolean;
   /** Remove the variants the selection touches, from all their words. */
   removeVariant(): boolean;
-  /** The deletions and additions the selection touches, with the hand and stage they carry. */
-  correctionAtSelection(): CorrectionFound | null;
-  /** Give the deletions and additions of the selection a hand and a stage. */
+  /** Give the deletions and additions of the selection, of words or of letters, a hand and a stage. */
   setCorrection(attrs: CorrectionAttrs): boolean;
   /** Insert an object at the caret: after the word the caret stands in, or dividing it. */
   insertObject(type: ObjectType, attrs?: MarkAttrs, text?: string): boolean;
@@ -430,6 +429,20 @@ function lettersOf(mark: Mark, form: string): string {
   return Array.from(form).slice(mark.from, mark.to).join('');
 }
 
+/** On either word of a correction: what was corrected to what, and by which hand. */
+function correctionRow(
+  model: Model,
+  token: Token,
+  handLabel?: (value: string) => string,
+): [string, string] | null {
+  if (!correctionSide(token)) return null;
+  const found = correctionOf(model.view.stream, model.form, [token.id]);
+  if (!found?.deleted.length || !found.added.length) return null;
+  const { hand, seq } = found;
+  const attrs = { ...(hand ? { hand } : {}), ...(seq !== undefined ? { seq } : {}) };
+  return [editorStrings.corrected(found.first, found.second), correctionText(attrs, handLabel)];
+}
+
 /** The rows of a tooltip about an item: label and detail. */
 export function tooltipRows(
   model: Model,
@@ -438,7 +451,10 @@ export function tooltipRows(
 ): [string, string][] {
   const rows: [string, string][] = [];
   if (isToken(item)) {
+    const corrected = correctionRow(model, item, handLabel);
+    if (corrected) rows.push(corrected);
     for (const mark of item.marks ?? []) {
+      if (corrected && (mark.kind === 'subst' || isCorrection(mark))) continue;
       if (mark.kind === 'variant') {
         rows.push(variantRow(mark.attrs, handLabel));
         continue;
@@ -1129,10 +1145,6 @@ export class VariansEditor implements EditorApi {
 
   removeVariant(): boolean {
     return this.edit(removeVariantOps(this.model.byId, this.targets()));
-  }
-
-  correctionAtSelection(): CorrectionFound | null {
-    return correctionIn(this.model.byId, this.targets());
   }
 
   setCorrection(attrs: CorrectionAttrs): boolean {

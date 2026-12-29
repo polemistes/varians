@@ -12,7 +12,6 @@ import { render } from './bridge.ts';
 import { variantEnds } from './decorations.ts';
 import {
   addMarkOps,
-  correctionIn,
   markTargets,
   removeMarkOps,
   setCorrectionOps,
@@ -304,17 +303,14 @@ describe('corrections: hand and stage', () => {
     const { stream, ledger, byId } = setup('alpha beta gamma');
     const all = markTargets(ledger, byId, 'written', 0, 'alpha beta gamma'.length);
     const beta = all.filter((t) => t.tokenId === stream.items[1]!.id);
-    expect(correctionIn(byId, all)).toBeNull();
     const marked = applyOps(stream, addMarkOps(byId, beta, 'del')).stream;
     const byId2 = new Map<Id, Item>(marked.items.map((i) => [i.id, i]));
-    expect(correctionIn(byId2, all)).toEqual({ kinds: ['del'] });
     const ops = setCorrectionOps(byId2, beta, { hand: 'h2', seq: 2 });
     const corrected = applyOps(marked, ops).stream;
     const byId3 = new Map<Id, Item>(corrected.items.map((i) => [i.id, i]));
     expect((corrected.items[1] as Token).marks).toEqual([
       { kind: 'del', attrs: { hand: 'h2', seq: 2 } },
     ]);
-    expect(correctionIn(byId3, all)).toEqual({ kinds: ['del'], hand: 'h2', seq: 2 });
     // Taking the stage away keeps the hand; nothing to change is no operation.
     const again = applyOps(corrected, setCorrectionOps(byId3, beta, { hand: 'h2' })).stream;
     expect((again.items[1] as Token).marks).toEqual([{ kind: 'del', attrs: { hand: 'h2' } }]);

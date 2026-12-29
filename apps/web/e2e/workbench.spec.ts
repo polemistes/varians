@@ -19,6 +19,7 @@ import {
   users,
   witnesses,
   works,
+  zones,
 } from '@varians/db';
 import { eq } from 'drizzle-orm';
 import sharp from 'sharp';
@@ -94,6 +95,10 @@ test.beforeAll(async ({ browser }) => {
     slug: `workbench-${stamp}`,
     siglum: 'R',
     name: witnessName,
+    hands: [
+      { id: 'hand-1', label: 'm1', description: null, main: true },
+      { id: 'hand-2', label: 'm2', description: null, main: false },
+    ],
     createdBy,
   });
   for (const [k, label] of LABELS.entries()) {
@@ -582,8 +587,11 @@ test.describe('the row over a selection', () => {
     await lines.first().getByText('στίχος').dblclick();
     const first = await box(lines.first().getByText('στίχος'));
     await expect.poll(async () => (await box(row(page))).y).toBeGreaterThan(first.y);
+    // A window of 1024 points, in which the page is opened: still one row.
     await page.setViewportSize({ width: 1024, height: 768 });
+    await open(page, id);
     await lines.nth(6).getByText('στίχος').dblclick();
+    await expect(row(page)).toBeVisible();
     expect((await box(row(page))).height).toBeLessThan(40);
     await shootThemes(page, 'row-1024');
   });
@@ -639,6 +647,98 @@ test.describe('the row over a selection', () => {
     await expect(dialog).toHaveCount(0);
     await saved(page);
     expect(await marks()).toEqual(['Λυσιστράτη del']);
+  });
+});
+
+test.describe('a correction', () => {
+  const row = (page: Page) => page.getByRole('toolbar', { name: w.toolbar.label });
+
+  test('is entered as whole words in one window, by one hand, and is one step back', async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    const id = await transcript('Correctio', paged({ '1r': 'πρὶν ἐλθεῖν. τί δʼ\nὦ Λυσιστράτη' }));
+    // The word has a box on the image, which both words are then in.
+    const corrected = (await tokens(id))[1]!;
+    const { db, pool } = createDatabase(DATABASE_URL);
+    await db.insert(zones).values({
+      id: newId(),
+      transcriptionId: id,
+      pageId: pageIds['1r']!,
+      geometry: { rect: { x: 0.2, y: 0.1, w: 0.1, h: 0.05 } },
+      tokenIds: [corrected.id],
+    });
+    await open(page, id);
+    const line = page.locator('.cm-content .cm-line').first();
+    const dialog = page.getByRole('dialog', { name: w.correction.title });
+    const first = dialog.getByLabel(w.correction.first, { exact: true });
+    const second = dialog.getByLabel(w.correction.second, { exact: true });
+    const save = dialog.getByRole('button', { name: w.correction.save, exact: true });
+
+    // Both fields begin with the word, without its stop; the first is typed over, and Enter saves.
+    await word(page, 'ἐλθεῖν.').dblclick();
+    await row(page).getByRole('button', { name: w.toolbar.correction }).click();
+    await expect(first).toBeFocused();
+    await expect(first).toHaveValue('ἐλθεῖν');
+    await expect(second).toHaveValue('ἐλθεῖν');
+    await expect(save).toBeDisabled();
+    await page.keyboard.type('ἐνθεῖν');
+    await dialog.getByLabel(w.correction.hand).selectOption({ label: 'm2' });
+    await expect(save).toBeEnabled();
+    for (const theme of ['light', 'dark'] as const) {
+      await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
+      await page.waitForTimeout(250);
+      await shot(page, `correction-${theme}`);
+    }
+    await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
+    await first.press('Enter');
+    await expect(dialog).toHaveCount(0);
+    await expect(line).toHaveText('πρὶν ἐνθεῖν ἐλθεῖν. τί δʼ');
+    await expect(row(page)).toHaveCount(0);
+    await expect(page.locator('.cm-content')).toBeFocused();
+    await saved(page);
+    const hand = 'hand-2';
+    const marks = async () =>
+      (await tokens(id))
+        .slice(0, 4)
+        .map((t) => (t.marks ?? []).map((m) => `${m.kind} ${m.attrs?.hand ?? ''}`.trim()));
+    expect(await marks()).toEqual([[], ['subst', `del ${hand}`], ['subst', `add ${hand}`], []]);
+    expect((await tokens(id))[2]!.id).toBe(corrected.id);
+    const boxed = async () =>
+      (await db.select().from(zones).where(eq(zones.transcriptionId, id)))[0]!.tokenIds.length;
+    await expect.poll(boxed).toBe(2);
+
+    // Pointed at, either says what was corrected to what, and by whom.
+    await word(page, 'ἐνθεῖν').hover();
+    await expect(page.locator('.cm-varians-tooltip')).toHaveText(
+      'ἐνθεῖν corrected to ἐλθεῖνhand m2',
+    );
+    await shot(page, 'correction-tip');
+
+    // The next correction begins with the same hand; the first opens again with both fields filled.
+    await word(page, 'Λυσιστράτη').dblclick();
+    await row(page).getByRole('button', { name: w.toolbar.correction }).click();
+    await expect(dialog.getByLabel(w.correction.hand)).toHaveValue(hand);
+    await dialog.getByRole('button', { name: w.correction.cancel, exact: true }).click();
+    await word(page, 'ἐνθεῖν').dblclick();
+    await row(page).getByRole('button', { name: w.toolbar.correction }).click();
+    await expect(first).toHaveValue('ἐνθεῖν');
+    await expect(second).toHaveValue('ἐλθεῖν');
+    // Emptied, it leaves a plain addition.
+    await first.fill('');
+    await save.click();
+    await expect(line).toHaveText('πρὶν ἐλθεῖν. τί δʼ');
+    await saved(page);
+    expect((await marks())[1]).toEqual([`add ${hand}`]);
+
+    // One step back each.
+    await page.keyboard.press('Control+z');
+    await expect(line).toHaveText('πρὶν ἐνθεῖν ἐλθεῖν. τί δʼ');
+    await page.keyboard.press('Control+z');
+    await expect(line).toHaveText('πρὶν ἐλθεῖν. τί δʼ');
+    await saved(page);
+    expect(await marks()).toEqual([[], [], [], []]);
+    await pool.end();
   });
 });
 

@@ -494,15 +494,15 @@ test('a window opens with the focus on its first field and has its buttons in vi
   await importing.getByRole('button', { name: wb.importer.cancel }).click();
   await expect(importing).toHaveCount(0);
 
-  // The window of a correction: the hand, which the arrows then change without a click.
+  // The window of a correction: what was first written, with its text selected.
   const text = page.locator('.cm-content');
   await text.getByText('πάρεστιν').dblclick();
-  await page.keyboard.press('ControlOrMeta+Shift+d');
   await page.getByRole('button', { name: wb.toolbar.correction }).click();
   const correction = page.getByRole('dialog', { name: wb.correction.title });
-  await expect(correction.getByLabel(wb.correction.hand)).toBeFocused();
+  const written = correction.getByLabel(wb.correction.first, { exact: true });
+  await expect(written).toBeFocused();
+  expect(await written.evaluate((el: HTMLInputElement) => el.selectionEnd)).toBe('πάρεστιν'.length);
   await correction.getByRole('button', { name: wb.correction.cancel }).click();
-  await text.press('ControlOrMeta+z');
 });
 
 test('the edition editor fills the window and stays where it is as the variants are stepped through', async ({

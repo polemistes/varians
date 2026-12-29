@@ -21,6 +21,7 @@ import {
   isBreak,
   isToken,
   isUnassigned,
+  newId,
   NormalizationMemory,
   proposeNorms,
   type Id,
@@ -37,6 +38,12 @@ import {
 } from '@varians/core';
 import { DEFAULT_MAX_UPLOAD_BYTES } from '$lib/components/pages/files';
 import type { PageView, WitnessPagesData } from '$lib/components/pages/types';
+import {
+  correctionOf,
+  correctionOps,
+  type CorrectedWords,
+  type CorrectionWords,
+} from '$lib/editor/correction';
 import type { CutRecord, EditorApi } from '$lib/editor/editor';
 import { EditorLanguage } from '$lib/components/editor/language.svelte';
 import { pageView } from '$lib/editor/page';
@@ -906,6 +913,50 @@ export class Workbench {
   /** A word as the text shows it, in the form shown. */
   private shownWord(word: Word): string {
     return this.editorForm === 'written' ? word.form : word.norm;
+  }
+
+  // Corrections
+
+  /** The hand named last in this visit for a correction, with which the next begins. */
+  lastHand = $state('');
+
+  /** What the selected words carry as a correction, or the words themselves for one to be made. */
+  correctionAtSelection(): CorrectedWords | null {
+    const ids = wholeWords(this.stream, this.api?.selectedTokens() ?? []);
+    return correctionOf(this.stream, this.editorForm, ids);
+  }
+
+  /**
+   * Make the correction the window gives, on the words it was opened for, as
+   * one step the undo takes back. The words put in stand where the others of
+   * the correction stand on the image. Letters marked by themselves are only
+   * given the hand and stage where the words stay as they are.
+   */
+  saveCorrection(found: CorrectedWords, given: CorrectionWords): void {
+    const api = this.api;
+    if (!api || !this.canEdit) return;
+    this.lastHand = given.hand ?? '';
+    if (given.first === given.second) {
+      api.setCorrection({ hand: given.hand, seq: given.seq });
+      return;
+    }
+    const words = [...found.plain, ...found.deleted, ...found.added].map((token) => token.id);
+    // The text may have changed under the window.
+    const now = correctionOf(this.stream, this.editorForm, words);
+    if (!now) return;
+    const { ops, made, last } = correctionOps(this.stream, this.editorForm, now, given, newId);
+    if (!api.applyWhole(ops)) return;
+    api.placeCaret(last, 'end');
+    const page = pageOf(this.stream, last);
+    if (made.length && page && page !== UNPLACED) void this.boxesToo(page, words, made);
+  }
+
+  /** The boxes that words of a page have are those of these other words as well. */
+  private async boxesToo(pageId: string, words: Id[], others: Id[]): Promise<void> {
+    await this.loadZones(pageId);
+    for (const zone of this.zones[pageId] ?? [])
+      if (zone.tokenIds.some((id) => words.includes(id)))
+        await this.updateZoneTokens(pageId, zone.id, [...zone.tokenIds, ...others]);
   }
 
   // Moving text (C5, C6)

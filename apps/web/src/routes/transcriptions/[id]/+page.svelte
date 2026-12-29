@@ -37,7 +37,8 @@
   import { keepImagePlace } from '$lib/facsimile/place';
   import { imageKey } from '$lib/workbench/keys';
   import { uncheckedIn } from '$lib/workbench/normalization';
-  import type { CorrectionAttrs, CorrectionFound, VariantAttrs } from '$lib/editor/marks';
+  import type { CorrectedWords, CorrectionWords } from '$lib/editor/correction';
+  import type { VariantAttrs } from '$lib/editor/marks';
   import { handLabel } from '$lib/workbench/hands';
   import { workbench as t } from '$lib/strings/workbench';
   import type { PageProps } from './$types';
@@ -92,7 +93,7 @@
   let variantInitial = $state<VariantAttrs | null>(null);
   let variantNoted = $state(false);
   let correctionOpen = $state(false);
-  let correctionInitial = $state<CorrectionFound | null>(null);
+  let correctionInitial = $state.raw<CorrectedWords | null>(null);
 
   /** The name of a hand as the marks record it, for the editor's tooltips. */
   const nameHand = (value: string) =>
@@ -259,16 +260,14 @@
     wb.api?.focus();
   }
 
-  /** Ask for the hand and stage of the deletions and additions the selected words carry. */
+  /** Ask what was first written for the selected words and what it was corrected to; a correction they carry is changed. */
   function openCorrection() {
-    const found = wb.api?.correctionAtSelection();
-    if (!found) return;
-    correctionInitial = found;
-    correctionOpen = true;
+    correctionInitial = wb.correctionAtSelection();
+    correctionOpen = correctionInitial !== null;
   }
 
-  function saveCorrection(attrs: CorrectionAttrs) {
-    wb.api?.setCorrection(attrs);
+  function saveCorrection(given: CorrectionWords) {
+    if (correctionInitial) wb.saveCorrection(correctionInitial, given);
     wb.api?.focus();
   }
 
@@ -506,6 +505,7 @@
     bind:open={correctionOpen}
     hands={wb.witness.hands}
     initial={correctionInitial}
+    lastHand={wb.lastHand}
     onsave={saveCorrection}
     oncancel={() => wb.api?.focus()}
   />

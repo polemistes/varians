@@ -27,7 +27,7 @@
     onmap: () => void;
     /** Note a variant for the selected words, or change the one they carry. */
     onvariant: () => void;
-    /** Give the deletions and additions of the selected words a hand and a stage. */
+    /** Say what was first written for the selected words, what it was corrected to, and by whom. */
     oncorrection: () => void;
     /** Set the segment that begins at the first selected word. */
     onsegment: () => void;
@@ -82,14 +82,6 @@
   const unchecked = $derived(
     wb.keepsWrittenForm ? uncheckedIn(wb.stream, wb.selection.ids).length : 0,
   );
-
-  /** The selected words carry a deletion or an addition, which a correction is about. */
-  const corrected = $derived.by(() => {
-    void tick;
-    void wb.stream;
-    void wb.selection;
-    return (wb.api?.correctionAtSelection() ?? null) !== null;
-  });
 
   /** The selected words are all unassigned: the button stands pressed, and gives them back. */
   const unassigned = $derived.by(() => {
@@ -165,7 +157,6 @@
       type="button"
       class="wb-tool"
       title={t.toolbar.correctionTitle}
-      disabled={!corrected}
       onpointerdown={keepFocus}
       onclick={oncorrection}>{t.toolbar.correction}</button
     >

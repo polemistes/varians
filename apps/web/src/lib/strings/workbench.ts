@@ -249,7 +249,8 @@ export const workbench = {
     variantTitle:
       'Note a variant the manuscript gives for the selected words, in the margin or between the lines',
     correction: 'Correction…',
-    correctionTitle: 'Say which hand made the selected deletion or addition, and at which stage',
+    correctionTitle:
+      'Say what was first written, what it was corrected to, and by which hand; or that the words were added or deleted',
     segment: 'Segment…',
     segmentTitle: 'Set the segment that begins at the first selected word',
     unassign: 'Unassign',
@@ -298,7 +299,9 @@ export const workbench = {
 
   correction: {
     title: 'Correction',
-    kinds: { del: 'Deletion', add: 'Addition' } as Record<string, string>,
+    first: 'First Written',
+    second: 'Corrected To',
+    emptyHint: 'Leave First Written empty for words added, Corrected To empty for words deleted.',
     hand: 'Hand',
     stage: 'Stage',
     stageHint:
