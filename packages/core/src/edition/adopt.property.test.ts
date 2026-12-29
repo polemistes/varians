@@ -405,11 +405,11 @@ describe('adopting and adopting back (random)', () => {
   // Exactly, in the letters of each word, it does not hold, and cannot. The
   // fold does not tell `Μοῦσα` from `μοῦσα`, so the collation does not see
   // the difference and the edition keeps the witness's spelling of a word the
-  // two agree on. Counterexample (shrunk): the edition `ἤ Μοῦσα ἔπερσεν`, a
-  // witness B `Μοῦσα μοῦσα ἤ ἔπερσεν` (and the copy Z of the edition): B's
-  // reading is adopted at the place of `Μοῦσα`... and the copy's reading
-  // adopted back at the places where it now differs (`ἤ` and `Μοῦσα`
-  // elsewhere); the edition ends `ἤ μοῦσα ἔπερσεν`. A consequence of the
+  // two agree on. Counterexample (shrunk): the edition `μοῦσα ἤ Μοῦσα ἔπερσεν`,
+  // a witness B `Μοῦσα μοῦσα ἤ ἔπερσεν` (and the copy Z of the edition): B's
+  // reading is adopted, `Μοῦσα μοῦσα ἤ` for the first three words, and the
+  // copy's adopted back where it now differs, `ἤ Μοῦσα` for `μοῦσα ἤ`; the
+  // edition ends `Μοῦσα ἤ Μοῦσα ἔπερσεν`. A consequence of the
   // design (case is not a variant), not a fault: adopting a reading imports
   // the witness's spelling of every word it replaces, and nothing later shows
   // that the spelling changed.
@@ -423,7 +423,7 @@ describe('adopting and adopting back (random)', () => {
   it.fails('restores the edition’s words exactly (the shrunk case)', () => {
     restoredWords(
       {
-        base: ['ἤ', 'Μοῦσα', 'ἔπερσεν'],
+        base: ['μοῦσα', 'ἤ', 'Μοῦσα', 'ἔπερσεν'],
         witnesses: [{ siglum: 'B', words: ['Μοῦσα', 'μοῦσα', 'ἤ', 'ἔπερσεν'], present: true }],
         picks: [0.17, 0.83, 0.37],
       },
