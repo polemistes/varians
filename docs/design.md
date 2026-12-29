@@ -101,6 +101,8 @@ A token belongs to the segment whose start last preceded it in the stream, acros
 
 **No move changes the segment any word belongs to**: not Move to Page…, not cut and paste, not the removal or reordering of pages, not conforming. Where the flow would give a word another segment, the move writes an explicit start, and part numbers keep the content order (`moveRun` and the one start repair in `packages/core/src/stream/move.ts`). There is one exception. Where an edition is made from a witness and the normalized form of a divided word cannot be divided where the witness divides it (the letters do not correspond), the word stands whole with its first part, and a segment that its second part began begins with the next word.
 
+**Nor does a deletion.** When the word a segment begins with is deleted, or joined to the word before it, the segment begins with the next word or object, on the next line or the next page if it goes on there, and never with one before it. Where the next word begins a segment of its own, nothing is left of the segment and it is gone from the text, as it is when all its words are deleted; undoing the deletion brings it back.
+
 ### 3.6 Diplomatic form, normalized form, fold
 
 - The **diplomatic form** is the record of what is written. Normalization never alters it.

@@ -46,6 +46,12 @@ export interface Model {
    * on a page with no word in a language takes these.
    */
   outside: { before?: string; after?: string };
+  /**
+   * The first word or object after the items shown, when one page is shown
+   * alone, and whether a segment begins with it: where the words a segment
+   * began with are deleted at the end of the page, it begins there.
+   */
+  following: { id: Id; begins: boolean } | null;
   /** Where each shown item stands in the document text. */
   ledger: Ledger;
   byId: Map<Id, Item>;
@@ -95,7 +101,13 @@ export interface ModelChange {
    * deleted and brought back are the same words (with their zones,
    * features and read forms), not new ones that look alike.
    */
-  typed?: { ops: Op[]; reverse: Op[] };
+  typed?: { ops: Op[]; reverse: Op[]; beyond?: Beyond };
+}
+
+/** Operations on an item after those shown (`Model.following`), and their reverse. */
+export interface Beyond {
+  ops: Op[];
+  reverse: Op[];
 }
 
 function index(stream: Stream): Map<Id, Item> {
@@ -126,6 +138,7 @@ export function buildModel(whole: Stream, options: ModelOptions, docText?: strin
     view,
     inherited: inheritedSegment(whole, view, page),
     outside: outsideLanguages(whole, view, page),
+    following: followingItem(whole, view, page),
     segmentLabels: options.segmentLabels ?? {},
     pageLabels: options.pageLabels ?? {},
     lineation: options.lineation ?? null,
@@ -181,6 +194,24 @@ function outsideLanguages(
     }
   }
   return out;
+}
+
+/** The first word or object after the items of a page shown alone. */
+function followingItem(whole: Stream, view: PageView, page: string | null): Model['following'] {
+  if (page === null) return null;
+  const last = view.stream.items.at(-1)?.id ?? view.anchor?.id ?? view.missing?.after;
+  const end = last ? whole.items.findIndex((item) => item.id === last) : -1;
+  const next = whole.items.slice(end + 1).find((item) => !isBreak(item));
+  return next && !isBreak(next) ? { id: next.id, begins: next.segment !== undefined } : null;
+}
+
+/** The model after operations on the item that follows those shown. */
+function afterBeyond(model: Model, ops: Op[]): Model {
+  let following = model.following;
+  for (const op of ops)
+    if (op.t === 'set' && op.id === following?.id && 'segment' in op.fields)
+      following = { id: op.id, begins: Boolean(op.fields.segment) };
+  return following === model.following ? model : { ...model, following };
 }
 
 /** The canonical text of the shown items. */
@@ -320,10 +351,21 @@ export function reconcileModel(
     canonical = undefined;
   }
   const reverse = ops.length ? applyOps(model.view.stream, ops).reverse : [];
+  const next = model.following;
+  // A segment whose words on this page are deleted from the first one on begins on the next page.
+  const beyond: Beyond | undefined =
+    r.beyond && next && !next.begins
+      ? {
+          ops: [{ t: 'set', id: next.id, fields: { segment: r.beyond } }],
+          reverse: [{ t: 'set', id: next.id, fields: { segment: null } }],
+        }
+      : undefined;
+  const done = commit(model, sub, ops, docText, ids, canonical);
   return {
-    ...commit(model, sub, ops, docText, ids, canonical),
+    model: beyond ? afterBeyond(done.model, beyond.ops) : done.model,
+    ops: beyond ? [...done.ops, ...beyond.ops] : done.ops,
     reverse,
-    typed: ops.length ? { ops, reverse } : undefined,
+    typed: ops.length ? { ops, reverse, ...(beyond ? { beyond } : {}) } : undefined,
   };
 }
 
@@ -331,15 +373,22 @@ export function reconcileModel(
  * Operations on the shown items (an insert at the page's start has `after:
  * null`), applied and lifted. `docText` is the document after the change
  * that shows the edit, or the unchanged document when the edit has no text.
+ * `beyond`: operations on the item after those shown, which go with it.
  */
 export function editModel(
   model: Model,
   ops: Op[],
   docText: string,
   ids: () => Id = newId,
+  beyond: Op[] = [],
 ): ModelChange {
   const applied = applyOps(model.view.stream, ops);
-  return { ...commit(model, applied.stream, ops, docText, ids), reverse: applied.reverse };
+  const done = commit(model, applied.stream, ops, docText, ids);
+  return {
+    model: afterBeyond(done.model, beyond),
+    ops: [...done.ops, ...beyond],
+    reverse: applied.reverse,
+  };
 }
 
 /** The same stream, labels and page, read in the other form. */

@@ -12,12 +12,22 @@
  * once for each page it shows, also where the words are loaded already. A
  * conjecture saved without a proposer names none, anywhere. A speaker's name
  * has room in the margin at every size of the text, and the lines of verse
- * stand at one distance from one another.
+ * stand at one distance from one another. The first word of a segment that
+ * begins inside a line can be deleted in either editor, and the segment then
+ * begins with its next word.
  */
 import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import sharp from 'sharp';
-import { SCHEME_PRESETS, fromText, newId, type Item, type Stream, type Token } from '@varians/core';
+import {
+  SCHEME_PRESETS,
+  fromText,
+  newId,
+  segmentRuns,
+  type Item,
+  type Stream,
+  type Token,
+} from '@varians/core';
 import {
   conjectures,
   createDatabase,
@@ -435,4 +445,56 @@ test('a conjecture saved without a proposer is credited to nobody', async ({ pag
     `${rd.variant.conjecture}, ${rd.variant.proposerNotNamed}`,
   );
   await expect(window).not.toContainText(rd.variant.theEditor);
+});
+
+test('a segment that begins inside a line begins with its next word when its first is deleted, in both editors', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1300, height: 900 });
+  await signIn(page);
+  const [edition] = await db.select().from(editions).where(eq(editions.slug, EDITION));
+  const documents = [
+    { kind: 'transcription', id: transcriptOfR, address: `/transcriptions/${transcriptOfR}` },
+    { kind: 'edition', id: edition!.id, address: `/editions/${EDITION}/edit` },
+  ] as const;
+  for (const { kind, id, address } of documents) {
+    const read = async () => {
+      const table = kind === 'edition' ? editions : transcriptions;
+      const [row] = await db
+        .select({ content: table.content, version: table.version })
+        .from(table)
+        .where(eq(table.id, id));
+      return row!;
+    };
+    /** The words of the second and the third segment. */
+    const segments = async () => {
+      const { content } = await read();
+      return segmentRuns(content)
+        .slice(1, 3)
+        .map((run) =>
+          content.items
+            .slice(run.from, run.to)
+            .flatMap((item) => (item.kind === 'token' ? [item.form] : []))
+            .join(' '),
+        );
+    };
+    // 1.3 runs on in the line of 1.2.
+    const { content, version } = await read();
+    const third = content.items.findIndex((item) => item.kind === 'token' && item.form === 'οὐδʼ');
+    const response = await page.request.post(`/api/documents/${kind}/${id}/ops`, {
+      data: { fromVersion: version, ops: [{ t: 'delete', ids: [content.items[third - 1]!.id] }] },
+    });
+    expect(response.ok(), await response.text()).toBe(true);
+    expect(await segments()).toEqual([LINES[1], LINES[2]]);
+
+    await page.goto(address);
+    await page.waitForLoadState('networkidle');
+    await page.locator('.cm-content').getByText('οὐδʼ').dblclick();
+    await page.keyboard.press('Delete');
+    await expect.poll(segments).toEqual([LINES[1], LINES[2]!.replace('οὐδʼ ', '')]);
+    await page.screenshot({ path: `${SHOTS}/segment-start-${kind}.png` });
+    // And back, with the word itself.
+    await page.locator('.cm-content').press('ControlOrMeta+z');
+    await expect.poll(segments).toEqual([LINES[1], LINES[2]]);
+  }
 });

@@ -12,15 +12,24 @@
 import { Annotation, StateEffect, StateField } from '@codemirror/state';
 import { invertedEffects } from '@codemirror/commands';
 import { Decoration, EditorView, type DecorationSet } from '@codemirror/view';
-import type { Op } from '@varians/core';
+import { newId, type Op } from '@varians/core';
 import { buildDecorations, buildRunOn } from './decorations.ts';
-import { editModel, reconcileModel, withForm, type Intent, type Model } from './model.ts';
+import {
+  editModel,
+  reconcileModel,
+  withForm,
+  type Beyond,
+  type Intent,
+  type Model,
+} from './model.ts';
 
 export interface ModelEdit {
   /** Operations on the shown items. */
   ops: Op[];
   /** Operations that undo them. */
   reverse: Op[];
+  /** Operations on the item after those shown that go with the edit, where it has any. */
+  beyond?: Beyond;
 }
 
 export const setModel = StateEffect.define<Model>();
@@ -69,7 +78,7 @@ export const modelField = StateField.define<ModelState>({
       let failed = false;
       for (const edit of edits) {
         try {
-          const result = editModel(model, edit.value.ops, doc);
+          const result = editModel(model, edit.value.ops, doc, newId, edit.value.beyond?.ops);
           model = result.model;
           ops.push(...result.ops);
         } catch (error) {
@@ -146,10 +155,18 @@ export const modelHistory = invertedEffects.of((tr) => {
       .reverse()
       .map((e) => wholeEdit.of({ ops: e.value.reverse, reverse: e.value.ops }));
   const edits = tr.effects.filter((e) => e.is(modelEdit));
-  if (edits.length)
-    return edits.reverse().map((e) => modelEdit.of({ ops: e.value.reverse, reverse: e.value.ops }));
+  if (edits.length) return edits.reverse().map((e) => modelEdit.of(undone(e.value)));
   const typed = tr.docChanged ? tr.state.field(modelField, false)?.typed : undefined;
-  return typed ? [modelEdit.of({ ops: typed.reverse, reverse: typed.ops })] : [];
+  return typed ? [modelEdit.of(undone(typed))] : [];
 });
+
+/** The edit that undoes an edit. */
+function undone({ ops, reverse, beyond }: ModelEdit): ModelEdit {
+  return {
+    ops: reverse,
+    reverse: ops,
+    ...(beyond ? { beyond: { ops: beyond.reverse, reverse: beyond.ops } } : {}),
+  };
+}
 
 export const modelExtensions = [decorationField, runOnField, modelHistory];

@@ -108,6 +108,11 @@ export interface Reconciled {
   ops: Op[];
   stream: Stream;
   ledger: Ledger;
+  /**
+   * The start of a segment whose first words went with all that followed them
+   * in the stream given (a page shown alone): it belongs to what comes after it.
+   */
+  beyond?: SegmentStart;
 }
 
 interface Slot {
@@ -194,20 +199,16 @@ export function reconcile(
   const slots = slotsOf(newDoc, rangeFrom, rangeTo);
   const taken = new Set<Id>();
   const newItems: Item[] = [];
+  /** Where each new item begins in the new text. */
+  const beginsAt: number[] = [];
   const setOps: Op[] = [];
-  /** Segment starts that lost their item and wait for the next one. */
-  let pendingSegment: SegmentStart | undefined;
-  /** The segment start each new item should carry, where it differs from what it has. */
-  const desiredSegment = new Map<Id, SegmentStart>();
-
-  const give = (item: Item, segment: SegmentStart | undefined): Item => {
-    if (!segment || item.kind === 'break') return item;
-    if ((item as Token | Obj).segment) return item;
-    desiredSegment.set(item.id, segment);
-    return { ...item, segment } as Item;
+  const push = (item: Item, slot: Slot) => {
+    newItems.push(item);
+    beginsAt.push(slot.from);
   };
 
-  // Words that kept their text pair up first, in order; the rest pair by position.
+  // The words the change did not touch are themselves; between them, words that kept their text pair up,
+  // in order, and the rest pair by position.
   const shownText = (span: Span): string => {
     const item = byId.get(span.id)!;
     return item.kind === 'token' ? tokenText(item, form) : OBJECT_CHAR;
@@ -215,13 +216,28 @@ export function reconcile(
   const oldWords = mapped.filter((m) => m.span.kind !== 'break');
   const wordSlots = slots.filter((s) => s.kind !== 'break');
   const paired = new Map<Slot, MappedSpan>();
-  for (const [o, s] of lcsPairs(
-    oldWords.map((m) => shownText(m.span)),
-    wordSlots.map((s) => s.text),
-  )) {
+  const pair = (o: number, s: number) => {
     paired.set(wordSlots[s]!, oldWords[o]!);
     taken.add(oldWords[o]!.span.id);
-  }
+  };
+  const pairBetween = (fromO: number, toO: number, fromS: number, toS: number) => {
+    for (const [o, s] of lcsPairs(
+      oldWords.slice(fromO, toO).map((m) => shownText(m.span)),
+      wordSlots.slice(fromS, toS).map((s) => s.text),
+    ))
+      pair(fromO + o, fromS + s);
+  };
+  let nextOld = 0;
+  let nextSlot = 0;
+  oldWords.forEach((m, o) => {
+    const s = wordSlots.findIndex((slot, k) => k >= nextSlot && slot.from === m.from);
+    if (s < 0 || wordSlots[s]!.to !== m.to || wordSlots[s]!.text !== shownText(m.span)) return;
+    pairBetween(nextOld, o, nextSlot, s);
+    pair(o, s);
+    nextOld = o + 1;
+    nextSlot = s + 1;
+  });
+  pairBetween(nextOld, oldWords.length, nextSlot, wordSlots.length);
 
   for (const slot of slots) {
     const candidates = paired.has(slot)
@@ -236,7 +252,7 @@ export function reconcile(
       taken.add(match.span.id);
       const old = byId.get(match.span.id)!;
       if (slot.kind === 'break' || old.kind === 'break') {
-        newItems.push(old);
+        push(old, slot);
         continue;
       }
       let item: Item = old;
@@ -259,50 +275,55 @@ export function reconcile(
         }
         item = token;
       }
-      item = give(item, pendingSegment);
-      pendingSegment = undefined;
-      newItems.push(item);
-      // Other old items swallowed by this slot (a join) pass their segment start on.
-      for (const other of candidates.slice(1)) {
-        const swallowed = byId.get(other.span.id);
-        if (swallowed && swallowed.kind !== 'break' && swallowed.segment && !pendingSegment) {
-          pendingSegment = swallowed.segment;
-        }
-      }
+      push(item, slot);
       continue;
     }
     if (slot.kind === 'break') {
-      newItems.push({ kind: 'break', id: ids(), type: 'line' } satisfies Break);
+      push({ kind: 'break', id: ids(), type: 'line' } satisfies Break, slot);
       continue;
     }
     if (slot.kind === 'object') continue; // a placeholder with no object behind it is dropped
-    const token: Token = { kind: 'token', id: ids(), form: slot.text };
-    newItems.push(give(token, pendingSegment));
-    pendingSegment = undefined;
+    push({ kind: 'token', id: ids(), form: slot.text } satisfies Token, slot);
   }
 
-  // Old items no slot took are removed; a removed segment start moves to the next item without one.
+  // Old items no slot took are removed. The start of a segment goes with its item to the item that comes
+  // next, in the changed lines or after them, and never to one before it. Where that item begins a segment
+  // itself, nothing is left of the one whose start was removed, and it is gone; of several starts removed
+  // before one item, the last is the segment that item is in.
   const oldIds = affected.map((m) => m.id);
-  const removed = oldIds.filter((id) => !taken.has(id));
-  const orphaned: SegmentStart[] = [];
-  for (const id of removed) {
-    const item = byId.get(id);
-    if (item && item.kind !== 'break' && item.segment) orphaned.push(item.segment);
+  const removed = new Set(oldIds.filter((id) => !taken.has(id)));
+  const after = () => {
+    const last = stream.items.findIndex((item) => item.id === oldIds[oldIds.length - 1]);
+    return stream.items.slice(last + 1).find((item) => item.kind !== 'break');
+  };
+  /** The start each item gets that has none. */
+  const givenStart = new Map<Id, SegmentStart>();
+  let beyond: SegmentStart | undefined;
+  for (const { span, to } of mapped) {
+    const gone = removed.has(span.id) ? byId.get(span.id) : undefined;
+    if (!gone || gone.kind === 'break' || !gone.segment) continue;
+    // Its place is where it stood, or the end of what was put in its place.
+    const next = newItems.find((item, k) => item.kind !== 'break' && beginsAt[k]! >= to) ?? after();
+    if (!next) beyond = gone.segment;
+    else if (!(next as Token | Obj).segment) givenStart.set(next.id, gone.segment);
   }
-  if (pendingSegment) orphaned.push(pendingSegment);
-  for (const segment of orphaned) {
-    const index = newItems.findIndex((n) => n.kind !== 'break' && !(n as Token | Obj).segment);
-    if (index >= 0) newItems[index] = give(newItems[index]!, segment);
-  }
+  newItems.forEach((item, k) => {
+    const segment = givenStart.get(item.id);
+    if (segment) newItems[k] = { ...item, segment } as Item;
+  });
 
   giveLanguages(ledger, oldFrom, oldTo, newItems, byId, options);
   const ops = structuralOps(stream, oldIds, newItems, byId);
   for (const op of setOps) if (op.t === 'set' && newItems.some((n) => n.id === op.id)) ops.push(op);
-  for (const [id, segment] of desiredSegment) {
-    if (byId.has(id) && !removed.includes(id)) ops.push({ t: 'set', id, fields: { segment } });
-  }
+  for (const [id, segment] of givenStart)
+    if (byId.has(id)) ops.push({ t: 'set', id, fields: { segment } });
   const applied = applyOps(stream, ops);
-  return { ops, stream: applied.stream, ledger: render(applied.stream, form) };
+  return {
+    ops,
+    stream: applied.stream,
+    ledger: render(applied.stream, form),
+    ...(beyond ? { beyond } : {}),
+  };
 }
 
 /**
