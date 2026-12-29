@@ -2,17 +2,17 @@
   "$schema": "https://varians.eu/formats/2/reported-readings.schema.json",
   "readings": [
     {
-      "id": "01MB0SKHR80RFQD83723GA5R6P",
-      "workId": "01MB0SKHKV6YMK606JXS7BYVXY",
-      "segmentId": "01MB0SKHM5MQ5DYYGP41Q5G5V6",
-      "witnessId": "01MB0SKHR2Z84RMD6GRCEXNQ93",
+      "id": "01MB0WAMAG7GSEJ3HX5EQ09G94",
+      "workId": "01MB0WAM66BY2TXZ7SX77Z4CKZ",
+      "segmentId": "01MB0WAM6FRRV3JT3HC0YV96C0",
+      "witnessId": "01MB0WAMAA6ZFVYMPP4SCKVS2J",
       "lemma": "θεὰ",
       "reading": "θεά",
       "source": "Allen's apparatus (1931)",
       "note": null,
-      "ownerId": "01MB0SKHK70MTFMD02VJPKKF4X",
-      "createdAt": "2026-12-29T11:40:10.377Z",
-      "updatedAt": "2026-12-29T11:40:10.377Z",
+      "ownerId": "01MB0WAM5QDFJZR4H613A7SEVP",
+      "createdAt": "2026-12-29T12:27:43.824Z",
+      "updatedAt": "2026-12-29T12:27:43.824Z",
       "segmentLabel": "1.1"
     }
   ]

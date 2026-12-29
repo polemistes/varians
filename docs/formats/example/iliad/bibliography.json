@@ -2,7 +2,7 @@
   "$schema": "https://varians.eu/formats/2/bibliography.schema.json",
   "items": [
     {
-      "id": "01MB0SKHRHV2G0701THBXS31X0",
+      "id": "01MB0WAMAQQC4N1M0HRPZXCJ23",
       "entryType": "book",
       "citationKey": "allen1931",
       "fields": {
@@ -12,9 +12,9 @@
         "location": "Oxford"
       },
       "label": "Allen 1931",
-      "createdBy": "01MB0SKHK70MTFMD02VJPKKF4X",
-      "createdAt": "2026-12-29T11:40:10.385Z",
-      "updatedAt": "2026-12-29T11:40:10.385Z"
+      "createdBy": "01MB0WAM5QDFJZR4H613A7SEVP",
+      "createdAt": "2026-12-29T12:27:43.831Z",
+      "updatedAt": "2026-12-29T12:27:43.831Z"
     }
   ]
 }
