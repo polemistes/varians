@@ -97,7 +97,8 @@ export const pageStrings = {
   add: {
     title: 'Add Pages',
     labels: 'Labels',
-    labelsHint: 'A range such as 1r-12v, 1-20, p. 1-20 or col. i-iv, or a list: 12r, 12v, 13r.',
+    labelsHint:
+      'A range such as 1r-12v, Ir-IIv, 1-20, p. 1-20 or col. i-iv, or a list: 12r, 12v, 13r.',
     placeholder: '1r-12v',
     placeholderRoll: 'col. i-xii',
     preview: (count: number, first: string, last: string) =>

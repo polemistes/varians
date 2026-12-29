@@ -3,10 +3,12 @@
  * beside the shelfmark, the schemes of the identifiers in a witness's order,
  * what the label of a hand is for, and the diplomatic form explained where it
  * is asked for; and the guide, in the menu under one's name, from the page of
- * the witness and from the workbench. Screenshots go to SHOTS_DIR (or E2E_SHOTS) when one is set.
+ * the witness and from the workbench. The pages of a witness are given there
+ * as ranges, with those that lack an image. Screenshots go to SHOTS_DIR (or E2E_SHOTS) when one is set.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { createDatabase, transcriptions, users, witnesses } from '@varians/db';
+import { newId } from '@varians/core';
+import { createDatabase, pages, transcriptions, users, witnesses } from '@varians/db';
 import { eq } from 'drizzle-orm';
 import { s } from '../src/lib/strings/en';
 import { registry as r } from '../src/lib/strings/registry';
@@ -86,6 +88,42 @@ test('a witness is described on its form and shown so on its page', async ({ pag
     `m1 (${r.witness.handMainShort})`,
   );
   await shot(page, 'witness-page');
+
+  // Its pages, as ranges: flyleaves and folios both numbered from 1r, and two pages without an image.
+  const { db, pool } = createDatabase(DATABASE_URL);
+  const [witness] = await db.select().from(witnesses).where(eq(witnesses.name, witnessName));
+  const labels = ['Front cover', '1r', '1v', 'Ir', 'Iv'];
+  for (let n = 1; n <= 24; n++) labels.push(`${n}r`, `${n}v`);
+  const setImages = (bare: string[]) =>
+    db.transaction(async (tx) => {
+      await tx.delete(pages).where(eq(pages.witnessId, witness!.id));
+      await tx.insert(pages).values(
+        labels.map((label, i) => ({
+          id: newId(),
+          witnessId: witness!.id,
+          label,
+          position: i + 1,
+          imageKind: bare.includes(label) ? null : ('iiif' as const),
+          imageIiif: bare.includes(label) ? null : `https://iiif.example.org/${i}`,
+        })),
+      );
+    });
+  const section = page.getByRole('region', { name: r.witness.pages });
+  await setImages([]);
+  await page.reload();
+  await expect(section).toContainText(
+    `Front cover, 1r-1v, Ir-Iv, 1r-24v. ${r.witness.allWithImages(labels.length)}`,
+  );
+  await setImages(['Front cover', '23v', '24r', '24v']);
+  await page.reload();
+  await expect(section).toContainText(
+    `Front cover, 1r-1v, Ir-Iv, 1r-24v. ${r.witness.withoutImage} Front cover, 23v-24v.`,
+  );
+  await expect(section.getByRole('listitem')).toHaveCount(0);
+  await section.scrollIntoViewIfNeeded();
+  await page.waitForLoadState('networkidle');
+  await shot(page, 'pages-as-ranges');
+  await pool.end();
 
   // The box for the diplomatic form says what it is, and that nothing is decided for good.
   await page.getByRole('button', { name: r.witness.newTranscription }).first().click();

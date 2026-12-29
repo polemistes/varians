@@ -1,14 +1,14 @@
 /**
  * Page labels: expanding a pattern such as `1r-12v` into the labels it names,
- * proposing the labels that follow a given one, and labels from file names.
- * Pure, so that the pages screen previews in the browser exactly what the
- * server will make.
+ * giving labels back as such ranges, proposing the labels that follow a given
+ * one, and labels from file names. Pure, so that the pages screen previews in
+ * the browser exactly what the server will make.
  *
  * A pattern is a list of parts separated by commas, semicolons or line
  * breaks. A part is one label, or a range of two ends joined by a dash: folio
  * sides (`1r-12v`: 1r, 1v, 2r, ... 12v), numbers (`1-20`, `001-120`), Roman
- * numerals (`i-iv`, `I-IV`) or single letters (`a-d`), each with an optional
- * prefix that the second end may repeat or leave out (`p. 1-20`,
+ * numerals (`i-iv`, `I-IV`), single letters (`a-d`) or the sides of flyleaves
+ * numbered in capital numerals (`Ir-IIv`), each with an optional prefix that the second end may repeat or leave out (`p. 1-20`,
  * `f. 1r - f. 3v`, `col. i-iv`). A part with a dash whose ends are not
  * numbered (`Fly-leaf`) is one label.
  */
@@ -23,16 +23,16 @@ export const MAX_PAGES_AT_ONCE = 2000;
 
 export type ExpandResult = { ok: true; labels: string[] } | { ok: false; error: string };
 
-type Kind = 'folio' | 'number' | 'roman' | 'letter';
+type Kind = 'folio' | 'number' | 'roman' | 'letter' | 'flyleaf';
 /** Ends of a range are read as these kinds, in this order of preference. */
-const KINDS: Kind[] = ['folio', 'number', 'roman', 'letter'];
+const KINDS: Kind[] = ['folio', 'number', 'roman', 'letter', 'flyleaf'];
 
 interface Value {
   kind: Kind;
   prefix: string;
   /** The number, the folio, the value of the numeral or the letter's code. */
   n: number;
-  /** Folios: recto or verso. */
+  /** Folios and flyleaves: recto or verso. */
   side?: 'r' | 'v';
   /** Folio sides, numerals and letters: written in capitals. */
   upper?: boolean;
@@ -146,6 +146,16 @@ function readValues(text: string): Value[] {
       upper: ch === ch.toUpperCase(),
     });
   }
+  // Only in capitals: ir could be a flyleaf, but iv is the numeral.
+  const flyleaf = /^(|.*[^\p{L}])([IVXLCDM]+)([rv])$/u.exec(text);
+  const numeral = flyleaf ? romanValue(flyleaf[2]!) : null;
+  if (flyleaf && numeral !== null && numeral < 4000)
+    out.push({
+      kind: 'flyleaf',
+      prefix: flyleaf[1]!,
+      n: numeral,
+      side: flyleaf[3] as 'r' | 'v',
+    });
   return out;
 }
 
@@ -167,17 +177,19 @@ function render(value: Value): string {
       const ch = String.fromCharCode(value.n);
       return `${value.prefix}${value.upper ? ch.toUpperCase() : ch}`;
     }
+    case 'flyleaf':
+      return `${value.prefix}${toRoman(value.n, true)}${value.side}`;
   }
 }
 
 /** Folio sides as one ordinal: 1r = 2, 1v = 3, 2r = 4, ... */
 function ordinal(value: Value): number {
-  return value.kind === 'folio' ? value.n * 2 + (value.side === 'v' ? 1 : 0) : value.n;
+  return value.side ? value.n * 2 + (value.side === 'v' ? 1 : 0) : value.n;
 }
 
 /** The value at an ordinal, in the manner of `like`. */
 function atOrdinal(like: Value, i: number): Value {
-  return like.kind === 'folio'
+  return like.side
     ? { ...like, n: Math.floor(i / 2), side: i % 2 === 0 ? 'r' : 'v' }
     : { ...like, n: i };
 }
@@ -255,10 +267,49 @@ export function expandLabels(spec: string, max = MAX_PAGES_AT_ONCE): ExpandResul
   return { ok: true, labels };
 }
 
+/** Labels that follow one another as one part of a pattern names them, or one label alone. */
+export interface LabelRun {
+  /** The part: `1r-234v`, `col. i-xxiv`, or the label. */
+  text: string;
+  /** How many labels it stands for. */
+  count: number;
+}
+
+/**
+ * Labels in their order as the parts of a pattern, the reverse of
+ * expandLabels: labels that each follow the one before as in a range are one
+ * range, and every other label stands alone. The second end of a range leaves
+ * out the prefix. A series that begins again, as when the flyleaves and the
+ * folios are both numbered from 1r, is two ranges.
+ */
+export function labelRuns(labels: string[]): LabelRun[] {
+  const runs: LabelRun[] = [];
+  let i = 0;
+  while (i < labels.length) {
+    const first = labels[i]!;
+    // Every way the first label can be read; those the next labels bear out are kept.
+    let ends = readValues(first);
+    let count = 1;
+    for (;;) {
+      const next = labels[i + count];
+      const following = ends
+        .map((end) => atOrdinal(end, ordinal(end) + 1))
+        .filter((value) => render(value) === next);
+      if (next === undefined || following.length === 0) break;
+      ends = following;
+      count++;
+    }
+    const text = count === 1 ? first : `${first}-${render({ ...ends[0]!, prefix: '' })}`;
+    runs.push({ text, count });
+    i += count;
+  }
+  return runs;
+}
+
 /**
  * The label that follows a folio side (12r → 12v → 13r), a number
- * (p. 12 → p. 13, 009 → 010) or a Roman numeral (col. iv → col. v), or
- * null when the label is none of these.
+ * (p. 12 → p. 13, 009 → 010), a Roman numeral (col. iv → col. v) or the side
+ * of a flyleaf (Iv → IIr), or null when the label is none of these.
  */
 export function followingLabel(label: string): string | null {
   const text = normalizeLabel(label);
@@ -271,6 +322,9 @@ export function followingLabel(label: string): string | null {
   if (roman && !/^[cdlm]$/iu.test(text.slice(roman.prefix.length)) && roman.n < 3999) {
     return render({ ...roman, n: roman.n + 1 });
   }
+  const flyleaf = values.find((v) => v.kind === 'flyleaf');
+  if (flyleaf && !/^[CDLM][rv]$/u.test(text.slice(flyleaf.prefix.length)) && flyleaf.n < 3999)
+    return render(atOrdinal(flyleaf, ordinal(flyleaf) + 1));
   return null;
 }
 

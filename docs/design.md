@@ -56,7 +56,7 @@ A witness has an ordered list of **pages**, each with a label. Fragments are pag
 
 A **box** (a zone in the data) is a region of an image linked to one or more tokens, or carrying a feature with no token. Boxes belong to their page.
 
-Pages belong to the witness and are shared by every transcript of it, other people's included.
+Pages belong to the witness and are shared by every transcript of it, other people's included. The witness's page gives them as one does in a description: their labels as ranges, by the rule that makes labels of a range in Add Pages, and which of them lack an image. The cards are on the Pages screen and in the workbench only.
 
 ### 3.3 The transcript: a stream
 

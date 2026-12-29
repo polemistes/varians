@@ -265,8 +265,13 @@ export const registry = {
     pages: 'Pages',
     noPages: 'No pages yet.',
     managePages: 'Manage Pages',
-    withImage: 'image',
-    withoutImage: 'no image',
+    /** Which of the pages have an image, after their labels. */
+    allWithImages: (n: number) => (n === 1 ? 'With an image.' : 'All with images.'),
+    noneWithImages: (n: number) => (n === 1 ? 'Without an image.' : 'All without images.'),
+    withoutImage: 'Without an image:',
+    /** Labels as ranges, "1r-1v, 1r-234v", and how many pages are not named where there are too many. */
+    pageRanges: (ranges: string[], more: number) =>
+      `${ranges.join(', ')}${more > 0 ? ` and ${more} more` : ''}`,
     transcriptions: 'Transcripts',
     noTranscriptions: 'Nobody has transcribed this witness yet.',
     newTranscription: 'Make New Transcript…',
