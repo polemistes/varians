@@ -11,7 +11,9 @@ import {
   coversWord,
   isToken,
   profileOf,
+  readingsOfParts,
   tokenProfile,
+  words,
   type ProfileFor,
   type Id,
   type Mark,
@@ -120,15 +122,55 @@ export function autoConfirmOps(
 }
 
 /**
+ * Operations of a command on a text that keeps both forms, so that a change
+ * of the one leaves the other what it was: where a written form is changed
+ * and nothing said of how the word reads, it reads as it did; and where a
+ * part of a divided word is given a read form, the other parts have theirs
+ * said as well, or it would be taken for the whole word's.
+ */
+export function keepReadForms(stream: Stream, ops: readonly Op[]): Op[] {
+  const said = new Map<Id, Record<string, unknown>>();
+  for (const op of ops)
+    if (op.t === 'set' && ('form' in op.fields || 'norm' in op.fields))
+      said.set(op.id, { ...said.get(op.id), ...op.fields });
+  if (said.size === 0) return [...ops];
+  const kept: Op[] = [];
+  for (const { tokens } of words(stream)) {
+    if (!tokens.some((token) => said.has(token.id))) continue;
+    const divided = tokens.length > 1;
+    const readings = readingsOfParts(tokens);
+    tokens.forEach((token, k) => {
+      const fields = said.get(token.id) ?? {};
+      const form = typeof fields.form === 'string' ? fields.form : token.form;
+      const told = 'norm' in fields;
+      if (!readings || (told && !divided)) return;
+      const reading = told ? ((fields.norm as string | null) ?? form) : readings[k]!;
+      const has = told ? ((fields.norm as string | null) ?? undefined) : token.norm;
+      const wanted = divided || reading !== form ? reading : undefined;
+      if (wanted === has) return;
+      const checked = wanted === undefined ? { unchecked: null } : {};
+      kept.push({ t: 'set', id: token.id, fields: { norm: wanted ?? null, ...checked } });
+    });
+  }
+  return [...ops, ...kept];
+}
+
+/**
  * Turning the written form on: the text as it stands is the read form, and
  * the written form begins as a copy of it. Every token without a read form
  * of its own gets one, so that correcting the written form to what the
  * witness has leaves the read form where it was.
  */
 export function keepWrittenFormOps(stream: Stream): Op[] {
-  return stream.items
-    .filter((item): item is Token => isToken(item) && item.norm === undefined)
-    .map((token) => ({ t: 'set' as const, id: token.id, fields: { norm: token.form } }));
+  return words(stream).flatMap(({ tokens }) => {
+    // A divided word with one read form for the whole, which does not divide as it does, keeps that.
+    const readings = readingsOfParts(tokens) ?? [];
+    return tokens.flatMap((token, k): Op[] =>
+      readings[k] === undefined || token.norm === readings[k]
+        ? []
+        : [{ t: 'set', id: token.id, fields: { norm: readings[k] } }],
+    );
+  });
 }
 
 /**
@@ -140,12 +182,16 @@ export function keepWrittenFormOps(stream: Stream): Op[] {
  */
 export function dropWrittenFormOps(stream: Stream): Op[] {
   const ops: Op[] = [];
+  const reading = new Map<Id, string>();
+  for (const { tokens } of words(stream))
+    readingsOfParts(tokens)?.forEach((text, k) => reading.set(tokens[k]!.id, text));
   for (const item of stream.items) {
     if (!isToken(item)) continue;
-    if (item.norm === undefined && !item.unchecked) continue;
+    const norm = reading.get(item.id) ?? item.norm;
+    if (item.norm === undefined && !item.unchecked && (norm ?? item.form) === item.form) continue;
     const fields: Record<string, unknown> = { norm: null, unchecked: null };
-    if (item.norm !== undefined && item.norm !== item.form) {
-      fields.form = item.norm;
+    if (norm !== undefined && norm !== item.form) {
+      fields.form = norm;
       const marks = wholeMarks(item);
       if (marks !== item.marks) fields.marks = marks ?? null;
     }

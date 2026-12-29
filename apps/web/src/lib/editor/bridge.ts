@@ -12,9 +12,13 @@
 import { ChangeSet, Text } from '@codemirror/state';
 import {
   applyOps,
+  divideReading,
   isToken,
   newId,
   readForm,
+  readingOf,
+  readingsOfParts,
+  wordAround,
   type Break,
   type Id,
   type Item,
@@ -94,6 +98,15 @@ export function spansIn(ledger: Ledger, from: number, to: number): Span[] {
 
 export interface ReconcileOptions {
   ids?: () => Id;
+  /**
+   * The words have two forms, of which `form` is the one shown: what is
+   * typed in a word changes that one alone, and what adds a word, takes one
+   * away, divides one or puts two together does so in both. Absent where the
+   * text has one form only; the read form shown is always one of two.
+   */
+  twoForms?: boolean;
+  /** Words still being typed: their letters go into both forms. */
+  fresh?: ReadonlySet<Id>;
   /** Whether a written form changed under an existing read form needs the editor's check. */
   needsCheck?: (token: Token, newForm: string) => boolean;
   /**
@@ -113,6 +126,14 @@ export interface Reconciled {
    * in the stream given (a page shown alone): it belongs to what comes after it.
    */
   beyond?: SegmentStart;
+  /**
+   * A part of a divided word that goes on after the stream given has a read
+   * form of its own now: the next part needs one too, or this one would be
+   * taken for the whole word's.
+   */
+  readBeyond?: true;
+  /** The words this change put into the text, or in the place of others: what is typed on in them goes into both forms. */
+  fresh: Id[];
 }
 
 interface Slot {
@@ -170,7 +191,9 @@ export function reconcile(
 ): Reconciled {
   const ids = options.ids ?? newId;
   const needsCheck = options.needsCheck ?? ((token: Token) => token.norm !== undefined);
-  if (changes.empty) return { ops: [], stream, ledger };
+  if (changes.empty) return { ops: [], stream, ledger, fresh: [] };
+  const twoForms = options.twoForms ?? form === 'read';
+  const fresh: Id[] = [];
   const oldDoc = Text.of(ledger.text.split('\n'));
   const newDoc = changes.apply(oldDoc);
   const inverted = changes.invert(oldDoc);
@@ -238,6 +261,12 @@ export function reconcile(
     nextSlot = s + 1;
   });
   pairBetween(nextOld, oldWords.length, nextSlot, wordSlots.length);
+  const others = twoForms
+    ? otherForms(stream, oldWords, wordSlots, paired, form, options.fresh ?? new Set())
+    : null;
+  let readBeyond: true | undefined;
+  /** What other parts of a divided word are given, that stand on lines the change did not touch. */
+  const partOps: Op[] = [];
 
   for (const slot of slots) {
     const candidates = paired.has(slot)
@@ -257,9 +286,20 @@ export function reconcile(
       }
       let item: Item = old;
       if (old.kind === 'token') {
-        const updated = updateToken(old, slot.text, form, match, changes, needsCheck);
+        const other = others?.get(slot);
+        const updated = other
+          ? updateBoth(old, slot.text, form, match, changes, other)
+          : updateToken(old, slot.text, form, match, changes, needsCheck);
         let token = updated.token;
         if (updated.changed) setOps.push({ t: 'set', id: old.id, fields: updated.fields });
+        if (other?.t === 'typed') fresh.push(old.id);
+        if (other?.t === 'apart' && updated.changed)
+          for (const [id, norm] of other.parts)
+            if (id !== old.id && (byId.get(id) as Token).norm !== norm)
+              partOps.push({ t: 'set', id, fields: { norm } });
+        // The word goes on beyond the items given, and its first part has a read form now that was the whole's.
+        if (old.norm === undefined && token.norm !== undefined && goesOn(stream, old))
+          readBeyond = true;
         // Parts swallowed by this word (a word divided across lines put together again):
         // the word now continues, or not, where its last part did.
         const parts = candidates
@@ -289,7 +329,11 @@ export function reconcile(
       continue;
     }
     if (slot.kind === 'object') continue; // a placeholder with no object behind it is dropped
-    push({ kind: 'token', id: ids(), form: slot.text } satisfies Token, slot);
+    const made: Token = { kind: 'token', id: ids(), form: slot.text };
+    const other = others?.get(slot);
+    if (other?.t === 'told') Object.assign(made, bothForms(slot.text, other, form));
+    else fresh.push(made.id);
+    push(made, slot);
   }
 
   // Old items no slot took are removed. The start of a segment goes with its item to the item that comes
@@ -342,6 +386,7 @@ export function reconcile(
   giveLanguages(ledger, oldFrom, oldTo, newItems, byId, options);
   const ops = structuralOps(stream, oldIds, newItems, byId);
   for (const op of setOps) if (op.t === 'set' && newItems.some((n) => n.id === op.id)) ops.push(op);
+  for (const op of partOps) if (op.t === 'set' && !removed.has(op.id)) ops.push(op);
   for (const [id, segment] of givenStart)
     if (byId.has(id)) ops.push({ t: 'set', id, fields: { segment } });
   for (const id of gaveStart) ops.push({ t: 'set', id, fields: { segment: null } });
@@ -351,6 +396,150 @@ export function reconcile(
     stream: applied.stream,
     ledger: render(applied.stream, form),
     ...(beyond ? { beyond } : {}),
+    ...(readBeyond ? { readBeyond } : {}),
+    fresh,
+  };
+}
+
+/** Whether a divided word is the last of the items and has its next part after them. */
+function goesOn(stream: Stream, token: Token): boolean {
+  return wordAround(stream, token.id).at(-1)!.joinNext === true;
+}
+
+/**
+ * What becomes of the form of a word that is not shown, where the one shown
+ * has been changed:
+ * - `apart`: it stays what it is. `parts` are the read forms that the parts
+ *   of a divided word have then, each its own; `whole` where the word has one
+ *   read form that does not divide as it does, and keeps it;
+ * - `typed`: the word is new, or stands in the place of others, or is still
+ *   being typed: it is the same in both forms;
+ * - `told`: the letters are the same and the words are divided otherwise,
+ *   and the other form is divided so too. `sure` is false where its letters
+ *   do not correspond, so that it had to be left whole with the first part.
+ */
+type Other =
+  | { t: 'apart'; parts: [Id, string][]; whole: boolean }
+  | { t: 'typed' }
+  | { t: 'told'; text: string; sure: boolean };
+
+/**
+ * The other form of each word the change touched, by its place. Between the
+ * words left as they were, the words there were and the words there are now
+ * are compared: the same letters mean that words were divided or put
+ * together; as many words as before, that each was changed; and any other
+ * number, that words were taken away and others put in their place.
+ */
+function otherForms(
+  stream: Stream,
+  oldWords: readonly MappedSpan[],
+  wordSlots: readonly Slot[],
+  paired: ReadonlyMap<Slot, MappedSpan>,
+  form: Form,
+  fresh: ReadonlySet<Id>,
+): Map<Slot, Other> {
+  const out = new Map<Slot, Other>();
+  const byId = new Map(stream.items.map((item) => [item.id, item] as const));
+  const settle = (olds: Token[], news: Slot[]) => {
+    if (olds.length === 0 || news.length === 0) return;
+    const letters = olds.map((token) => tokenText(token, form)).join('');
+    if (olds.length !== news.length && letters === news.map((slot) => slot.text).join('')) {
+      const told = dividedAnew(olds, news, form);
+      news.forEach((slot, k) => out.set(slot, told[k]!));
+    } else
+      news.forEach((slot, k) => {
+        const token = olds[k];
+        out.set(
+          slot,
+          olds.length !== news.length || !token || fresh.has(token.id)
+            ? { t: 'typed' }
+            : { t: 'apart', ...partsKept(stream, token) },
+        );
+      });
+  };
+  let o = 0;
+  let olds: Token[] = [];
+  let news: Slot[] = [];
+  const take = (upTo: MappedSpan | undefined) => {
+    for (; o < oldWords.length && oldWords[o] !== upTo; o++) {
+      const item = byId.get(oldWords[o]!.span.id);
+      if (isToken(item)) olds.push(item);
+    }
+  };
+  for (const slot of wordSlots) {
+    const pair = paired.get(slot);
+    if (!pair) {
+      if (slot.kind === 'token') news.push(slot);
+      continue;
+    }
+    take(pair);
+    o++;
+    settle(olds, news);
+    [olds, news] = [[], []];
+  }
+  take(undefined);
+  settle(olds, news);
+  return out;
+}
+
+/** The read forms the parts of a divided word are given when the letters of one are changed, so that each keeps what it read as. */
+function partsKept(stream: Stream, token: Token): { parts: [Id, string][]; whole: boolean } {
+  const parts = wordAround(stream, token.id);
+  if (parts.length < 2) return { parts: [], whole: false };
+  const readings = readingsOfParts(parts);
+  if (!readings) return { parts: [], whole: true };
+  return { parts: readings.map((norm, k) => [parts[k]!.id, norm]), whole: false };
+}
+
+/** The other form of words whose letters are the same and that are divided otherwise. */
+function dividedAnew(olds: readonly Token[], news: readonly Slot[], form: Form): Other[] {
+  // One text for each word: the read form of a divided word can be one for the whole.
+  const wholes: { shown: string; other: string }[] = [];
+  for (let k = 0; k < olds.length; k++) {
+    const tokens = [olds[k]!];
+    while (tokens.at(-1)!.joinNext && olds[k + 1]) tokens.push(olds[++k]!);
+    wholes.push({
+      shown: tokens.map((token) => tokenText(token, form)).join(''),
+      other: form === 'read' ? tokens.map((token) => token.form).join('') : readingOf(tokens),
+    });
+  }
+  const told: Other[] = news.map(() => ({ t: 'told', text: '', sure: true }));
+  const add = (k: number, text: string, sure = true) => {
+    const at = told[k] as Extract<Other, { t: 'told' }>;
+    told[k] = { t: 'told', text: at.text + text, sure: at.sure && sure };
+  };
+  // Each word there was, in the pieces the new words have of it.
+  let k = 0;
+  let left = news[0]!.text.length;
+  for (const { shown, other } of wholes) {
+    const pieces: { k: number; text: string }[] = [];
+    for (let at = 0; at < shown.length; ) {
+      if (left === 0) left = news[++k]!.text.length;
+      const length = Math.min(left, shown.length - at);
+      pieces.push({ k, text: shown.slice(at, at + length) });
+      at += length;
+      left -= length;
+    }
+    const texts = pieces.map((piece) => piece.text);
+    const divided = other === shown ? texts : divideReading(other, texts);
+    pieces.forEach((piece, n) =>
+      add(piece.k, divided?.[n]?.trim() || (n === 0 ? other : piece.text), divided !== null),
+    );
+  }
+  return told;
+}
+
+/** The two forms of a word shown as `text`, as a token has them; a read form that had to be guessed waits for the editor's check. */
+function bothForms(
+  text: string,
+  other: { text: string; sure: boolean },
+  form: Form,
+): Pick<Token, 'form' | 'norm' | 'unchecked'> {
+  const [written, read] = form === 'written' ? [text, other.text] : [other.text, text];
+  return {
+    form: written,
+    ...(read === written ? {} : { norm: read }),
+    ...(read === written || other.sure ? {} : { unchecked: true }),
   };
 }
 
@@ -446,6 +635,74 @@ function utf16Offset(text: string, codePoints: number): number {
 /** Code point index of a UTF-16 offset in a string. */
 function codePointIndex(text: string, utf16: number): number {
   return Array.from(text.slice(0, utf16)).length;
+}
+
+/** A token's new fields after the text of a word that has two forms was changed in the one shown. */
+function updateBoth(
+  old: Token,
+  text: string,
+  form: Form,
+  mapped: MappedSpan,
+  changes: ChangeSet,
+  other: Other,
+): { token: Token; changed: boolean; fields: Record<string, unknown> } {
+  const now: Pick<Token, 'form' | 'norm' | 'unchecked' | 'marks'> = {
+    form: old.form,
+    ...(old.norm !== undefined ? { norm: old.norm } : {}),
+    ...(old.unchecked ? { unchecked: true } : {}),
+  };
+  const shown = tokenText(old, form);
+  if (other.t === 'typed') {
+    now.form = text;
+    delete now.norm;
+    delete now.unchecked;
+  } else if (other.t === 'told') {
+    delete now.norm;
+    Object.assign(now, bothForms(text, other, form));
+    if (now.norm === undefined) delete now.unchecked;
+  } else if (shown === text) {
+    return { token: old, changed: false, fields: {} };
+  } else {
+    const own = other.parts.find(([id]) => id === old.id)?.[1];
+    if (own !== undefined) now.norm = own;
+    if (form === 'read') {
+      now.norm = text;
+      delete now.unchecked;
+    } else {
+      // The first part of a divided word may have the read form of the whole, which a later one says nothing of.
+      if (now.norm === undefined && !other.whole) now.norm = old.form;
+      now.form = text;
+      now.unchecked = true;
+    }
+    // Of a divided word each part says how it reads, also where that is as it is written.
+    if (now.norm === now.form && other.parts.length === 0) delete now.norm;
+    if (now.norm === undefined || now.norm === now.form) delete now.unchecked;
+  }
+  if (now.form !== old.form) {
+    now.marks =
+      form === 'written'
+        ? mapMarks(old.marks, mapped.span, changes, old.form, now.form)
+        : marksWithin(old.marks, Array.from(now.form).length);
+  } else now.marks = old.marks;
+  const fields: Record<string, unknown> = {};
+  const token: Token = { ...old };
+  for (const key of ['form', 'norm', 'unchecked', 'marks'] as const) {
+    if (now[key] === old[key]) continue;
+    fields[key] = now[key];
+    if (now[key] === undefined) delete token[key];
+    else Object.assign(token, { [key]: now[key] });
+  }
+  return { token, changed: Object.keys(fields).length > 0, fields };
+}
+
+/** Ranged marks of a written form that has become shorter at its end, or another. */
+function marksWithin(marks: Mark[] | undefined, length: number): Mark[] | undefined {
+  const out = marks?.flatMap((mark) => {
+    if (mark.from === undefined || mark.to === undefined) return [mark];
+    const to = Math.min(mark.to, length);
+    return to > mark.from ? [{ ...mark, to }] : [];
+  });
+  return out?.length ? out : undefined;
 }
 
 /** A token's new fields after its text in the current form changed. */

@@ -77,6 +77,7 @@ import {
   autoConfirmOps,
   confirmTokens,
   distinctPairs,
+  keepReadForms,
   typedReadForms,
   uncheckedIn,
   wordsGone,
@@ -564,8 +565,10 @@ export class Workbench {
   // Edits
 
   /** Operations the workbench makes itself (segments, read forms, page breaks): applied to the stream and saved. */
-  apply(ops: Op[]): boolean {
-    if (!this.canEdit || ops.length === 0) return false;
+  apply(made: Op[]): boolean {
+    if (!this.canEdit || made.length === 0) return false;
+    // What a command changes in the one form leaves the other as it was.
+    const ops = this.keepsWrittenForm ? keepReadForms(this.stream, made) : made;
     let next: Stream;
     try {
       next = applyOps(this.stream, ops).stream;

@@ -17,7 +17,7 @@ import {
   type Token,
 } from '../stream/items.ts';
 import { correctionPairs, correctionSide } from '../stream/correction.ts';
-import { variantGroup, variantMark } from '../stream/words.ts';
+import { partsReadApart, variantGroup, variantMark } from '../stream/words.ts';
 import { languagesOf, ownLanguage } from '../stream/languages.ts';
 import {
   attrsXml,
@@ -450,6 +450,7 @@ function body(input: TranscriptionExport, textLang: string | undefined): string 
   let separator = '';
   /** The last word written joins the next: a token that follows is a further part of it. */
   let open = false;
+  const readApart = partsReadApart(input.stream);
   /** What the milestones written so far say of the text that comes: in a segment, unnumbered, or not assigned. */
   let stated: 'segment' | 'unnumbered' | 'unassigned' = 'unassigned';
   /** The segment in force (null: none), and whether it begins here and is not yet written. */
@@ -532,6 +533,7 @@ function body(input: TranscriptionExport, textLang: string | undefined): string 
         write,
         part,
         ownLanguage(item.lang, textLang),
+        readApart.has(item.id),
       );
       const reading = variant.closes ? `</lem>${readingXml(variant.closes, write)}</app>` : '';
       out += outside ? (correction.closes ?? '') + reading : reading + (correction?.closes ?? '');
@@ -705,6 +707,8 @@ function tokenXml(
   options: MarkWriteOptions = {},
   part?: 'I' | 'M' | 'F',
   lang?: string,
+  /** The normalized form is written also where it is as the diplomatic one is (`partsReadApart`). */
+  readApart = false,
 ): string {
   // A variant noted in the carrier is written around the words as an <app>, not as an element of the token.
   // A stretch in another language is no mark but words of their own language, said on the <w>.
@@ -715,7 +719,7 @@ function tokenXml(
     : [];
   const marks = all.filter((m) => !around.includes(m));
   let inner = markupToken(token.form, marks, words ? { ...options, inWord: true } : options);
-  if (regularizations && token.norm !== undefined && token.norm !== token.form) {
+  if (regularizations && token.norm !== undefined && (readApart || token.norm !== token.form)) {
     inner = `<choice><orig>${inner}</orig><reg>${escapeText(token.norm)}</reg></choice>`;
   }
   const language = lang === undefined ? '' : ` xml:lang="${escapeAttr(lang)}"`;

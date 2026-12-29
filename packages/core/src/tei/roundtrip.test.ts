@@ -9,6 +9,9 @@ import {
   type Stream,
   type Token,
 } from '../stream/items.ts';
+import { importLeidenPlus } from '../import/leidenplus.ts';
+import { toLeidenPlus } from '../import/leidenplus-write.ts';
+import { words } from '../stream/words.ts';
 import { exportTranscriptionTei } from './export.ts';
 import { richPages, richSegmentLabels, richStream, richZones, variantStream } from './fixtures.ts';
 import { importTei } from './import.ts';
@@ -379,5 +382,23 @@ describe('TEI round trip of a word corrected into another', () => {
     expect(write([token('t1', 'ἐνθεῖν', side('del', {})), token('t2', 'τί')])).toBe(
       '<del>ἐνθεῖν</del> τί',
     );
+  });
+});
+
+describe('the read forms of a divided word', () => {
+  it('come back for each part, also where that of one is as it is written', () => {
+    const stream: Stream = {
+      items: [
+        { kind: 'token', id: 'a', lang: 'grc', form: 'ΦΙΛ', norm: 'φιλ', joinNext: true },
+        { kind: 'break', id: 'b', type: 'line' },
+        { kind: 'token', id: 'c', lang: 'grc', form: 'τάτη', norm: 'τάτη' },
+      ],
+    };
+    const tei = exportTranscriptionTei({ title: 'x', stream, words: true, regularizations: true });
+    expect(tei).toContain('<choice><orig>τάτη</orig><reg>τάτη</reg></choice>');
+    const back = importTei(tei, { ids: sequentialIds() }).stream;
+    expect(words(back).map((word) => word.norm)).toEqual(['φιλτάτη']);
+    const leiden = importLeidenPlus(toLeidenPlus(stream), { ids: sequentialIds() }).stream;
+    expect(words(leiden).map((word) => word.norm)).toEqual(['φιλτάτη']);
   });
 });

@@ -3,9 +3,12 @@ import {
   applyOps,
   defaultProfile,
   fromText,
+  isToken,
   NormalizationMemory,
   sequentialIds,
+  words,
   type Op,
+  type Stream,
   type Token,
 } from '@varians/core';
 import {
@@ -13,6 +16,7 @@ import {
   confirmTokens,
   distinctPairs,
   dropWrittenFormOps,
+  keepReadForms,
   keepWrittenFormOps,
   typedReadForms,
   uncheckedIn,
@@ -93,6 +97,28 @@ describe('switching the written form', () => {
     ]);
   });
 
+  /** φιλ-τάτη divided at the end of a line, with these read forms. */
+  const divided = (first?: string, second?: string) => {
+    const s = fromText('ΦΙΛ\nΤΑΤΗ ΤΙ', { lang: 'grc', ids: sequentialIds() });
+    Object.assign(s.items[0] as Token, { joinNext: true, ...(first ? { norm: first } : {}) });
+    if (second) (s.items[2] as Token).norm = second;
+    return s;
+  };
+
+  it('on and off again: a divided word is read whole', () => {
+    const on = applyOps(divided(), wire(keepWrittenFormOps(divided()))).stream;
+    expect(words(on).map((w) => w.norm)).toEqual(['ΦΙΛΤΑΤΗ', 'ΤΙ']);
+    const whole = applyOps(divided('φιλτάτη'), wire(keepWrittenFormOps(divided('φιλτάτη')))).stream;
+    expect(words(whole).map((w) => w.norm)).toEqual(['φιλτάτη', 'ΤΙ']);
+    for (const s of [divided('φιλτάτη'), divided('φιλ', 'τάτη')]) {
+      const off = applyOps(s, wire(dropWrittenFormOps(s))).stream;
+      expect(words(off).map((w) => [w.form, w.norm])).toEqual([
+        ['φιλτάτη', 'φιλτάτη'],
+        ['ΤΙ', 'ΤΙ'],
+      ]);
+    }
+  });
+
   it('off: the read form becomes the only form, ranged marks cover the word', () => {
     const s = fromText('ΜΗΝΙΝ ΘΕΑ', { lang: 'grc', ids: sequentialIds() });
     Object.assign(s.items[0] as Token, {
@@ -165,5 +191,40 @@ describe('wordsGone', () => {
       { t: 'replace', ids: ['t1', 't2', 't3'], items: [s.items[2]!, s.items[0]!] },
     ];
     expect(wordsGone(s, moved, applyOps(s, moved).stream)).toEqual([]);
+  });
+});
+
+describe('a command that changes one form', () => {
+  const after = (s: Stream, ops: Op[]) => applyOps(s, wire(keepReadForms(s, ops))).stream;
+  const forms = (s: Stream) =>
+    s.items.filter(isToken).map((t) => (t.norm === undefined ? t.form : `${t.form}=${t.norm}`));
+  const set = (id: string, fields: Record<string, unknown>): Op => ({ t: 'set', id, fields });
+
+  it('leaves the other as it was', () => {
+    const s = fromText('καρδίαν τί', { lang: 'grc', ids: sequentialIds() });
+    expect(forms(after(s, [set('t1', { form: 'καρδιαν' })]))).toEqual(['καρδιαν=καρδίαν', 'τί']);
+    expect(forms(after(s, [set('t1', { form: 'κρδια', norm: 'καρδία' })]))).toEqual([
+      'κρδια=καρδία',
+      'τί',
+    ]);
+    const back = after(after(s, [set('t1', { form: 'ΚΑΡΔΙΑΝ' })]), [
+      set('t1', { form: 'καρδίαν' }),
+    ]);
+    expect(forms(back)).toEqual(['καρδίαν', 'τί']);
+    expect(keepReadForms(s, [{ t: 'delete', ids: ['t1'] }])).toEqual([
+      { t: 'delete', ids: ['t1'] },
+    ]);
+  });
+
+  it('says how the other parts of a divided word read, when one of them is given a read form', () => {
+    const s = fromText('φιλ\nτάτη τί', { lang: 'grc', ids: sequentialIds() });
+    (s.items[0] as Token).joinNext = true;
+    const read = (ops: Op[]) => words(after(s, ops)).map((w) => w.norm);
+    expect(read([set('t1', { norm: 'Φιλ' })])).toEqual(['Φιλτάτη', 'τί']);
+    expect(read([set('t1', { form: 'ΦΙΛ' }), set('t3', { form: 'ΤΑΤΗ' })])).toEqual([
+      'φιλτάτη',
+      'τί',
+    ]);
+    expect(read([set('t3', { norm: null, unchecked: null })])).toEqual(['φιλτάτη', 'τί']);
   });
 });

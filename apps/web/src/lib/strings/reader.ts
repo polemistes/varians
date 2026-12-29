@@ -107,14 +107,19 @@ export const reader = {
    * is formed.
    */
   variant: {
-    /** The witnesses of the conspectus that are there, when all are and when some are. */
+    /**
+     * Which witnesses of the conspectus have the passage, whatever they read
+     * in it: when all have it and when some do. Said as a sentence, since it
+     * stands beside the edition's words and is not about those.
+     */
     thereAll: (total: number) =>
       total === 1
-        ? 'In the only witness'
+        ? 'The only witness has this passage'
         : total === 2
-          ? 'In both witnesses'
-          : `In all ${total} witnesses`,
-    thereSome: (count: number, total: number) => `In ${count} of ${total} witnesses`,
+          ? 'Both witnesses have this passage'
+          : `All ${total} witnesses have this passage`,
+    thereSome: (count: number, total: number) =>
+      `${count} of ${total} witnesses ${count === 1 ? 'has' : 'have'} this passage`,
     /** Before the witnesses in which the words are an addition. */
     addition: 'Addition in',
     /** The kinds of variant a head names. */

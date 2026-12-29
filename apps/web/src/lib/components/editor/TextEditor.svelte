@@ -20,6 +20,8 @@
   interface Props {
     stream: Stream;
     form: Form;
+    /** The words have two forms, of which `form` is the one shown. */
+    twoForms?: boolean;
     readonly?: boolean;
     /** Show one page by its id, the text on no page (`'unplaced'`), or the whole stream (null). */
     page?: string | null;
@@ -62,6 +64,7 @@
   let {
     stream,
     form,
+    twoForms,
     readonly = false,
     page = null,
     pageOrder = [],
@@ -99,6 +102,7 @@
       {
         stream,
         form,
+        twoForms,
         readonly,
         page,
         pageOrder,
@@ -139,6 +143,7 @@
     const props = {
       stream,
       form,
+      twoForms,
       readonly,
       page,
       pageOrder,

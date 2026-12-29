@@ -26,8 +26,103 @@ export interface Word {
   index: number;
   /** The written forms run together. */
   form: string;
-  /** The read form: the first token's override if any, else the written forms run together. */
+  /** The read form of the whole word (`readingOf`). */
   norm: string;
+}
+
+/**
+ * Whether the parts of a divided word have read forms of their own, and not
+ * the first of them one for the whole word: so it is where a part after the
+ * first has one, and where none has.
+ */
+function readApart(tokens: readonly Token[]): boolean {
+  return (
+    tokens.length < 2 ||
+    tokens[0]!.norm === undefined ||
+    tokens.slice(1).some((t) => t.norm !== undefined)
+  );
+}
+
+/** How a word is read, given its tokens: the read forms of its parts run together, or the one its first part has for the whole. */
+export function readingOf(tokens: readonly Token[]): string {
+  return readApart(tokens) ? tokens.map(readForm).join('') : readForm(tokens[0]!);
+}
+
+/** The letters of a text, which a divided word and its read form are compared by: accents and breathings are not counted. */
+function letterCount(text: string): number {
+  let n = 0;
+  for (const char of text) if (/\p{L}/u.test(char)) n++;
+  return n;
+}
+
+/**
+ * A read form divided as its written form is, given the parts of that: after
+ * as many letters. A space that falls between two parts stays with one of
+ * them. Null where the letters do not correspond.
+ */
+export function divideReading(whole: string, written: readonly string[]): string[] | null {
+  if (written.length < 2) return [whole];
+  const letters = written.map(letterCount);
+  if (letters.some((n) => n === 0)) return null;
+  if (letterCount(whole) !== letters.reduce((a, b) => a + b, 0)) return null;
+  const chars = Array.from(whole);
+  const texts: string[] = [];
+  for (const n of letters.slice(0, -1)) {
+    let at = 0;
+    let seen = 0;
+    while (at < chars.length && seen < n) if (/\p{L}/u.test(chars[at++]!)) seen++;
+    // The marks that stand on the last letter go with it.
+    while (at < chars.length && /\p{M}/u.test(chars[at]!)) at++;
+    texts.push(chars.splice(0, at).join(''));
+  }
+  texts.push(chars.join(''));
+  return texts;
+}
+
+/** The read form of each part of a word; null where it has one for the whole that does not divide as the word does. */
+export function readingsOfParts(tokens: readonly Token[]): string[] | null {
+  if (readApart(tokens)) return tokens.map(readForm);
+  return divideReading(
+    readForm(tokens[0]!),
+    tokens.map((token) => token.form),
+  );
+}
+
+/**
+ * The parts of divided words whose read forms are to be written out also
+ * where they are as the parts are written: the word has read forms by its
+ * parts, and one of them differs. Were the others left out, the first part's
+ * would be taken for the whole word's.
+ */
+export function partsReadApart(stream: Stream): Set<Id> {
+  const out = new Set<Id>();
+  for (const { tokens } of words(stream)) {
+    if (tokens.length < 2 || !readApart(tokens)) continue;
+    if (tokens.some((t) => t.norm !== undefined && t.norm !== t.form))
+      for (const token of tokens) if (token.norm !== undefined) out.add(token.id);
+  }
+  return out;
+}
+
+/** The tokens of the word a token is part of, in order; the token alone where the word is not divided. */
+export function wordAround(stream: Stream, id: Id): Token[] {
+  const at = stream.items.findIndex((item) => item.id === id);
+  const token = stream.items[at];
+  if (!isToken(token)) return [];
+  const out = [token];
+  for (let i = at - 1; i >= 0; i--) {
+    const item = stream.items[i]!;
+    if (isBreak(item)) continue;
+    if (!isToken(item) || !item.joinNext) break;
+    out.unshift(item);
+  }
+  for (let i = at + 1; out.at(-1)!.joinNext && i < stream.items.length; i++) {
+    const item = stream.items[i]!;
+    if (isBreak(item)) continue;
+    if (!isToken(item)) break;
+    out.push(item);
+  }
+  return out;
 }
 
 /** Walk the words of a stream between two item indexes (end exclusive). Breaks inside a joined word are allowed. */
@@ -55,9 +150,7 @@ export function words(stream: Stream, from = 0, to = stream.items.length): Word[
       } else break;
     }
     const form = tokens.map((t) => t.form).join('');
-    const first = tokens[0]!;
-    const norm = first.norm !== undefined ? first.norm : tokens.map((t) => readForm(t)).join('');
-    out.push({ tokens, index: i, form, norm });
+    out.push({ tokens, index: i, form, norm: readingOf(tokens) });
     i = Math.max(j, i + 1);
   }
   return out;

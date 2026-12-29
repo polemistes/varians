@@ -16,7 +16,7 @@ import {
   type Stream,
   type Token,
 } from '../stream/items.ts';
-import { excludedInState, unassignedWord, words } from '../stream/words.ts';
+import { divideReading, excludedInState, unassignedWord, words } from '../stream/words.ts';
 
 export interface DeriveOptions {
   ids?: () => Id;
@@ -107,39 +107,18 @@ export function deriveEdition(
   return { items: withoutEmptyLines(dividedWords(items, origin, transcriptionId)) };
 }
 
-/** The letters of a text, which the parts of a divided word and its normalized form are compared by: accents and breathings are not counted. */
-function letterCount(text: string): number {
-  let n = 0;
-  for (const char of text) if (/\p{L}/u.test(char)) n++;
-  return n;
-}
-
 /**
- * The parts of a word whose letters are counted, as the normalized form of
- * the whole word divides over them, and whether each part joins the next
- * (not where a space of the normalized form falls between two parts). Null
- * where the letters do not correspond.
+ * The normalized form of a whole word as it divides over the word's parts,
+ * and whether each part joins the next (not where a space of the normalized
+ * form falls between two parts). Null where the letters do not correspond.
  */
-function divide(whole: string, letters: number[]): { form: string; joinNext: boolean }[] | null {
-  if (letters.some((n) => n === 0) || letterCount(whole) !== letters.reduce((a, b) => a + b, 0))
-    return null;
-  const chars = Array.from(whole);
-  const texts: string[] = [];
-  let at = 0;
-  for (const n of letters.slice(0, -1)) {
-    let seen = 0;
-    while (at < chars.length && seen < n) if (/\p{L}/u.test(chars[at++]!)) seen++;
-    // The marks that stand on the last letter go with it.
-    while (at < chars.length && /\p{M}/u.test(chars[at]!)) at++;
-    texts.push(chars.splice(0, at).join(''));
-    at = 0;
-  }
-  texts.push(chars.join(''));
-  const parts = texts.map((text, k) => ({
+function divide(whole: string, written: string[]): { form: string; joinNext: boolean }[] | null {
+  const texts = divideReading(whole, written);
+  const parts = texts?.map((text, k) => ({
     form: text.trim(),
     joinNext: k < texts.length - 1 && !/\s$/u.test(text) && !/^\s/u.test(texts[k + 1]!),
   }));
-  return parts.some((part) => part.form === '') ? null : parts;
+  return !parts || parts.some((part) => part.form === '') ? null : parts;
 }
 
 /**
@@ -168,11 +147,11 @@ function dividedWords(items: Item[], origin: ReadonlyMap<Id, Token>, transcripti
     if (parts.length === 1) continue;
     const witness = parts.map((part) => origin.get(part.id)!);
     const whole = witness[0]!.norm;
-    // Without a normalized form for the word, the parts keep their read forms.
-    if (whole === undefined) continue;
+    // Without a normalized form for the whole word, the parts keep their read forms.
+    if (whole === undefined || witness.slice(1).some((w) => w.norm !== undefined)) continue;
     const cut = divide(
       whole,
-      witness.map((w) => letterCount(w.form)),
+      witness.map((w) => w.form),
     );
     if (cut) {
       parts.forEach((part, k) => {

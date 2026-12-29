@@ -387,6 +387,7 @@
           <TextEditor
             stream={wb.stream}
             form={wb.editorForm}
+            twoForms={wb.keepsWrittenForm}
             readonly={!wb.canEdit || wb.view === WHOLE}
             page={wb.page}
             pageOrder={wb.pageOrder}

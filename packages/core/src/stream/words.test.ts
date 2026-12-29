@@ -5,12 +5,15 @@ import { fromText } from './text.ts';
 import {
   coversWord,
   lines,
+  partsReadApart,
+  readingsOfParts,
   runsBySegment,
   runsOfSegment,
   segmentIds,
   segmentRuns,
   segmentUnits,
   units,
+  wordAround,
   words,
 } from './words.ts';
 
@@ -259,5 +262,40 @@ describe('units: states by stage and by hand', () => {
     };
     for (const place of ['inline', 'above', 'margin', 'overstrike'])
       expect(read(place)).toEqual(read());
+  });
+});
+
+describe('how a divided word is read', () => {
+  /** φιλ-τάτη on two lines, with these read forms of its two parts. */
+  const divided = (first?: string, second?: string): Stream => ({
+    items: [
+      { kind: 'token', id: 'a', form: 'ΦΙΛ', joinNext: true, ...(first ? { norm: first } : {}) },
+      { kind: 'break', id: 'b', type: 'line' },
+      { kind: 'token', id: 'c', form: 'ΤΑΤΗ', ...(second ? { norm: second } : {}) },
+      { kind: 'token', id: 'd', form: 'ΤΙ' },
+    ],
+  });
+  const read = (stream: Stream) => words(stream).map((word) => word.norm);
+
+  it('is by its parts where a part after the first has a read form, and by the first where that alone has one', () => {
+    expect(read(divided())).toEqual(['ΦΙΛΤΑΤΗ', 'ΤΙ']);
+    expect(read(divided('φιλτάτη'))).toEqual(['φιλτάτη', 'ΤΙ']);
+    expect(read(divided('φιλ', 'τάτη'))).toEqual(['φιλτάτη', 'ΤΙ']);
+    expect(read(divided(undefined, 'τάτη'))).toEqual(['ΦΙΛτάτη', 'ΤΙ']);
+  });
+
+  it('divides over the parts as the letters do, or not at all', () => {
+    const parts = (stream: Stream) => readingsOfParts(wordAround(stream, 'c'));
+    expect(parts(divided('φιλτάτη'))).toEqual(['φιλ', 'τάτη']);
+    expect(parts(divided('φιλ', 'τάτη'))).toEqual(['φιλ', 'τάτη']);
+    expect(parts(divided('φιλή'))).toBeNull();
+    expect(wordAround(divided(), 'a').map((t) => t.id)).toEqual(['a', 'c']);
+    expect(wordAround(divided(), 'd').map((t) => t.id)).toEqual(['d']);
+  });
+
+  it('is written out for each part where one of them differs from what is written', () => {
+    expect([...partsReadApart(divided('φιλ', 'ΤΑΤΗ'))]).toEqual(['a', 'c']);
+    expect([...partsReadApart(divided('ΦΙΛ', 'ΤΑΤΗ'))]).toEqual([]);
+    expect([...partsReadApart(divided('φιλτάτη'))]).toEqual([]);
   });
 });

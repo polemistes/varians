@@ -59,15 +59,25 @@ export interface Model {
   /**
    * The first word or object after the items shown, when one page is shown
    * alone, and whether a segment begins with it: where the words a segment
-   * began with are deleted at the end of the page, it begins there.
+   * began with are deleted at the end of the page, it begins there. `form` is
+   * its written form where it is a word, and `read` whether it has a read
+   * form of its own.
    */
-  following: { id: Id; begins: boolean } | null;
+  following: { id: Id; begins: boolean; form?: string; read?: boolean } | null;
   /**
    * The word letters are being typed directly before, as it was before them,
    * with those letters: when a space is typed after them they are a word of
    * their own, and it is the word it was. Null after every other edit.
    */
   typedBefore: { word: Token; letters: string } | null;
+  /** The words have two forms: what is typed in a word changes the one shown alone. */
+  twoForms: boolean;
+  /**
+   * The words typed or pasted since the caret came to where they are: until
+   * it leaves them they are being typed, and what is changed in them is
+   * changed in both forms.
+   */
+  fresh: ReadonlySet<Id>;
   /** Where each shown item stands in the document text. */
   ledger: Ledger;
   byId: Map<Id, Item>;
@@ -86,6 +96,8 @@ export interface Model {
 
 export interface ModelOptions {
   form: Form;
+  /** The words have two forms, of which `form` is the one shown. */
+  twoForms?: boolean;
   page?: string | null;
   /** The witness's pages in order, for where a page's break is made. */
   pageOrder?: readonly string[];
@@ -126,6 +138,17 @@ export interface Beyond {
   reverse: Op[];
 }
 
+const NONE: ReadonlySet<Id> = new Set();
+
+/** The model once the caret stands elsewhere: a word just typed is a word like the others when it has been left. */
+export function afterCaret(model: Model, pos: number): Model {
+  if (model.fresh.size === 0) return model;
+  const beside = model.ledger.spans.some(
+    (span) => span.from <= pos && pos <= span.to && model.fresh.has(span.id),
+  );
+  return beside ? model : { ...model, fresh: NONE };
+}
+
 function index(stream: Stream): Map<Id, Item> {
   return new Map(stream.items.map((item) => [item.id, item] as const));
 }
@@ -156,6 +179,8 @@ export function buildModel(whole: Stream, options: ModelOptions, docText?: strin
     outside: outsideLanguages(whole, view, page),
     following: followingItem(whole, view, page),
     typedBefore: null,
+    twoForms: options.twoForms ?? options.form === 'read',
+    fresh: NONE,
     segmentLabels: options.segmentLabels ?? {},
     pageLabels: options.pageLabels ?? {},
     lineation: options.lineation ?? null,
@@ -219,15 +244,22 @@ function followingItem(whole: Stream, view: PageView, page: string | null): Mode
   const last = view.stream.items.at(-1)?.id ?? view.anchor?.id ?? view.missing?.after;
   const end = last ? whole.items.findIndex((item) => item.id === last) : -1;
   const next = whole.items.slice(end + 1).find((item) => !isBreak(item));
-  return next && !isBreak(next) ? { id: next.id, begins: next.segment !== undefined } : null;
+  if (!next || isBreak(next)) return null;
+  return {
+    id: next.id,
+    begins: next.segment !== undefined,
+    ...(isToken(next) ? { form: next.form, read: next.norm !== undefined } : {}),
+  };
 }
 
 /** The model after operations on the item that follows those shown. */
 function afterBeyond(model: Model, ops: Op[]): Model {
   let following = model.following;
-  for (const op of ops)
-    if (op.t === 'set' && op.id === following?.id && 'segment' in op.fields)
-      following = { id: op.id, begins: Boolean(op.fields.segment) };
+  for (const op of ops) {
+    if (op.t !== 'set' || op.id !== following?.id) continue;
+    if ('segment' in op.fields) following = { ...following, begins: Boolean(op.fields.segment) };
+    if ('norm' in op.fields) following = { ...following, read: typeof op.fields.norm === 'string' };
+  }
   return following === model.following ? model : { ...model, following };
 }
 
@@ -440,11 +472,15 @@ export function reconcileModel(
     const applied = applyOps(model.view.stream, apart);
     const done = commit(model, applied.stream, apart, docText, ids);
     const typed = { ops: apart, reverse: applied.reverse };
+    const made = apart.flatMap((op) => (op.t === 'insert' ? op.items.map((item) => item.id) : []));
+    done.model.fresh = new Set([...model.fresh, ...made]);
     return { ...done, reverse: applied.reverse, typed };
   }
   const r = reconcile(model.view.stream, model.ledger, changes, model.form, {
     ids,
     outside: model.outside,
+    twoForms: model.twoForms,
+    fresh: model.fresh,
   });
   let ops = r.ops;
   let sub = r.stream;
@@ -479,15 +515,25 @@ export function reconcileModel(
   const reverse = ops.length ? applyOps(model.view.stream, ops).reverse : [];
   const next = model.following;
   // A segment whose words on this page are deleted from the first one on begins on the next page.
+  const begins = r.beyond && next && !next.begins ? { segment: r.beyond } : null;
+  // A word that goes on on the next page has read forms by its parts, once one of them has its own.
+  const reads = r.readBeyond && next?.form !== undefined && !next.read ? { norm: next.form } : null;
   const beyond: Beyond | undefined =
-    r.beyond && next && !next.begins
+    begins || reads
       ? {
-          ops: [{ t: 'set', id: next.id, fields: { segment: r.beyond } }],
-          reverse: [{ t: 'set', id: next.id, fields: { segment: null } }],
+          ops: [{ t: 'set', id: next!.id, fields: { ...begins, ...reads } }],
+          reverse: [
+            {
+              t: 'set',
+              id: next!.id,
+              fields: { ...(begins ? { segment: null } : {}), ...(reads ? { norm: null } : {}) },
+            },
+          ],
         }
       : undefined;
   const done = commit(model, sub, ops, docText, ids, canonical);
   done.model.typedBefore = lettersBefore(model, changes);
+  if (r.fresh.length) done.model.fresh = new Set([...model.fresh, ...r.fresh]);
   return {
     model: beyond ? afterBeyond(done.model, beyond.ops) : done.model,
     ops: beyond ? [...done.ops, ...beyond.ops] : done.ops,

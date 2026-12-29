@@ -25,6 +25,7 @@ import {
   type Token,
 } from '../stream/items.ts';
 import { languagesOf, ownLanguage, UNDETERMINED_LANGUAGE } from '../stream/languages.ts';
+import { partsReadApart } from '../stream/words.ts';
 
 export interface LeidenPlusWriteOptions {
   /** The labels of the witness's pages by id, for the divisions. */
@@ -338,7 +339,7 @@ function side(token: Token): string {
   return word(kept.length > 0 ? { ...token, marks: kept } : { ...token, marks: [] });
 }
 
-function word(token: Token): string {
+function word(token: Token, readApart?: ReadonlySet<Id>): string {
   const marks = (token.marks ?? []).filter((m) => m.kind !== 'variant');
   const abbr = marks.find((m) => m.kind === 'abbr' && typeof m.attrs?.expan === 'string');
   const others = marks.filter((m) => m !== abbr);
@@ -354,7 +355,8 @@ function word(token: Token): string {
   // A correction of the scribe's is the read form, as a regularization is.
   const corr = marks.find((m) => m.kind === 'corr' && typeof m.attrs?.corr === 'string');
   if (corr) return `<:${String(corr.attrs!.corr)}|corr|${written}:>`;
-  if (token.norm !== undefined && token.norm !== token.form && token.norm !== '')
+  const says = token.norm !== token.form || readApart?.has(token.id);
+  if (token.norm !== undefined && token.norm !== '' && says)
     return `<:${token.norm}|reg|${written}:>`;
   return written;
 }
@@ -457,6 +459,7 @@ export function toLeidenPlus(stream: Stream, options: LeidenPlusWriteOptions = {
       })
       .map((pair) => [pair.from, pair] as const),
   );
+  const readApart = partsReadApart(stream);
   /** Up to here the words are written already, with the correction they are of. */
   let written = 0;
   items.forEach((item: Item, index) => {
@@ -511,7 +514,7 @@ export function toLeidenPlus(stream: Stream, options: LeidenPlusWriteOptions = {
         written = pair.to;
         return;
       }
-      write(opening(word(item)));
+      write(opening(word(item, readApart)));
       if (item.joinNext) glue = true;
       return;
     }

@@ -15,6 +15,7 @@ import { Decoration, EditorView, type DecorationSet } from '@codemirror/view';
 import { newId, type Id, type Op, type Stream } from '@varians/core';
 import { buildDecorations, buildRunOn } from './decorations.ts';
 import {
+  afterCaret,
   editModel,
   reconcileModel,
   withForm,
@@ -112,7 +113,11 @@ export const modelField = StateField.define<ModelState>({
       if (failed) model = withForm(model, model.form, doc);
       return { model, ops };
     }
-    if (!tr.docChanged) return value;
+    if (!tr.docChanged) {
+      if (!tr.selection) return value;
+      const model = afterCaret(value.model, tr.newSelection.main.head);
+      return model === value.model ? value : { model, ops: [] };
+    }
     try {
       const result = reconcileModel(
         value.model,

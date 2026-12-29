@@ -138,6 +138,8 @@ export type Direction = 'auto' | 'ltr' | 'rtl';
 export interface EditorProps {
   stream: Stream;
   form: Form;
+  /** The words have two forms, of which `form` is the one shown: what is typed in a word changes that one alone. */
+  twoForms?: boolean;
   readonly?: boolean;
   /** Show one page by its id, the text on no page (`'unplaced'`), or the whole stream (null). */
   page?: string | null;
@@ -324,6 +326,7 @@ export interface BreakChoices {
 interface Settled {
   stream: Stream;
   form: Form;
+  twoForms: boolean;
   readonly: boolean;
   page: string | null;
   pageOrder: readonly string[];
@@ -347,6 +350,7 @@ function settle(props: EditorProps): Settled {
   return {
     stream: props.stream,
     form: props.form,
+    twoForms: props.twoForms ?? props.form === 'read',
     readonly: props.readonly ?? false,
     page: props.page ?? null,
     pageOrder: props.pageOrder ?? NO_PAGES,
@@ -607,6 +611,7 @@ export class VariansEditor implements EditorApi {
   private modelOptions(): ModelOptions {
     return {
       form: this.props.form,
+      twoForms: this.props.twoForms,
       page: this.props.page,
       pageOrder: this.props.pageOrder,
       segmentLabels: this.props.segmentLabels,
@@ -799,6 +804,7 @@ export class VariansEditor implements EditorApi {
     const modelChanged =
       streamChanged ||
       next.form !== previous.form ||
+      next.twoForms !== previous.twoForms ||
       next.page !== previous.page ||
       next.pageOrder !== previous.pageOrder ||
       next.segmentLabels !== previous.segmentLabels ||
@@ -807,7 +813,7 @@ export class VariansEditor implements EditorApi {
     if (streamChanged) this.whole = next.stream;
     const caret = viewChanged ? this.tokenAtCaret() : null;
     const top = viewChanged && !paged ? this.topLine() : null;
-    if (modelChanged) this.resync();
+    if (modelChanged) this.resync(!viewChanged);
     if (viewChanged) this.settleView(caret, top);
   }
 
@@ -854,16 +860,18 @@ export class VariansEditor implements EditorApi {
    * Rebuild the model from the whole stream. Where the document's words
    * already match, only the model changes; otherwise the text is replaced
    * by the smallest change, the selection mapped through it, outside the
-   * undo history.
+   * undo history. The words being typed are that still, unless another text
+   * is shown now (`typing` false).
    */
-  private resync(): void {
+  private resync(typing = true): void {
     const doc = this.view.state.doc.toString();
-    const aligned = buildModel(this.whole, this.modelOptions(), doc);
+    const fresh = typing ? this.model.fresh : new Set<Id>();
+    const aligned = { ...buildModel(this.whole, this.modelOptions(), doc), fresh };
     if (!aligned.misaligned) {
       this.view.dispatch({ effects: setModel.of(aligned) });
       return;
     }
-    const canonical = buildModel(this.whole, this.modelOptions());
+    const canonical = { ...buildModel(this.whole, this.modelOptions()), fresh };
     const change = minimalChange(doc, canonical.ledger.text);
     this.view.dispatch({
       changes: change ?? undefined,
