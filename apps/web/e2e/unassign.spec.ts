@@ -215,6 +215,8 @@ async function another(name: string): Promise<string> {
 
 async function shoot(page: Page, name: string) {
   mkdirSync(SHOTS, { recursive: true });
+  // Windows and menus fade in and out.
+  await page.waitForTimeout(300);
   await page.screenshot({ path: `${SHOTS}/${name}.png` });
 }
 
@@ -468,6 +470,7 @@ test('a note asks for its text, and what is no word opens on a click', async ({ 
   await expect(note.getByRole('button', { name: obj.save })).toBeDisabled();
   await expect(objects).toHaveCount(1);
   await page.keyboard.type('λυ in the margin');
+  await expect(page.getByRole('menu')).toHaveCount(0);
   await shoot(page, 'note');
   await note.getByRole('button', { name: obj.save }).click();
   await expect(objects).toHaveText(['\u2236', 'note']);
