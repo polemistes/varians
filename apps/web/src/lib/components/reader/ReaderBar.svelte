@@ -10,7 +10,7 @@
   import BookOpen from '@lucide/svelte/icons/book-open';
   import ScrollText from '@lucide/svelte/icons/scroll-text';
   import Split from '@lucide/svelte/icons/split';
-  import { IconButton, MenuItem } from '$lib/components/ui';
+  import { Button, MenuItem } from '$lib/components/ui';
   import VersionsMenu from '$lib/components/version/VersionsMenu.svelte';
   import type { ReaderSettings } from '$lib/reader/settings';
   import type { ReaderData } from '$lib/reader/types';
@@ -87,8 +87,25 @@
   {/if}
 {/snippet}
 
+<!-- A panel's button: its picture, and its name beside it where the window is wide enough for them all. -->
+{#snippet panelButton(label: string, Icon: typeof Split, open: boolean, toggle: () => void)}
+  <Button
+    variant="ghost"
+    size="sm"
+    class={['px-2 max-xl:w-8 max-xl:px-0', open && 'bg-sunken']}
+    aria-label={label}
+    title={label}
+    aria-pressed={open}
+    onclick={toggle}
+  >
+    <Icon class={['size-4', open ? 'text-ink' : 'text-ink-soft']} aria-hidden="true" />
+    <span class={['hidden xl:inline', open ? 'text-ink' : 'text-ink-soft']}>{label}</span>
+  </Button>
+{/snippet}
+
 <div class="reader-bar reader-bar-root">
-  <div class="mx-auto flex h-12 w-full max-w-page items-center gap-1.5 px-4 sm:gap-2 sm:px-8">
+  <!-- In a small window the search field gives way, so that every button can be pressed. -->
+  <div class="mx-auto flex h-12 w-full max-w-page items-center gap-0.5 px-3 sm:gap-2 sm:px-8">
     <p
       class={['min-w-0 flex-1 truncate transition-opacity duration-200', !showTitle && 'opacity-0']}
       aria-hidden={!showTitle || undefined}
@@ -98,39 +115,19 @@
     </p>
     <ReaderSearch {query} count={hits} current={hit} oninput={onsearch} {onstep} />
     <ReaderGear {settings} onchange={onsettings} />
-    <IconButton
-      label={r.toolbar.variants}
-      aria-pressed={variantsOpen}
-      class={variantsOpen ? 'bg-sunken text-ink' : ''}
-      onclick={() => (variantsOpen = !variantsOpen)}
-    >
-      <Split aria-hidden="true" />
-    </IconButton>
-    <IconButton
-      label={r.toolbar.witnesses}
-      aria-pressed={witnessOpen}
-      class={witnessOpen ? 'bg-sunken text-ink' : ''}
-      onclick={() => (witnessOpen = !witnessOpen)}
-    >
-      <ScrollText aria-hidden="true" />
-    </IconButton>
-    <IconButton
-      label={r.toolbar.facsimile}
-      aria-pressed={facsimileOpen}
-      class={facsimileOpen ? 'bg-sunken text-ink' : ''}
-      onclick={() => (facsimileOpen = !facsimileOpen)}
-    >
-      <ImageIcon aria-hidden="true" />
-    </IconButton>
+    {@render panelButton(r.toolbar.variants, Split, variantsOpen, () => {
+      variantsOpen = !variantsOpen;
+    })}
+    {@render panelButton(r.toolbar.witnesses, ScrollText, witnessOpen, () => {
+      witnessOpen = !witnessOpen;
+    })}
+    {@render panelButton(r.toolbar.facsimile, ImageIcon, facsimileOpen, () => {
+      facsimileOpen = !facsimileOpen;
+    })}
     {#if hasDictionary}
-      <IconButton
-        label={r.toolbar.dictionary}
-        aria-pressed={dictionaryOpen}
-        class={dictionaryOpen ? 'bg-sunken text-ink' : ''}
-        onclick={() => (dictionaryOpen = !dictionaryOpen)}
-      >
-        <BookOpen aria-hidden="true" />
-      </IconButton>
+      {@render panelButton(r.toolbar.dictionary, BookOpen, dictionaryOpen, () => {
+        dictionaryOpen = !dictionaryOpen;
+      })}
     {/if}
     <VersionsMenu
       versions={data.versions}

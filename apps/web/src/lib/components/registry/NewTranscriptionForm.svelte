@@ -130,7 +130,7 @@
         />
       {/snippet}
     </Field>
-    <Checkbox name="keepsWrittenForm">{s.keepsWritten}</Checkbox>
+    <Checkbox name="keepsWrittenForm" hint={s.keepsWrittenHint}>{s.keepsWritten}</Checkbox>
     <!-- The window is the same whatever the registry holds: where there is no transcript to start from, the list is empty. -->
     <Checkbox bind:checked={startsFrom}>{s.startFrom}</Checkbox>
     {#if startsFrom}

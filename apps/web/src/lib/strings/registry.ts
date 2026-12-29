@@ -197,7 +197,8 @@ export const registry = {
     repository: 'Repository',
     settlement: 'Place',
     shelfmark: 'Shelfmark',
-    identifier: 'Identifier',
+    /** The number of the witness in a catalogue, the stored field `identifier`. */
+    catalogueNumber: 'Catalogue Number',
     date: 'Date',
     material: 'Material',
     materials: {
@@ -222,6 +223,8 @@ export const registry = {
     materialInvalid: 'Choose a material from the list.',
     extent: 'Extent',
     hands: 'Hands',
+    handsHint:
+      'The label is how the hand is cited, such as m1, m2 or A². Corrections in the transcripts name their hand by it.',
     handLabel: 'Label',
     handDescription: 'Description',
     handMain: 'Scribe',
@@ -262,8 +265,13 @@ export const registry = {
     pages: 'Pages',
     noPages: 'No pages yet.',
     managePages: 'Manage Pages',
-    withImage: 'image',
-    withoutImage: 'no image',
+    /** Which of the pages have an image, after their labels. */
+    allWithImages: (n: number) => (n === 1 ? 'With an image.' : 'All with images.'),
+    noneWithImages: (n: number) => (n === 1 ? 'Without an image.' : 'All without images.'),
+    withoutImage: 'Without an image:',
+    /** Labels as ranges, "1r-1v, 1r-234v", and how many pages are not named where there are too many. */
+    pageRanges: (ranges: string[], more: number) =>
+      `${ranges.join(', ')}${more > 0 ? ` and ${more} more` : ''}`,
     transcriptions: 'Transcripts',
     noTranscriptions: 'Nobody has transcribed this witness yet.',
     newTranscription: 'Make New Transcript…',
@@ -293,6 +301,8 @@ export const registry = {
     defaultName: (witness: string) => `Transcript of ${witness}`,
     nameRequired: 'Give the transcript a name.',
     keepsWritten: 'Keep a diplomatic form beside the normalized',
+    keepsWrittenHint:
+      'Every word as the witness writes it, beside the word as it is read. Editions compare the second. It can be turned on later, under Settings…',
     startFrom: 'Start from another transcript',
     /** The name, for a screen reader, of the list shown when that is ticked. */
     startFromWhich: 'Transcript to Start From',

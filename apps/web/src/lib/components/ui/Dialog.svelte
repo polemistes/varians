@@ -28,6 +28,36 @@
     onOpenChange,
   }: Props = $props();
 
+  let body = $state<HTMLElement | null>(null);
+
+  const FIELDS = ['input:not([type=hidden])', 'select', 'textarea', '[contenteditable=true]']
+    .map((field) => `${field}:not(:disabled)`)
+    .join(', ');
+
+  /**
+   * The window opens with the focus on its first field, or the one marked
+   * `autofocus`, so that one can type at once; of radio buttons, on the one
+   * chosen. Left to itself, Bits UI takes the first control, which is the cross
+   * that closes the window: it does so where the window has no field.
+   */
+  function focusField(event: Event) {
+    if (!body || body.contains(document.activeElement)) return;
+    const fields = [...body.querySelectorAll<HTMLElement>(FIELDS)].filter(
+      (field) => field.getClientRects().length > 0,
+    );
+    const first = fields.find((field) => field.hasAttribute('autofocus')) ?? fields[0];
+    if (!first) return;
+    event.preventDefault();
+    const group = first instanceof HTMLInputElement && first.type === 'radio' ? first.name : null;
+    const chosen =
+      group === null
+        ? undefined
+        : fields.find(
+            (field) => field instanceof HTMLInputElement && field.name === group && field.checked,
+          );
+    (chosen ?? first).focus();
+  }
+
   const sizes = { sm: 'max-w-sm', md: 'max-w-md', lg: 'max-w-2xl' };
 </script>
 
@@ -42,6 +72,7 @@
   <Dialog.Portal>
     <Dialog.Overlay class="fixed inset-0 z-50 bg-ink/30 animate-fade-in" />
     <Dialog.Content
+      onOpenAutoFocus={focusField}
       class={[
         // Never taller than the window: the title and the buttons stay, and what is between them scrolls.
         'fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-lg border border-line bg-surface p-6 font-sans shadow-pop outline-none animate-rise-in',
@@ -64,7 +95,7 @@
         </Dialog.Close>
       </div>
       {#if children}
-        <div class="-mx-1 mt-4 min-h-0 overflow-y-auto px-1 pb-1 text-sm text-ink">
+        <div bind:this={body} class="-mx-1 mt-4 min-h-0 overflow-y-auto px-1 pb-1 text-sm text-ink">
           {@render children()}
         </div>
       {/if}

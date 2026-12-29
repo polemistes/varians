@@ -27,7 +27,8 @@
  * in which the witness of the wide variant does not stand. Neighbouring
  * places that divide the witnesses in the same way are one place, so that a
  * phrase a family reads otherwise is one variant and not a row of single
- * words.
+ * words; but not where the words that meet there are each the base's own
+ * word in another form or spelling, which is no phrase read otherwise.
  *
  * A place speaks only of the witnesses that are there. Where a witness has
  * a gap (its carrier is lost or illegible, or the stretch is not
@@ -51,7 +52,7 @@ import {
 } from '../normalize/fold.ts';
 import type { Id } from '../stream/items.ts';
 import type { Unit } from '../stream/words.ts';
-import { similarity } from './similarity.ts';
+import { levenshtein, similarity } from './similarity.ts';
 
 export interface CollationText {
   /** The transcription or edition id the units come from. */
@@ -241,6 +242,8 @@ interface Atom {
 interface Aligned {
   text: CollationText;
   keys: string[];
+  /** The letters of its words, without accents: what the alignment places them by. */
+  bare: string[];
   atoms: Atom[];
   /** For each unit of the base, the witness's unit standing with it, or -1. */
   pairOf: number[];
@@ -338,7 +341,7 @@ export function collate(
   // Uniting may make neighbours of places that divide the witnesses alike, and joining may make two readings overlap: until neither does.
   for (;;) {
     const united = uniteOverlapping(aligned);
-    const joined = joinPlaces(base, baseKeys, aligned, wanting);
+    const joined = joinPlaces(base, baseKeys, baseBare, aligned, wanting, alike);
     if (!united && !joined) break;
   }
 
@@ -431,6 +434,7 @@ function lacking(
   const out: Aligned = {
     text: witness,
     keys: [],
+    bare: [],
     atoms: [],
     pairOf: new Array<number>(n).fill(-1),
     inserted: Array.from({ length: n + 1 }, () => []),
@@ -805,7 +809,7 @@ function alignWitness(
   steps.forEach((step, k) => {
     if (lost[k] && step.b >= 0) lostUnits.add(step.b);
   });
-  return { text: witness, keys, atoms, pairOf, inserted, lost: lostUnits, far };
+  return { text: witness, keys, bare, atoms, pairOf, inserted, lost: lostUnits, far };
 }
 
 /**
@@ -1083,22 +1087,58 @@ function uniteOverlapping(aligned: Aligned[]): boolean {
 }
 
 /**
+ * Whether what a witness has at the boundary before the base's unit `at` is
+ * the base's own words in another form: the two words that meet there each
+ * stand against a word of the witness that the alignment calls near, no word
+ * of either text stands there without one of the other, and no letter has
+ * passed from the one word to the other (οὐκ ἔτι, οὐ κέτι), which would make
+ * the boundary itself what is read otherwise. It is asked of the two words
+ * alone, and says the same with the two texts changed about.
+ */
+function ownWordsMeet(
+  baseBare: string[],
+  a: Aligned,
+  at: number,
+  alike: (a: string, b: string) => boolean,
+): boolean {
+  const left = a.pairOf[at - 1] ?? -1;
+  const right = a.pairOf[at] ?? -1;
+  if (left < 0 || right < 0 || a.inserted[at]!.length > 0) return false;
+  const [b1, b2, w1, w2] = [baseBare[at - 1]!, baseBare[at]!, a.bare[left]!, a.bare[right]!];
+  return (
+    alike(b1, w1) &&
+    alike(b2, w2) &&
+    levenshtein(b1 + b2, w1 + w2) === levenshtein(b1, w1) + levenshtein(b2, w2)
+  );
+}
+
+/**
  * Neighbouring places that divide the witnesses in the same way become one:
  * the same witnesses depart at both, in the same groups, and the others
- * stand with the base at both, or are not there at both. Transpositions and
- * whole segments stay as they are, losses make no place to join, and a place
- * where only the reading of the letters differs is not joined to one where
- * the letters do.
+ * stand with the base at both, or are not there at both. That is no evidence
+ * of a phrase where every departing witness has the base's own words there
+ * in another form (`ownWordsMeet`): those places stay apart, each a variant
+ * of its own word. Transpositions and whole segments stay as they are,
+ * losses make no place to join, and a place where only the reading of the
+ * letters differs is not joined to one where the letters do.
  */
 function joinPlaces(
   base: CollationText,
   baseKeys: string[],
+  baseBare: string[],
   aligned: Aligned[],
   wanting: boolean,
+  alike: (a: string, b: string) => boolean,
 ): boolean {
-  const division = (from: number, to: number): string | null => {
+  interface Place {
+    from: number;
+    to: number;
+  }
+  /** How a place divides the witnesses, and who departs there; null for one that is never joined. */
+  const division = ({ from, to }: Place): { says: string; departing: Aligned[] } | null => {
     const groups = new Map<string, number>();
     const out: string[] = [];
+    const departing: Aligned[] = [];
     const absenceOnly = absenceOnlyAt(aligned, from, to);
     for (const a of aligned) {
       const stands = standing(a, from, to, wanting, absenceOnly);
@@ -1109,47 +1149,61 @@ function joinPlaces(
         const key = stands.units.map((i) => a.keys[i]!).join(' ');
         if (!groups.has(key)) groups.set(key, groups.size);
         out.push(String(groups.get(key)));
+        departing.push(a);
       }
     }
-    return out.join(',') + '|' + siteKindOf(readingsAt(base, baseKeys, aligned, from, to, wanting));
+    const kind = siteKindOf(readingsAt(base, baseKeys, aligned, from, to, wanting));
+    return { says: `${out.join(',')}|${kind}`, departing };
   };
   let changed = false;
   for (;;) {
-    // Every extent, a loss's included, for telling whether two stretches are neighbours; the places are those reported.
-    const byExtent = new Map<string, { from: number; to: number }>();
-    const reported = new Map<string, { from: number; to: number }>();
+    // Every point where someone has words or a loss, for telling whether two stretches are neighbours; the places are those reported.
+    const points = new Set<number>();
+    const reported = new Map<string, Place>();
     for (const a of aligned) {
-      for (const atom of a.atoms) byExtent.set(`${atom.from}:${atom.to}`, atom);
-      for (const atom of departures(a)) reported.set(`${atom.from}:${atom.to}`, atom);
+      for (const { from, to } of a.atoms) if (from === to) points.add(from);
+      for (const { from, to } of departures(a)) reported.set(`${from}:${to}`, { from, to });
     }
-    // In the order of the text, so that the result does not depend on the order of the witnesses.
     const places = [...reported.values()].sort((p, q) => p.from - q.from || p.to - q.to);
-    let joined = false;
+    const divisions = new Map(places.map((p) => [p, division(p)] as const));
+    const joins = (p: Place, q: Place): boolean => {
+      if (p === q || p.to !== q.from) return false;
+      // Two stretches with words added between them by someone are neighbours only through that point.
+      if (p.to > p.from && q.to > q.from && points.has(p.to)) return false;
+      const one = divisions.get(p);
+      const other = divisions.get(q);
+      if (!one || !other || one.says !== other.says) return false;
+      const point = p.from === p.to || q.from === q.to;
+      return point || !one.departing.every((a) => ownWordsMeet(baseBare, a, p.to, alike));
+    };
+    // The narrowest first, and all of one width together: it does not matter from which end one begins.
+    let width = Infinity;
+    let next = new Map<Place, Place>();
     for (const p of places) {
-      for (const q of places) {
-        if (p === q || p.to !== q.from || (p.from === q.from && p.to === q.to)) continue;
-        // Two stretches with words added between them by someone are neighbours only through that point.
-        if (p.to > p.from && q.to > q.from && byExtent.has(`${p.to}:${p.to}`)) continue;
-        const one = division(p.from, p.to);
-        if (one === null || one !== division(q.from, q.to)) continue;
-        const [from, mid, end] = [p.from, p.to, q.to];
-        const first = (atom: Atom) => !atom.lacunose && atom.from === from && atom.to === mid;
-        const second = (atom: Atom) => !atom.lacunose && atom.from === mid && atom.to === end;
-        for (const a of aligned) {
-          const left = a.atoms.find(first);
-          const right = a.atoms.find(second);
-          if (!left || !right || left === right) continue;
-          left.to = end;
-          left.units = [...left.units, ...right.units].sort((x, y) => x - y);
-          left.steps.push(...right.steps);
-          a.atoms.splice(a.atoms.indexOf(right), 1);
-        }
-        joined = true;
-        break;
-      }
-      if (joined) break;
+      const q = places.find((other) => joins(p, other));
+      if (!q || q.to - p.from > width) continue;
+      if (q.to - p.from < width) next = new Map();
+      width = q.to - p.from;
+      next.set(p, q);
     }
-    if (!joined) return changed;
+    if (next.size === 0) return changed;
+    const followers = new Set(next.values());
+    for (const first of places) {
+      if (followers.has(first)) continue;
+      for (const a of aligned) {
+        let whole: Atom | undefined;
+        for (let place: Place | undefined = first; place; place = next.get(place)) {
+          const { from, to } = place;
+          const atom = a.atoms.find((x) => !x.lacunose && x.from === from && x.to === to);
+          if (atom && whole) {
+            whole.to = atom.to;
+            whole.units = [...whole.units, ...atom.units].sort((x, y) => x - y);
+            whole.steps.push(...atom.steps);
+            a.atoms.splice(a.atoms.indexOf(atom), 1);
+          } else whole = atom;
+        }
+      }
+    }
     changed = true;
   }
 }

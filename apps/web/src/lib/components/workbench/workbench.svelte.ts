@@ -69,6 +69,7 @@ import {
   initialView,
   neighbours,
   nextPageWithoutText,
+  pageGoingOn,
   pageOf,
   pagesWithText,
   settleView,
@@ -373,7 +374,7 @@ export class Workbench {
   /**
    * The page Move to Page… proposes (C5): in Staging, the page the
    * facsimile shows (chosen, else the first page without text); on a page,
-   * the first other page without text.
+   * the next page without text, on to which its text goes.
    */
   readonly proposedPage = $derived.by(() => {
     if (this.view === WHOLE) return null;
@@ -382,7 +383,7 @@ export class Workbench {
       if (chosen && this.pages.some((p) => p.id === chosen)) return chosen;
       return nextPageWithoutText(this.pages, this.stream) ?? this.pages[0]?.id ?? null;
     }
-    return this.pages.find((p) => p.id !== this.view && !this.textOnPages.has(p.id))?.id ?? null;
+    return pageGoingOn(this.pages, this.stream, this.view);
   });
   /** The witness page the facsimile shows: the page shown, in Staging the proposed one, in the whole text the caret's. */
   readonly pageId = $derived.by(() => {

@@ -10,7 +10,7 @@ import { registry as t } from '$lib/strings/registry';
 
 export type { CanonicalIdentifier, IdentifierScheme };
 
-/** The schemes in the order the form offers them; the same list as the schema's. */
+/** The schemes; the same list as the schema's, in the order the form of a work offers them. */
 export const IDENTIFIER_SCHEMES = [
   'cts',
   'diktyon',
@@ -20,6 +20,16 @@ export const IDENTIFIER_SCHEMES = [
   'url',
   'other',
 ] as const satisfies readonly IdentifierScheme[];
+
+/**
+ * The schemes in the order each form offers them, the first being that of a
+ * first row. A text is cited by its CTS URN; a witness goes by the number of
+ * a repertory of manuscripts, and has a CTS URN only as an edition may.
+ */
+export const SCHEMES_OF: Record<'work' | 'witness', readonly IdentifierScheme[]> = {
+  work: IDENTIFIER_SCHEMES,
+  witness: ['diktyon', 'trismegistos', 'wikidata', 'viaf', 'url', 'cts', 'other'],
+};
 
 export const MAX_IDENTIFIERS = 20;
 export const MAX_IDENTIFIER_LENGTH = 300;

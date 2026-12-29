@@ -283,14 +283,14 @@ describe('collation in passages', () => {
         { t: 'set', id: first.id, fields: { form: forms[1] } },
       ]);
     };
-    await save(['deltas', 'epsilom']);
+    await save(['omega', 'kappa']);
     // What the editor asks for after the edit is the passage as it now is, from either segment.
     const after = await refreshView(db, editionId, [segmentIdOf('1.2')]);
     expect(plan(after)).toEqual([['1.1', '1.2']]);
     const one = await editionView(db, editionId, null);
     expect(plan(one)).toEqual([['1.1', '1.2']]);
     // The two words the witnesses read alike are one variant across the boundary.
-    expect(variants(one)).toEqual(['1.1–1.2 *deltas epsilom: ed. | delta epsilon: A B']);
+    expect(variants(one)).toEqual(['1.1–1.2 *omega kappa: ed. | delta epsilon: A B']);
     const { outline } = await editionOutline(db, editionId);
     expect(Object.keys(outline)).toEqual([segmentIdOf('1.1')]);
     // Undone: two passages again.

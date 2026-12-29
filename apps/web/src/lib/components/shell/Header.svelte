@@ -7,6 +7,7 @@
   import { s } from '$lib/strings';
   import { site } from '$lib/strings/site';
   import type { CurrentUser } from '$lib/types';
+  import { guideLink } from './screens';
 
   interface Props {
     user: CurrentUser | null;
@@ -31,6 +32,8 @@
     { href: '/witnesses', label: site.nav.witnesses },
     { href: '/bibliography', label: site.nav.bibliography },
   ]);
+
+  const guide = $derived(guideLink(page.url.pathname));
 
   function current(href: string): boolean {
     const path = page.url.pathname;
@@ -117,6 +120,7 @@
           {#if user.role === 'administrator'}
             <MenuItem href="/admin/users">{s.shell.admin}</MenuItem>
           {/if}
+          <MenuItem href={guide.href} newTab={guide.newTab}>{site.guide.title}</MenuItem>
           <MenuSeparator />
           <MenuItem onSelect={() => logoutForm?.requestSubmit()}>{s.shell.logOut}</MenuItem>
         </Menu>

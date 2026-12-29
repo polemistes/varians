@@ -36,7 +36,14 @@ export interface IiifManifest {
   warnings: string[];
 }
 
-export type ManifestErrorCode = 'invalid' | 'unsupported' | 'fetch' | 'too-large' | 'timeout';
+/** `changed`: the canvases are no longer those the preview showed. */
+export type ManifestErrorCode =
+  | 'invalid'
+  | 'unsupported'
+  | 'fetch'
+  | 'too-large'
+  | 'timeout'
+  | 'changed';
 
 export class ManifestError extends Error {
   constructor(

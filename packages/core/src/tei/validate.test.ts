@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
+import { attachToSites } from '../apparatus/attach.ts';
 import type { Attachment } from '../apparatus/render.ts';
 import { collate, type Site } from '../collate/collate.ts';
 import { sequentialIds } from '../ids.ts';
@@ -619,25 +620,63 @@ describe.skipIf(!xmllint)('edition TEI is valid', slow, () => {
     expect(errors(xml)).toEqual([]);
   });
 
-  it('with an adopted conjecture and the same letters read otherwise across the boundary of two segments', () => {
-    const edition = ['s1: μῆνιν ἦ', 's2: μέγα ἔργον'];
+  it('with an adopted conjecture and the same letters divided otherwise across the boundary of two segments', () => {
+    const edition = ['s1: μῆνιν οὐκ', 's2: ἔτι ἔργον'];
     const crossing = collatedLines(edition, {
       A: edition,
-      B: ['s1: μῆνιν ἢ', 's2: μέγᾱ ἔργον'],
+      B: ['s1: μῆνιν οὐ', 's2: κέτι ἔργον'],
     });
     const xml = exportEditionTei({
       title: 't',
       witnesses: [{ siglum: 'A' }, { siglum: 'B' }],
       ...passageText(crossing, {
         attachments: {
-          0: [{ kind: 'conjecture', id: 'c1', text: 'ἦ μέγα', name: 'Bentley', adopted: true }],
+          0: [{ kind: 'conjecture', id: 'c1', text: 'οὐκ ἔτι', name: 'Bentley', adopted: true }],
         },
       }),
     });
     expect(xml).toContain(
-      '<app type="interpretative"><lem wit="#wit-A" resp="#resp-Bentley">ἦ <milestone unit="segment" n="s2"/>μέγα</lem>',
+      '<app type="interpretative"><lem wit="#wit-A" resp="#resp-Bentley">οὐκ <milestone unit="segment" n="s2"/>ἔτι</lem>',
     );
     expect(errors(xml)).toEqual([]);
+  });
+
+  it('with conjectures on some words of a wider variant, within it and across its end', () => {
+    const edition = ['s1: ἡμεῖς τὴν γυναῖκα λαβεῖν θέλομεν'];
+    const wider = collatedLines(edition, { A: edition, B: ['s1: ἡμεῖς τὸν ἄνδρα λαβεῖν θέλομεν'] });
+    const { base, collation } = wider.passage;
+    const on = (id: string, words: [number, number], reading: string) => ({
+      id,
+      kind: 'conjecture' as const,
+      lemma: base.units
+        .slice(...words)
+        .map((u) => u.text)
+        .join(' '),
+      reading,
+      name: 'Bentley',
+      conjectureKind: 'substitution' as const,
+      anchorTokenIds: base.units.slice(...words).flatMap((u) => u.tokenIds),
+    });
+    for (const [record, expected] of [
+      [
+        on('within', [2, 3], 'παρθένον'),
+        '<lem wit="#wit-A">τὴν <app><lem wit="#wit-A">γυναῖκα</lem>',
+      ],
+      [on('across', [2, 4], 'φυγεῖν'), 'φυγεῖν'],
+    ] as const) {
+      const attached = attachToSites(collation, base.units, [record]);
+      const xml = exportEditionTei({
+        title: 't',
+        witnesses: [{ siglum: 'A' }, { siglum: 'B' }],
+        ...passageText(
+          { ...wider, passage: { ...wider.passage, collation: attached.collation } },
+          { attachments: attached.bySite },
+        ),
+      });
+      expect(xml).toContain(expected);
+      expect(xml).toContain('τὸν ἄνδρα');
+      expect(errors(xml)).toEqual([]);
+    }
   });
 
   it('with its bibliography: works of every kind as structured entries, and the citations of a conjecture and a report among the sources', () => {

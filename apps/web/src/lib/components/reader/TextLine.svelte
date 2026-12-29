@@ -10,11 +10,17 @@
    * the margin before the line's words, the part of it that stands on this
    * line. In prose the same variants are marked in the text: on the words, at
    * the point, and for the order of segments on the labels of the segments.
+   *
+   * A verse divided between speakers stands on steps, where the speakers stand
+   * apart from the words: each part on a row of its own, its speaker where the
+   * speakers stand, its words set in to where those before them ended. It is
+   * one line of the page's structure all the same, with one label.
    */
   import type { LayoutLine } from '@varians/core';
   import type { MarginPart } from '$lib/reader/line-marks';
   import type { Printed } from '$lib/reader/marks';
   import type { PointMark } from '$lib/reader/sites';
+  import { partsOf, type LinePart, type Speaker } from '$lib/reader/steps';
   import { gapSign, VACAT_TEXT } from '$lib/reader/marks';
   import { reader as r } from '$lib/strings/reader';
 
@@ -94,19 +100,9 @@
     textLang,
   }: Props = $props();
 
-  /**
-   * A speaker who opens the line stands in the margin or on a line of its
-   * own, as the edition sets it; a speaker within the line (a shared verse)
-   * stays where it stands.
-   */
-  const speakers = $derived.by(() => {
-    if (speakerDisplay === 'inline') return [];
-    const firstWord = pieces.findIndex((p) => p.kind === 'token');
-    return pieces.filter(
-      (p, i) => p.kind === 'paratext' && p.type === 'speaker' && (firstWord < 0 || i < firstWord),
-    );
-  });
-  const flow = $derived(speakers.length ? pieces.filter((p) => !speakers.includes(p)) : pieces);
+  /** The parts of the line by who speaks them; the first has the speaker who opens the line. */
+  const parts = $derived(partsOf(pieces, line.lineation, speakerDisplay));
+  const speakers = $derived(parts[0]!.speakers);
   /** The language of each word of the line; a word without one in a text that has one says so with `lang=""`, the browser's unknown. */
   const langOf = $derived(
     new Map(
@@ -117,7 +113,8 @@
   );
   const dir = $derived(line.rend === 'rtl' || line.rend === 'ltr' ? line.rend : 'auto');
   const heading = $derived(
-    flow.length > 0 && flow.every((p) => p.kind === 'paratext' && p.type === 'head'),
+    parts[0]!.pieces.length > 0 &&
+      parts[0]!.pieces.every((p) => p.kind === 'paratext' && p.type === 'head'),
   );
 
   function pointName(mark: PointMark): string {
@@ -145,14 +142,80 @@
     title={pointName(mark)}
   ></span>{/snippet}
 
+<!-- The label of a segment that begins within the line, before the item it begins with. -->
+{#snippet inlineLabel(id: string)}{#if inlineLabels.has(id)}{@const keys =
+      inlineKeys.get(id)}{@const named = r.variant.segmentAt(
+      inlineLabels.get(id) ?? '',
+    )}<!-- svelte-ignore a11y_no_noninteractive_tabindex --><sup
+      class={['inline-label', keys && 'label-mark', keys && underline && 'dotted']}
+      data-sites={keys}
+      role={interactive && keys ? 'button' : undefined}
+      tabindex={interactive && keys ? (inlineStops.has(id) ? 0 : -1) : undefined}
+      aria-haspopup={interactive && keys ? 'dialog' : undefined}
+      aria-label={interactive && keys ? named : undefined}
+      title={keys ? named : undefined}>{inlineLabels.get(id)}</sup
+    >{/if}{/snippet}
+
+{#snippet names(list: Speaker[])}{list.map((speaker) => speaker.text).join(' ')}{/snippet}
+
+<!-- The words of a part of the line, in one run. -->
+{#snippet words(part: LinePart)}<span class="run" data-focus={focusLine ? '' : undefined}
+    >{#each part.speakers as speaker (speaker.id)}{@render inlineLabel(
+        speaker.id,
+      )}{/each}{#each part.pieces as piece, n (piece.id)}{#if n > 0 && piece.space && !(piece.kind === 'paratext' && piece.type === 'head')}{' '}{/if}{@render inlineLabel(
+        piece.id,
+      )}{#if piece.kind === 'token'}{@const keys = sitesOf.get(piece.id)}{@const live =
+          interactive && marked.has(piece.id)}{#if pointsBefore.has(piece.id)}{@render point(
+            pointsBefore.get(piece.id)!,
+          )}{/if}{piece.before}<!-- The word is a button exactly when it takes focus. --><!-- svelte-ignore a11y_no_noninteractive_tabindex --><span
+          data-token={piece.id}
+          lang={langOf.get(piece.id) !== textLang ? (langOf.get(piece.id) ?? '') : undefined}
+          data-sites={keys}
+          data-focus={!focusLine &&
+          focusSegment !== null &&
+          segmentOf.get(piece.id) === focusSegment
+            ? ''
+            : undefined}
+          class={[
+            'w',
+            marked.has(piece.id) && 'variant',
+            marked.has(piece.id) && underline && 'dotted',
+            matches.has(piece.id) && 'match',
+          ]}
+          role={live ? 'button' : undefined}
+          tabindex={live ? (tabStops.has(piece.id) ? 0 : -1) : undefined}
+          aria-haspopup={live ? 'dialog' : undefined}
+          >{#each piece.parts as part, k (k)}{#if part.struck}<s>{part.text}</s
+              >{:else}{part.text}{/if}{/each}</span
+        >{piece.after}{#if piece.hyphen}<span class="hyphen" aria-hidden="true"
+          ></span>{/if}{#if pointsAfter.has(piece.id)}{@render point(
+            pointsAfter.get(piece.id)!,
+          )}{/if}{:else if piece.kind === 'lacuna'}<span
+          class="lacuna"
+          title={piece.extent ? r.text.lacunaOf(piece.extent) : r.text.lacuna}>{piece.text}</span
+        >{:else if piece.kind === 'gap'}<span
+          class={['gap', piece.untranscribed && 'untranscribed']}
+          title={gapTitle(piece)}>{gapSign(piece)}</span
+        >{:else if piece.kind === 'space'}<span class="vacat" title={r.text.space}
+          >{VACAT_TEXT}</span
+        >{:else if piece.kind === 'note'}<span
+          class="note-mark"
+          title={piece.text}
+          aria-label={`${r.text.note}: ${piece.text}`}>°</span
+        >{:else if piece.kind === 'paratext'}{#if piece.type === 'head'}<span
+            class="head"
+            role="heading"
+            aria-level="2">{piece.text}</span
+          >{:else if piece.type === 'speaker'}<span class="speaker">{piece.text}</span
+          >{:else if piece.type === 'stage'}<span class="stage">{piece.text}</span>{:else}<span
+            class="paratext">{piece.text}</span
+          >{/if}{/if}{/each}</span
+  >{/snippet}
+
 {#if speakerDisplay === 'own-line' && speakers.length}
   <div class={['line', 'speaker-line', line.paragraph && index > 0 && 'paragraph']} {dir}>
     <span class="label"></span>
-    <span class="words"
-      ><span class="speaker"
-        >{#each speakers as speaker (speaker.id)}{#if speaker.kind === 'paratext'}{speaker.text}{/if}{/each}</span
-      ></span
-    >
+    <span class="words"><span class="speaker">{@render names(speakers)}</span></span>
   </div>
 {/if}
 <div
@@ -187,69 +250,22 @@
         >{:else}{label}{/if}{/if}</span
   >
   {#if speakerDisplay === 'margin' && speakers.length}<span class="speaker-margin"
-      >{#each speakers as speaker (speaker.id)}{#if speaker.kind === 'paratext'}{speaker.text}{/if}{/each}</span
+      >{@render names(speakers)}</span
     >{/if}
-  <span class="words"
-    ><span class="run" data-focus={focusLine ? '' : undefined}
-      >{#each flow as piece, n (piece.id)}{#if n > 0 && piece.space && !(piece.kind === 'paratext' && piece.type === 'head')}{' '}{/if}{#if inlineLabels.has(piece.id)}{@const keys =
-            inlineKeys.get(piece.id)}{@const named = r.variant.segmentAt(
-            inlineLabels.get(piece.id) ?? '',
-          )}<!-- svelte-ignore a11y_no_noninteractive_tabindex --><sup
-            class={['inline-label', keys && 'label-mark', keys && underline && 'dotted']}
-            data-sites={keys}
-            role={interactive && keys ? 'button' : undefined}
-            tabindex={interactive && keys ? (inlineStops.has(piece.id) ? 0 : -1) : undefined}
-            aria-haspopup={interactive && keys ? 'dialog' : undefined}
-            aria-label={interactive && keys ? named : undefined}
-            title={keys ? named : undefined}>{inlineLabels.get(piece.id)}</sup
-          >{/if}{#if piece.kind === 'token'}{@const keys = sitesOf.get(piece.id)}{@const live =
-            interactive && marked.has(piece.id)}{#if pointsBefore.has(piece.id)}{@render point(
-              pointsBefore.get(piece.id)!,
-            )}{/if}{piece.before}<!-- The word is a button exactly when it takes focus. --><!-- svelte-ignore a11y_no_noninteractive_tabindex --><span
-            data-token={piece.id}
-            lang={langOf.get(piece.id) !== textLang ? (langOf.get(piece.id) ?? '') : undefined}
-            data-sites={keys}
-            data-focus={!focusLine &&
-            focusSegment !== null &&
-            segmentOf.get(piece.id) === focusSegment
-              ? ''
-              : undefined}
-            class={[
-              'w',
-              marked.has(piece.id) && 'variant',
-              marked.has(piece.id) && underline && 'dotted',
-              matches.has(piece.id) && 'match',
-            ]}
-            role={live ? 'button' : undefined}
-            tabindex={live ? (tabStops.has(piece.id) ? 0 : -1) : undefined}
-            aria-haspopup={live ? 'dialog' : undefined}
-            >{#each piece.parts as part, k (k)}{#if part.struck}<s>{part.text}</s
-                >{:else}{part.text}{/if}{/each}</span
-          >{piece.after}{#if piece.hyphen}<span class="hyphen" aria-hidden="true"
-            ></span>{/if}{#if pointsAfter.has(piece.id)}{@render point(
-              pointsAfter.get(piece.id)!,
-            )}{/if}{:else if piece.kind === 'lacuna'}<span
-            class="lacuna"
-            title={piece.extent ? r.text.lacunaOf(piece.extent) : r.text.lacuna}>{piece.text}</span
-          >{:else if piece.kind === 'gap'}<span
-            class={['gap', piece.untranscribed && 'untranscribed']}
-            title={gapTitle(piece)}>{gapSign(piece)}</span
-          >{:else if piece.kind === 'space'}<span class="vacat" title={r.text.space}
-            >{VACAT_TEXT}</span
-          >{:else if piece.kind === 'note'}<span
-            class="note-mark"
-            title={piece.text}
-            aria-label={`${r.text.note}: ${piece.text}`}>°</span
-          >{:else if piece.kind === 'paratext'}{#if piece.type === 'head'}<span
-              class="head"
-              role="heading"
-              aria-level="2">{piece.text}</span
-            >{:else if piece.type === 'speaker'}<span class="speaker">{piece.text}</span
-            >{:else if piece.type === 'stage'}<span class="stage">{piece.text}</span>{:else}<span
-              class="paratext">{piece.text}</span
-            >{/if}{/if}{/each}</span
-    ></span
-  >
+  <span class="words">{@render words(parts[0]!)}</span>
+  {#each parts.slice(1) as part, k (k)}
+    {#if speakerDisplay === 'margin'}<span class="speaker-margin step"
+        >{@render names(part.speakers)}</span
+      >{:else}<span class="words step-name"
+        ><span class="speaker">{@render names(part.speakers)}</span></span
+      >{/if}
+    <!-- What stands before the part and after it is measured, not shown: see the styles. -->
+    <span class="words step" style:--step={k + 1} data-before="{part.before} "
+      ><span class="part" data-after={part.after && ` ${part.after}`}
+        ><span class="set">{@render words(part)}</span></span
+      ></span
+    >
+  {/each}
   {#each margin as part, n (n)}<!-- The first part of a mark is its button, once the page is live; the others answer the pointer and stay out of the way of a screen reader. --><!-- svelte-ignore a11y_no_noninteractive_tabindex --><span
       class={['mm', part.kind, part.edge, underline && 'drawn']}
       style:--lane={part.lane}
@@ -337,6 +353,63 @@
     padding-inline-start: 1.25em;
     text-indent: -1.25em;
     text-align: start;
+  }
+
+  /*
+   * The steps of a verse divided between speakers. A part is set in by the
+   * width of the words before it, which are laid out here unseen (no part of
+   * the text, of what is copied or of what is read aloud). Every row asks for
+   * the room of the whole verse: the words before it, its own and those after
+   * it. Where the page has that room, the part stands at the end of what is
+   * unseen before it; where it has not, every part wraps under that, which has
+   * no height, and is set in by a fixed step instead. So all the parts of a
+   * verse stand the one way or the other.
+   */
+  .speaker-margin.step,
+  .words.step {
+    align-self: start;
+  }
+
+  .words.step {
+    /* The fixed step, less where there are many on a narrow page. */
+    --set-in: min(calc(var(--step) * 1.5em), 40%);
+    display: flex;
+    flex-wrap: wrap;
+    padding-inline-start: 0;
+    text-indent: 0;
+  }
+
+  .words.step::before,
+  .part::after {
+    height: 0;
+    overflow: hidden;
+    white-space: pre;
+    visibility: hidden;
+  }
+
+  .words.step::before {
+    content: attr(data-before);
+    flex: none;
+    max-width: 100%;
+    margin-inline-end: calc(-1 * var(--set-in));
+  }
+
+  .part {
+    display: flex;
+    min-width: 0;
+    margin-inline-start: var(--set-in);
+  }
+
+  .part::after {
+    content: attr(data-after);
+    min-width: 0;
+  }
+
+  .set {
+    flex: none;
+    max-width: 100%;
+    padding-inline-start: 1.25em;
+    text-indent: -1.25em;
   }
 
   /* A paragraph of prose runs on to the width of the page, with no indent. */

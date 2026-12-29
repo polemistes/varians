@@ -65,7 +65,7 @@
             value={s.quotedIn(witness.sourceAuthor ?? '', witness.sourceWork ?? '')}
           />
         {/if}
-        <DescriptionItem term={s.identifier} value={witness.identifier} />
+        <DescriptionItem term={s.catalogueNumber} value={witness.identifier} />
         {#if witness.identifiers.length}
           <DescriptionItem term={t.identifiers.label}>
             <IdentifierList identifiers={witness.identifiers} />
@@ -79,8 +79,7 @@
               {#each witness.hands as hand (hand.id)}
                 <li>
                   <span class="font-serif text-base text-ink">{hand.label}</span
-                  >{#if hand.main}<span class="text-ink-soft">
-                      ({s.handMainShort})</span
+                  >{#if hand.main}{' '}<span class="text-ink-soft">({s.handMainShort})</span
                     >{/if}{#if hand.description}<span class="text-ink-soft"
                       >: {hand.description}</span
                     >{/if}

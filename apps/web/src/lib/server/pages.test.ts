@@ -1022,7 +1022,7 @@ describe('IIIF manifests', () => {
     mockedLoad.mockReset();
   });
 
-  it('previews the first canvases with thumbnails and counts what is already here', async () => {
+  it('previews every canvas with its thumbnail, and says what is already here', async () => {
     const labels = labelsOf('1r-10v');
     mockedLoad.mockResolvedValue(manifest(labels, { warnings: ['The manifest has no label.'] }));
     const preview = await previewManifest('https://iiif.example.org/m.json', [
@@ -1030,17 +1030,15 @@ describe('IIIF manifests', () => {
       { label: '2r', imageKind: null, imageIiif: null },
     ]);
     expect(mockedLoad).toHaveBeenCalledWith('https://iiif.example.org/m.json');
-    expect(preview.total).toBe(20);
-    expect(preview.withImage).toBe(20);
-    expect(preview.present).toBe(1);
-    expect(preview.attachable).toBe(1);
-    expect(preview.canvases).toHaveLength(12);
+    expect(preview.canvases.map((c) => c.label)).toEqual(labels);
     expect(preview.canvases[0]).toEqual({
       label: '1r',
       thumbnail: `${service(1)}/full/240,/0/default.jpg`,
-      width: 2000,
-      height: 3000,
+      image: true,
+      here: true,
     });
+    expect(preview.canvases.filter((c) => c.here)).toHaveLength(1);
+    expect(preview.bare).toEqual(['2r']);
     expect(preview.warnings).toEqual(['The manifest has no label.']);
   });
 
@@ -1144,6 +1142,86 @@ describe('IIIF manifests', () => {
       imageKind: null,
       imageIiif: null,
     });
+  });
+
+  it('imports a part of a manifest, and puts another part where the manifest has it', async () => {
+    const witness = newId();
+    await db
+      .insert(witnesses)
+      .values({ id: witness, slug: `w-${witness}`, siglum: 'R', name: 'Parts of a manifest' });
+    // Two flyleaves and the folios are both numbered from 1r, as in many a manifest.
+    const all = ['cover', '1r', '1v', ...labelsOf('1r-10v')];
+    mockedLoad.mockResolvedValue(manifest(all));
+    const part = (first: number, last: number) => ({
+      onlyNew: true,
+      storageRoot: root,
+      range: { from: first, labels: all.slice(first, last + 1) },
+    });
+    const url = 'https://iiif.example.org/m.json';
+    const servicesNow = async () =>
+      (await pagesOfWitness(db, witness)).map((p) => Number(p.imageIiif?.split('/').pop()));
+
+    // 5r-6v, then what comes after it, what comes before it, and a part that overlaps both.
+    const first = await importManifest(db, witness, url, part(11, 14));
+    expect(first).toMatchObject({ canvases: 4, added: 4, attached: 0, skipped: 0, removed: 0 });
+    expect(await labels(witness)).toEqual(['5r', '5v', '6r', '6v']);
+    await importManifest(db, witness, url, part(19, 20));
+    await importManifest(db, witness, url, part(1, 3));
+    expect(await labels(witness)).toEqual(
+      ['1r', '1v', '1r'].concat(['5r', '5v', '6r', '6v'], ['9r', '9v']),
+    );
+    const third = await importManifest(db, witness, url, part(13, 16));
+    expect(third).toMatchObject({ canvases: 4, added: 2, skipped: 2 });
+    expect(await servicesNow()).toEqual([2, 3, 4, 12, 13, 14, 15, 16, 17, 20, 21]);
+
+    // The part with Replace: one import leaves only its pages, but for one that a transcript refers to.
+    const [, noted] = await pagesOfWitness(db, witness);
+    const transcription = newId();
+    await db.insert(transcriptions).values({
+      id: transcription,
+      witnessId: witness,
+      name: 'T',
+      ownerId: ids.user,
+      content: { items: [{ kind: 'break', id: 'b1', type: 'page', pageId: noted!.id }] },
+    });
+    const only = await importManifest(db, witness, url, {
+      ...part(15, 18),
+      onlyNew: false,
+      replace: true,
+    });
+    expect(only).toMatchObject({ canvases: 4, added: 4, removed: 10, kept: 1 });
+    expect(await labels(witness)).toEqual(['1v', '7r', '7v', '8r', '8v']);
+
+    // A page without an image is for the canvas chosen, also where one before it has its label.
+    await db.delete(transcriptions).where(eq(transcriptions.id, transcription));
+    for (const page of await pagesOfWitness(db, witness)) await removePage(db, page.id, root);
+    await addPages(db, witness, ['1r', '2r']);
+    const given = await importManifest(db, witness, url, part(3, 4));
+    expect(given).toMatchObject({ added: 1, attached: 1, skipped: 0 });
+    expect((await pagesOfWitness(db, witness)).map((p) => [p.label, p.imageIiif])).toEqual([
+      ['1r', service(4)],
+      ['1v', service(5)],
+      ['2r', null],
+    ]);
+
+    for (const page of await pagesOfWitness(db, witness)) await removePage(db, page.id, root);
+    await db.delete(witnesses).where(eq(witnesses.id, witness));
+  });
+
+  it('refuses a part whose canvases are no longer those of the preview, and changes nothing', async () => {
+    const before = await pagesOfWitness(db, ids.iiif);
+    const range = { from: 1, labels: ['1v', '2r'] };
+    for (const now of [['cover', '1r', '1v', '2r'], ['1r', '1v'], []]) {
+      mockedLoad.mockResolvedValue(manifest(now));
+      await expect(
+        importManifest(db, ids.iiif, 'https://iiif.example.org/m.json', {
+          replace: true,
+          storageRoot: root,
+          range,
+        }),
+      ).rejects.toMatchObject({ code: 'changed' });
+    }
+    expect(await pagesOfWitness(db, ids.iiif)).toEqual(before);
   });
 
   it('takes the rights of a canvas, else of the manifest', () => {

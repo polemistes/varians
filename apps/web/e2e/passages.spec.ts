@@ -7,7 +7,7 @@
  *
  * - A has the text as the edition prints it, divides μυρία across 1.2 and
  *   1.3, and has 1.4, which the edition does not print;
- * - B reads Πηλείδεω Ἀχιλλῆος across 1.1 and 1.2, and has no 1.4.
+ * - B reads Ἀτρεΐδεω Ὀδυσσῆος across 1.1 and 1.2, and has no 1.4.
  */
 import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
@@ -106,8 +106,8 @@ async function build(userId: string) {
       'B',
       'Venetus B',
       stream(
-        '1.1: μῆνιν ἄειδε θεὰ Πηλείδεω',
-        '1.2: Ἀχιλλῆος οὐλομένην ἣ μυρία',
+        '1.1: μῆνιν ἄειδε θεὰ Ἀτρεΐδεω',
+        '1.2: Ὀδυσσῆος οὐλομένην ἣ μυρία',
         '1.3: Ἀχαιοῖς ἄλγε᾽ ἔθηκε',
         '1.5: ψυχὰς Ἄϊδι προΐαψεν',
       ),
@@ -227,7 +227,7 @@ test('the reader marks a variant across a boundary on its words in both segments
   await first.click();
   const window = page.getByRole('dialog', { name: rd.entry.title('1.1–1.2') });
   await expect(window).toBeVisible();
-  await expect(window).toContainText('Πηλείδεω Ἀχιλλῆος');
+  await expect(window).toContainText('Ἀτρεΐδεω Ὀδυσσῆος');
   // Its permalink goes to its first segment.
   await expect(window.getByRole('link', { name: rd.text.permalink('1.1–1.2') })).toHaveAttribute(
     'href',
@@ -263,7 +263,7 @@ test('the editor lists a variant across a boundary in the section of the segment
     });
   await expect(section('1.1').locator('.entry')).toHaveCount(1);
   await expect(section('1.1').locator('.entry')).toContainText('1.1–1.2');
-  await expect(section('1.1').locator('.entry')).toContainText('Πηλείδεω Ἀχιλλῆος');
+  await expect(section('1.1').locator('.entry')).toContainText('Ἀτρεΐδεω Ὀδυσσῆος');
   // Nothing in 1.2 or 1.3: the divided word is no variant, and the variant is listed once.
   await expect(section('1.2').locator('.entry')).toHaveCount(0);
   await expect(section('1.3').locator('.entry')).toHaveCount(0);

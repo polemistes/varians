@@ -5,7 +5,9 @@
  *
  * - R stands on two pages, 1r (segments 1 to 6) and 1v (7 to 12), each with
  *   an uploaded image.
- * - V has the same text but for one word in 1.1 and one in 1.9, and no pages.
+ * - V has the same text but for one word in 1.1, one in 1.9, two in 1.5 that
+ *   are the edition's in another form, and two in 1.11 that are others; and
+ *   no pages.
  * - P has no transcript.
  *
  * The facsimile, in the reader's panel and in the editor's pane, is asked for
@@ -14,7 +16,11 @@
  * has room in the margin at every size of the text, and the lines of verse
  * stand at one distance from one another. The first word of a segment that
  * begins inside a line can be deleted in either editor, and the segment then
- * begins with its next word.
+ * begins with its next word. A window opens with the focus on its first field
+ * and has its buttons in view. The edition editor fills the window and never
+ * slides up under it. The reader's panels share the height of a wide window,
+ * each scrolling under its head, and in the sheet of a small one the panel
+ * opened last is brought into view.
  */
 import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
@@ -45,6 +51,7 @@ import { asc, eq, inArray } from 'drizzle-orm';
 import { reader as rd } from '../src/lib/strings/reader';
 import { editor as ed } from '../src/lib/strings/editor';
 import { s } from '../src/lib/strings/en';
+import { workbench as wb } from '../src/lib/strings/workbench';
 import { replaceContent } from '../src/lib/server/documents/service.ts';
 import { publishTranscription } from '../src/lib/server/publish.ts';
 import { DEFAULT_CONVENTIONS } from '../src/lib/server/seed/sample.ts';
@@ -82,6 +89,14 @@ const SPEAKERS: Record<number, string> = {
   9: 'Λυσιστράτη',
 };
 
+/** A line as V has it. */
+const inV = (line: string) =>
+  line
+    .replace('βακχεῖον', 'καπηλεῖον')
+    .replace('ὀφρῦς', 'ῥῖνας')
+    .replace('κωμῆτις ἥδʼ', 'κωμῆτης ἥδε')
+    .replace('γυναικῶν ἄχθομαι', 'ἀνδρῶν ἥδομαι');
+
 let db: Database;
 let pool: ReturnType<typeof createDatabase>['pool'];
 /** The transcript of R, whose pages have images. */
@@ -115,6 +130,8 @@ async function build(page: Page, userId: string) {
   const segments = await resolveLabels(db, await schemeOfWork(db, workId), LABELS);
 
   const sigla: { witnessId: string; transcriptionId: string | null; siglum: string }[] = [];
+  /** R's words, line by line: the edition's are taken from them. */
+  const wordsOfR: Token[][] = [];
   for (const [k, siglum] of ['R', 'V', 'P'].entries()) {
     const witnessId = newId();
     await db.insert(witnesses).values({
@@ -151,11 +168,11 @@ async function build(page: Page, userId: string) {
       if (n % 6 === 0 && pageIds.length)
         items.push({ kind: 'break', id: newId(), type: 'page', pageId: pageIds[n / 6]! });
       else if (n > 0) items.push({ kind: 'break', id: newId(), type: 'line' });
-      const text =
-        siglum === 'V' ? line.replace('βακχεῖον', 'καπηλεῖον').replace('ὀφρῦς', 'ῥῖνας') : line;
+      const text = siglum === 'V' ? inV(line) : line;
       const words = fromText(text, { lang: 'grc' });
       (words.items[0] as Token).segment = { segmentId: segments.get(LABELS[n]!)!.id };
       items.push(...words.items);
+      if (siglum === 'R') wordsOfR.push(words.items as Token[]);
     });
     const transcriptionId = newId();
     await db.insert(transcriptions).values({
@@ -176,6 +193,10 @@ async function build(page: Page, userId: string) {
     if (n > 0) stream.items.push({ kind: 'break', id: newId(), type: 'line' });
     const segment = { segmentId: segments.get(LABELS[n]!)!.id };
     const words = fromText(line, { lang: 'grc' });
+    (words.items as Token[]).forEach((token, k) => {
+      const tokenIds = [wordsOfR[n]![k]!.id];
+      token.source = { kind: 'witness', transcriptionId: transcriptOfR, tokenIds };
+    });
     if (SPEAKERS[n])
       stream.items.push({
         kind: 'object',
@@ -255,6 +276,14 @@ function watch(page: Page) {
     if (url.pathname === `/api/transcriptions/${transcriptOfR}/zones`) asked.push(url.search);
   });
   return { asked, errors };
+}
+
+/** The edition's text is saved, and the segments an edit touched are compared again. */
+async function saved(page: Page) {
+  await expect(page.locator('[aria-live=polite]').first()).toHaveText('Saved', { timeout: 15_000 });
+  await expect(page.locator('.apparatus-band [aria-busy=true]')).toHaveCount(0, {
+    timeout: 15_000,
+  });
 }
 
 /** Long enough for a request sent by mistake to be seen. */
@@ -344,6 +373,73 @@ test('the facsimile panel asks once for the page of words already loaded', async
   expect(errors).toEqual([]);
 });
 
+test('the panels open share the height of the window, each with its head in view, and have named buttons', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1300, height: 700 });
+  await openReader(page);
+  const names = [rd.toolbar.variants, rd.toolbar.witnesses, rd.toolbar.facsimile] as const;
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const panel = (name: string) =>
+    page.locator('.reader-panels > section').filter({ has: button(rd.panels.close(name)) });
+  /** The tops and the heights of the panels, and of their heads. */
+  const boxes = async (open: readonly string[]) =>
+    Promise.all(
+      open.map(async (name) => ({
+        panel: (await panel(name).boundingBox())!,
+        head: (await panel(name).locator('.panel-header').boundingBox())!,
+      })),
+    );
+  const open: string[] = [];
+  for (const name of names) {
+    await expect(button(name)).toHaveText(name);
+    await button(name).click();
+    await expect(button(name)).toHaveAttribute('aria-pressed', 'true');
+    open.push(name);
+    await expect(panel(name)).toBeVisible();
+    const found = await boxes(open);
+    const heights = found.map((box) => box.panel.height);
+    expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(1);
+    for (const { head } of found) expect(head.y + head.height).toBeLessThan(700);
+  }
+  await expect(panel(rd.toolbar.facsimile).locator('canvas').first()).toBeVisible();
+  await settle(page);
+  await page.screenshot({ path: `${SHOTS}/panels-1300.png` });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await settle(page);
+  await page.screenshot({ path: `${SHOTS}/panels-1300-dark.png` });
+  await page.emulateMedia({ colorScheme: 'light' });
+
+  // The list is longer than its share: it scrolls by itself, and its head stays where it was.
+  const before = (await boxes(open))[0]!;
+  const list = panel(rd.toolbar.variants);
+  expect(await list.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(100);
+  await list.hover();
+  await page.mouse.wheel(0, 120);
+  await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBeGreaterThan(50);
+  expect((await boxes(open))[0]!.head.y).toBeCloseTo(before.head.y, 0);
+  expect((await boxes(open))[1]!.panel.y).toBeCloseTo((await boxes(open))[1]!.head.y, -1);
+
+  // Where the window has no room for the names, the pictures stand alone and keep them.
+  await page.setViewportSize({ width: 1100, height: 700 });
+  for (const name of names) await expect(button(name).getByText(name)).toBeHidden();
+  await page.screenshot({ path: `${SHOTS}/panels-1100.png` });
+
+  // In the sheet of a small window the panel opened last is brought into view.
+  await page.setViewportSize({ width: 390, height: 800 });
+  for (const name of names) await button(name).click();
+  await expect(page.locator('.reader-panels')).toHaveCount(0);
+  for (const name of [rd.toolbar.variants, rd.toolbar.facsimile, rd.toolbar.witnesses]) {
+    await button(name).click();
+    await expect(panel(name).locator('.panel-header')).toBeInViewport({ ratio: 0.9 });
+    await settle(page);
+    await page.screenshot({ path: `${SHOTS}/sheet-${name}.png` });
+  }
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+  ).toBeLessThanOrEqual(0);
+});
+
 test('the editor shows the text and the image of the witness chosen, each asked for once', async ({
   page,
 }) => {
@@ -372,6 +468,72 @@ test('the editor shows the text and the image of the witness chosen, each asked 
   await settle(page);
   expect(asked).toHaveLength(2);
   expect(errors).toEqual([]);
+});
+
+test('a window opens with the focus on its first field and has its buttons in view, however long it is', async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.setViewportSize({ width: 1440, height: 700 });
+  await page.goto(`/transcriptions/${transcriptOfR}`);
+  await page.waitForLoadState('networkidle');
+
+  // The import window, with a text that is longer than the window.
+  await page.getByRole('button', { name: wb.tools.label, exact: true }).click();
+  await page.getByRole('menuitem', { name: wb.tools.import }).click();
+  const importing = page.getByRole('dialog', { name: wb.importer.title });
+  await expect(importing.locator('input[name=file][accept*=".tei"]')).toBeFocused();
+  await importing.getByRole('tab', { name: wb.importer.tabs.text }).click();
+  await importing.locator('textarea[name=text]').first().fill(LINES.concat(LINES).join('\n'));
+  const run = importing.getByRole('button', { name: wb.importer.run, exact: true });
+  await expect(run).toBeInViewport({ ratio: 1 });
+  await expect(run).toBeEnabled();
+  // Not cut off by the part of the window that scrolls, either.
+  await run.click({ trial: true });
+  await page.screenshot({ path: `${SHOTS}/import.png` });
+  await importing.getByRole('button', { name: wb.importer.cancel }).click();
+  await expect(importing).toHaveCount(0);
+
+  // The window of a correction: the hand, which the arrows then change without a click.
+  const text = page.locator('.cm-content');
+  await text.getByText('πάρεστιν').dblclick();
+  await page.keyboard.press('ControlOrMeta+Shift+d');
+  await page.getByRole('button', { name: wb.toolbar.correction }).click();
+  const correction = page.getByRole('dialog', { name: wb.correction.title });
+  await expect(correction.getByLabel(wb.correction.hand)).toBeFocused();
+  await correction.getByRole('button', { name: wb.correction.cancel }).click();
+  await text.press('ControlOrMeta+z');
+});
+
+test('the edition editor fills the window and stays where it is as the variants are stepped through', async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.setViewportSize({ width: 1440, height: 700 });
+  await page.goto(`/editions/${EDITION}/edit`);
+  await page.waitForLoadState('networkidle');
+  const measures = () =>
+    page.evaluate(() => {
+      const root = document.scrollingElement!;
+      return {
+        over: root.scrollHeight - root.clientHeight,
+        scrolled: root.scrollTop,
+        below:
+          window.innerHeight - document.querySelector('.workspace')!.getBoundingClientRect().bottom,
+      };
+    });
+  expect(await measures()).toEqual({ over: 0, scrolled: 0, below: 0 });
+  // The band made higher, and the variants stepped through.
+  const splitter = page.getByRole('separator', { name: ed.workspace.resizeBand });
+  await splitter.focus();
+  for (let k = 0; k < 8; k++) await splitter.press('ArrowUp');
+  for (let k = 0; k < 5; k++) {
+    await page.locator('.cm-content').press('Alt+n');
+    await settle(page);
+  }
+  await page.screenshot({ path: `${SHOTS}/editor-stepped.png` });
+  expect(await measures()).toEqual({ over: 0, scrolled: 0, below: 0 });
+  await expect(page.getByRole('heading', { level: 1 })).toBeInViewport({ ratio: 1 });
 });
 
 test('the bar over a selection goes when the word selected is typed over without key strokes', async ({
@@ -419,7 +581,10 @@ test('a conjecture saved without a proposer is credited to nobody', async ({ pag
     .getByRole('button', { name: ed.register })
     .click();
   const dialog = page.getByRole('dialog', { name: ed.conjecture.title });
-  await dialog.getByLabel(ed.conjecture.reading, { exact: true }).fill('οὐδαμῶς');
+  // The reading has the focus, before the kind that stands above it; it holds the editor's own word.
+  await expect(dialog.getByLabel(ed.conjecture.reading, { exact: true })).toBeFocused();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type('οὐδαμῶς');
   // The field has the user's name to begin with; emptied, it stays empty.
   const proposer = dialog.getByLabel(ed.conjecture.proposer);
   await expect(proposer).toHaveValue('Play Tester');
@@ -445,6 +610,57 @@ test('a conjecture saved without a proposer is credited to nobody', async ({ pag
     `${rd.variant.conjecture}, ${rd.variant.proposerNotNamed}`,
   );
   await expect(window).not.toContainText(rd.variant.theEditor);
+});
+
+test('neighbouring words in another form are two variants, and a conjecture on one word of a wider variant takes that word', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1300, height: 900 });
+  await signIn(page);
+  await page.goto(`/editions/${EDITION}/edit`);
+  await page.waitForLoadState('networkidle');
+  const text = page.locator('.cm-content');
+  const band = page.locator('.apparatus-band');
+  const entry = (words: string) =>
+    band.locator('.entry').filter({ has: page.getByRole('button', { name: words, exact: true }) });
+
+  // Each of the two is the edition's word in another form: V's reading of the one is adopted without the other.
+  await text.getByText('κωμῆτις').click();
+  await expect(entry('κωμῆτις')).toHaveCount(1);
+  await expect(entry('ἥδʼ')).toHaveCount(1);
+  await entry('ἥδʼ').locator('button[title="Adopt"]').click();
+  await expect(text).toContainText('κωμῆτις ἥδε ἐξέρχεται');
+
+  // Two other words are one variant; the conjecture is on the one selected.
+  await text.getByText('γυναικῶν').dblclick();
+  await expect(entry('γυναικῶν ἄχθομαι')).toHaveCount(1);
+  await page
+    .getByRole('toolbar', { name: ed.dialogs.insert.marks })
+    .getByRole('button', { name: ed.register })
+    .click();
+  const dialog = page.getByRole('dialog', { name: ed.conjecture.title });
+  await expect(dialog).toContainText(/1\.11\s+γυναικῶν/);
+  await expect(dialog).not.toContainText('ἄχθομαι');
+  await dialog.getByLabel(ed.conjecture.reading, { exact: true }).fill('παρθένων');
+  await dialog.getByRole('button', { name: ed.conjecture.registerOnly, exact: true }).click();
+  await expect(dialog).toBeHidden();
+
+  // It has an entry of its own beside the wider one, and is adopted for its own word.
+  await expect(entry('γυναικῶν')).toContainText('παρθένων');
+  await expect(entry('γυναικῶν ἄχθομαι')).not.toContainText('παρθένων');
+  await page.screenshot({ path: `${SHOTS}/conjecture-on-one-word.png` });
+  await entry('γυναικῶν').getByRole('button', { name: 'παρθένων' }).click();
+  await expect(text).toContainText('ὑπὲρ ἡμῶν τῶν παρθένων ἄχθομαι');
+
+  // A word typed by the editor is proposed as a conjecture against what the witness has for it alone.
+  await text.getByText('ἄχθομαι').dblclick();
+  await page.keyboard.type('ὀργίζομαι');
+  await saved(page);
+  await text.getByText('ὀργίζομαι').dblclick();
+  await page.keyboard.press('Alt+c');
+  await expect(dialog).toContainText(/1\.11\s+ἄχθομαι/);
+  await expect(dialog.getByLabel(ed.conjecture.reading, { exact: true })).toHaveValue('ὀργίζομαι');
+  await dialog.getByRole('button', { name: ed.conjecture.cancel }).click();
 });
 
 test('a segment that begins inside a line begins with its next word when its first is deleted, in both editors', async ({

@@ -204,6 +204,18 @@
     if (teiPreviewButton) teiForm?.requestSubmit(teiPreviewButton);
   }
 
+  const uid = $props.id();
+  const formOf = (panel: string) => `import-${panel}-${uid}`;
+
+  /** The tab shown has what its import needs. */
+  const ready = $derived.by(() => {
+    if (busy) return false;
+    if (tab === 'tei') return !loadingWork && !!preview;
+    if (tab === 'text') return !loadingWork && !!text.trim();
+    if (tab === 'leiden') return !!leiden.trim();
+    return !!layoutFiles?.length;
+  });
+
   const tabs = [
     { value: 'tei', label: t.importer.tabs.tei },
     { value: 'text', label: t.importer.tabs.text },
@@ -239,9 +251,9 @@
 {/snippet}
 
 {#snippet outcome()}
-  {#if error}<Notice kind="error">{error}</Notice>{/if}
+  {#if error}<Notice kind="error" class="w-full">{error}</Notice>{/if}
   {#if done}
-    <Notice kind="success" title={done.summary}>
+    <Notice kind="success" title={done.summary} class="max-h-40 w-full overflow-y-auto">
       {#if done.warnings.length}
         <p class="font-medium">{t.importer.warnings}</p>
         <ul class="mt-1 list-disc pl-5">
@@ -257,6 +269,7 @@
     <TabPanel value="tei">
       <form
         bind:this={teiForm}
+        id={formOf('tei')}
         method="post"
         action="?/importTei"
         enctype="multipart/form-data"
@@ -372,21 +385,17 @@
             {/if}
           </div>
         {/if}
-        {@render outcome()}
-        <div class="flex justify-end gap-2">
-          <Button variant="ghost" onclick={() => (open = false)}>{t.importer.cancel}</Button>
-          <Button
-            type="submit"
-            variant="primary"
-            loading={busy && !!preview}
-            disabled={busy || loadingWork || !preview}>{t.importer.run}</Button
-          >
-        </div>
       </form>
     </TabPanel>
 
     <TabPanel value="text">
-      <form method="post" action="?/importText" use:enhance={submit} class="flex flex-col gap-4">
+      <form
+        id={formOf('text')}
+        method="post"
+        action="?/importText"
+        use:enhance={submit}
+        class="flex flex-col gap-4"
+      >
         <Field label={t.importer.text.text}>
           {#snippet children(control)}
             <Textarea {...control} name="text" rows={8} serif bind:value={text} />
@@ -437,21 +446,17 @@
           >
         </div>
         {@render common('text')}
-        {@render outcome()}
-        <div class="flex justify-end gap-2">
-          <Button variant="ghost" onclick={() => (open = false)}>{t.importer.cancel}</Button>
-          <Button
-            type="submit"
-            variant="primary"
-            loading={busy}
-            disabled={busy || loadingWork || !text.trim()}>{t.importer.run}</Button
-          >
-        </div>
       </form>
     </TabPanel>
 
     <TabPanel value="leiden">
-      <form method="post" action="?/importLeiden" use:enhance={submit} class="flex flex-col gap-4">
+      <form
+        id={formOf('leiden')}
+        method="post"
+        action="?/importLeiden"
+        use:enhance={submit}
+        class="flex flex-col gap-4"
+      >
         <Field label={t.importer.leiden.text} hint={t.importer.leiden.hint}>
           {#snippet children(control)}
             <Textarea {...control} name="text" rows={8} serif bind:value={leiden} />
@@ -465,18 +470,12 @@
           onchange={(e) => loadInto(e.currentTarget.files, (v) => (leiden = v))}
         />
         {@render common('leiden')}
-        {@render outcome()}
-        <div class="flex justify-end gap-2">
-          <Button variant="ghost" onclick={() => (open = false)}>{t.importer.cancel}</Button>
-          <Button type="submit" variant="primary" loading={busy} disabled={busy || !leiden.trim()}
-            >{t.importer.run}</Button
-          >
-        </div>
       </form>
     </TabPanel>
 
     <TabPanel value="layout">
       <form
+        id={formOf('layout')}
         method="post"
         action="?/importLayout"
         enctype="multipart/form-data"
@@ -499,17 +498,19 @@
           {wb.canMaintainWitness ? t.importer.layout.createPages : t.importer.layout.noCreatePages}
         </p>
         {@render common('layout')}
-        {@render outcome()}
-        <div class="flex justify-end gap-2">
-          <Button variant="ghost" onclick={() => (open = false)}>{t.importer.cancel}</Button>
-          <Button
-            type="submit"
-            variant="primary"
-            loading={busy}
-            disabled={busy || !layoutFiles?.length}>{t.importer.run}</Button
-          >
-        </div>
       </form>
     </TabPanel>
   </Tabs>
+  <!-- One foot for the forms of all the tabs, which stays in view however long the form is. -->
+  {#snippet footer()}
+    {@render outcome()}
+    <Button variant="ghost" onclick={() => (open = false)}>{t.importer.cancel}</Button>
+    <Button
+      type="submit"
+      form={formOf(tab)}
+      variant="primary"
+      loading={busy && (tab !== 'tei' || !!preview)}
+      disabled={!ready}>{t.importer.run}</Button
+    >
+  {/snippet}
 </Dialog>

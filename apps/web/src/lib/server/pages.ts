@@ -46,7 +46,8 @@ import {
   labelsAfter,
   normalizeLabel,
 } from '$lib/components/pages/labels';
-import type { PageView } from '$lib/components/pages/types';
+import type { CanvasRange } from '$lib/components/pages/manifest';
+import type { ManifestCanvasView, PageView } from '$lib/components/pages/types';
 import type { FacsimileSource } from '$lib/facsimile/types';
 import {
   ManifestError,
@@ -91,8 +92,6 @@ export const THUMBNAIL_WIDTH = 240;
  * TILE_SIZE on its longer side.
  */
 export const CARD_THUMBNAIL_WIDTH = 480;
-/** How many canvases a manifest preview shows. */
-export const PREVIEW_CANVASES = 12;
 /** Rows per insert statement, well under PostgreSQL's limit on parameters. */
 const INSERT_CHUNK = 500;
 
@@ -922,13 +921,6 @@ export function manifestRightsWarnings(manifest: IiifManifest): string[] {
   return [...unlisted].map((uri) => pageStrings.manifest.unlistedRights(uri));
 }
 
-export interface PreviewCanvas {
-  label: string;
-  thumbnail: string | null;
-  width: number | null;
-  height: number | null;
-}
-
 /** The rights of a manifest as the preview shows them. */
 export interface ManifestRights {
   /** The manifest's statement when it is listed. */
@@ -945,16 +937,10 @@ export interface ManifestPreview {
   url: string;
   label: string;
   version: 2 | 3;
-  /** Canvases in the manifest. */
-  total: number;
-  /** Canvases with a IIIF image service. */
-  withImage: number;
-  /** Canvases whose image a page of the witness already shows. */
-  present: number;
-  /** Pages without an image whose label a canvas has. */
-  attachable: number;
-  /** The first PREVIEW_CANVASES canvases. */
-  canvases: PreviewCanvas[];
+  /** Every canvas, in the manifest's order. */
+  canvases: ManifestCanvasView[];
+  /** The labels of the witness's pages without an image. */
+  bare: string[];
   rights: ManifestRights;
   warnings: string[];
 }
@@ -962,9 +948,11 @@ export interface ManifestPreview {
 type ExistingPage = Pick<Page, 'label' | 'imageKind' | 'imageIiif'>;
 
 /**
- * Reads a manifest for the import dialog: its canvases with thumbnails (the
- * first few), how many there are, its rights, and, given the pages a witness
- * has, how many of them are already there. Throws ManifestError.
+ * Reads a manifest for the import dialog: its canvases with the addresses of
+ * their thumbnails, its rights, and, given the pages a witness has, which of
+ * the canvases are already there and the labels of the pages without an
+ * image. The dialog counts from these for the part chosen. Throws
+ * ManifestError.
  */
 export async function previewManifest(
   url: string,
@@ -980,39 +968,19 @@ export async function previewManifest(
       .filter((p) => p.imageKind === 'iiif' && p.imageIiif)
       .map((p) => normalizeServiceId(p.imageIiif!)),
   );
-  const blank = new Map<string, number>();
-  for (const p of existing) if (!p.imageKind) blank.set(p.label, (blank.get(p.label) ?? 0) + 1);
-  let present = 0;
-  let attachable = 0;
-  manifest.canvases.forEach((canvas, i) => {
-    const service = canvas.imageService ? normalizeServiceId(canvas.imageService) : null;
-    if (service && services.has(service)) {
-      present++;
-      return;
-    }
-    const label = canvasLabel(canvas, i);
-    const left = blank.get(label) ?? 0;
-    if (service && left > 0) {
-      attachable++;
-      blank.set(label, left - 1);
-    }
-  });
   return {
     url,
     label: manifest.label,
     version: manifest.version,
-    total: manifest.canvases.length,
-    withImage: manifest.canvases.filter((c) => c.imageService).length,
-    present,
-    attachable,
-    canvases: manifest.canvases.slice(0, PREVIEW_CANVASES).map((canvas, i) => ({
+    canvases: manifest.canvases.map((canvas, i) => ({
       label: canvasLabel(canvas, i),
       thumbnail: canvas.imageService
         ? thumbnailUrl(canvas.imageService, THUMBNAIL_WIDTH)
         : (canvas.imageUrl ?? null),
-      width: dimension(canvas.width),
-      height: dimension(canvas.height),
+      image: canvas.imageService !== null,
+      here: canvas.imageService !== null && services.has(normalizeServiceId(canvas.imageService)),
     })),
+    bare: existing.filter((p) => !p.imageKind).map((p) => p.label),
     rights: {
       rights: manifestRights,
       label: rightsLabel(manifestRights),
@@ -1031,6 +999,8 @@ export interface ImportOptions {
   replace?: boolean;
   /** Skip canvases whose image a page already shows. */
   onlyNew?: boolean;
+  /** Import these canvases only, as the preview showed them; every canvas by default. */
+  range?: CanvasRange | null;
   /** Where the files of removed pages live; the configured storage directory by default. */
   storageRoot?: string;
 }
@@ -1038,6 +1008,7 @@ export interface ImportOptions {
 export interface ImportSummary {
   /** The manifest's label. */
   label: string;
+  /** The canvases asked for: the whole manifest's, or those of the part chosen. */
   canvases: number;
   /** New pages made from canvases. */
   added: number;
@@ -1079,6 +1050,22 @@ export function mergeOrder(previous: string[], sequence: string[], taken: Set<st
 }
 
 /**
+ * The places of the canvases an import is for: every one, or those of the
+ * part chosen. The manifest is read again at the import, so the part is
+ * checked against the labels the preview showed; throws
+ * ManifestError('changed') when they are no longer there.
+ */
+function chosenCanvases(manifest: IiifManifest, range: CanvasRange | null): Set<number> {
+  if (!range) return new Set(manifest.canvases.keys());
+  const same = range.labels.every((label, i) => {
+    const canvas = manifest.canvases[range.from + i];
+    return canvas !== undefined && canvasLabel(canvas, range.from + i) === label;
+  });
+  if (!same) throw new ManifestError('changed', pageStrings.manifest.errors.changed);
+  return new Set(range.labels.map((_, i) => range.from + i));
+}
+
+/**
  * Makes pages from the canvases of a IIIF manifest: one page per canvas,
  * with the canvas's label and its Image API service as the image (never
  * copied). Without options every canvas is appended. With `onlyNew`, a
@@ -1086,6 +1073,11 @@ export function mergeOrder(previous: string[], sequence: string[], taken: Set<st
  * an image takes the image of the canvas with its label; the new pages are
  * placed in the manifest's order around the pages already there. With
  * `replace`, the pages nothing refers to are removed first, then the same.
+ * With `range`, only those canvases become pages or give their images; the
+ * order is still that of the whole manifest, so that the pages of another
+ * part, imported before, stand before or after them as the manifest has
+ * them. A manifest whose canvases there are no longer those the range names
+ * is refused (`changed`).
  * Each page with an image keeps the rights of its canvas (canvasRights),
  * and where the manifest states none has none of its own, going by the
  * witness's; its source is the manifest's URL. The manifest's URL is stored
@@ -1098,7 +1090,14 @@ export async function importManifest(
   options: ImportOptions = {},
 ): Promise<ImportSummary> {
   const manifest: IiifManifest = await loadManifest(manifestUrl);
-  const warnings = [...manifest.warnings, ...manifestRightsWarnings(manifest)];
+  const chosen = chosenCanvases(manifest, options.range ?? null);
+  const warnings = [
+    ...manifest.warnings,
+    ...manifestRightsWarnings({
+      ...manifest,
+      canvases: manifest.canvases.filter((_, i) => chosen.has(i)),
+    }),
+  ];
   const match = Boolean(options.replace || options.onlyNew);
   const removedIds: string[] = [];
 
@@ -1135,31 +1134,33 @@ export async function importManifest(
       }
     }
 
+    /** The page of each canvas, by its place in the manifest, where it has one or is given one. */
+    const pageOf = new Map<number, string>();
     const taken = new Set<string>();
-    const sequence: string[] = [];
+    /** The page there is for a canvas: the one that shows its image, else one without an image that has its label. */
+    const pageFor = (canvas: IiifCanvas, label: string) => {
+      const same = canvas.imageService
+        ? byService.get(normalizeServiceId(canvas.imageService))
+        : undefined;
+      if (same && !taken.has(same.id)) return { page: same, shows: true };
+      const blank = blankByLabel.get(label)?.find((p) => !taken.has(p.id));
+      return blank ? { page: blank, shows: false } : null;
+    };
     const inserts: (typeof pages.$inferInsert)[] = [];
     const attaches: { id: string; service: string; canvas: IiifCanvas }[] = [];
     let skipped = 0;
 
     manifest.canvases.forEach((canvas, index) => {
+      if (!chosen.has(index)) return;
       const service = canvas.imageService ? normalizeServiceId(canvas.imageService) : null;
       const label = canvasLabel(canvas, index);
-      if (match) {
-        const same = service ? byService.get(service) : undefined;
-        if (same && !taken.has(same.id)) {
-          taken.add(same.id);
-          sequence.push(same.id);
-          skipped++;
-          return;
-        }
-        const blank = blankByLabel.get(label)?.find((p) => !taken.has(p.id));
-        if (blank) {
-          taken.add(blank.id);
-          sequence.push(blank.id);
-          if (service) attaches.push({ id: blank.id, service, canvas });
-          else skipped++;
-          return;
-        }
+      const found = match ? pageFor(canvas, label) : null;
+      if (found) {
+        taken.add(found.page.id);
+        pageOf.set(index, found.page.id);
+        if (service && !found.shows) attaches.push({ id: found.page.id, service, canvas });
+        else skipped++;
+        return;
       }
       if (!service && canvas.imageUrl) warnings.push(pageStrings.manifest.plainImage(label));
       const id = newId();
@@ -1174,8 +1175,20 @@ export async function importManifest(
         imageHeight: service ? dimension(canvas.height) : null,
         ...(service ? rightsFor(canvas) : {}),
       });
-      sequence.push(id);
+      pageOf.set(index, id);
     });
+    const kept = options.replace ? existing.filter((p) => !taken.has(p.id)).length : 0;
+
+    // The canvases that were not chosen only say where the pages they have stand among the others.
+    if (match)
+      manifest.canvases.forEach((canvas, index) => {
+        if (chosen.has(index)) return;
+        const found = pageFor(canvas, canvasLabel(canvas, index));
+        if (!found) return;
+        taken.add(found.page.id);
+        pageOf.set(index, found.page.id);
+      });
+    const sequence = [...pageOf].sort(([a], [b]) => a - b).map(([, id]) => id);
 
     const order = match
       ? mergeOrder(
@@ -1219,12 +1232,12 @@ export async function importManifest(
 
     return {
       label: manifest.label,
-      canvases: manifest.canvases.length,
+      canvases: chosen.size,
       added: inserts.length,
       attached: attaches.length,
       skipped,
       removed: removedIds.length,
-      kept: options.replace ? existing.filter((p) => !taken.has(p.id)).length : 0,
+      kept,
       warnings,
     };
   });

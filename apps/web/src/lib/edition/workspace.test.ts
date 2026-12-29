@@ -32,6 +32,7 @@ import {
   windowAround,
   witnessIndex,
   witnessTokensAt,
+  witnessedAt,
   moveLinesOps,
   claimTypedWords,
   takeCurrentOps,
@@ -103,8 +104,8 @@ describe('sites and selections', () => {
   it('makes a site over a free selection and an insertion point', () => {
     const site = siteForTokens(segment, ['s1e1'])!;
     expect([site.baseFrom, site.baseTo]).toEqual([0, 1]);
-    const covering = siteForTokens(segment, ['s1e2'])!;
-    expect(covering.index).toBe(0);
+    const whole = siteForTokens(segment, ['s1e2', 's1e3'])!;
+    expect([whole.index, whole.baseFrom, whole.baseTo]).toEqual([0, 1, 3]);
     const insertion = insertionSite(segment, 's1e4');
     expect(insertion.index).toBeGreaterThanOrEqual(0);
     expect([insertion.baseFrom, insertion.baseTo]).toEqual([4, 4]);
@@ -136,6 +137,24 @@ describe('sites and selections', () => {
     const one = siteForTokens(lacking, ['w1e2'])!;
     expect([one.index, one.baseFrom, one.baseTo]).toEqual([-1, 1, 2]);
     expect(siteForTokens(lacking, ['w1e1', 'w1e2', 'w1e3', 'w1e4'])!.wanting).toBe(true);
+  });
+
+  it('takes the selected words of a wider variant and not the whole of it, and finds what a witness has for them', () => {
+    const { segment } = view('w2', 'καὶ τὴν καλὴν γυναῖκα λαβεῖν', {
+      B: 'καὶ δὴ τὸν παῖδα τὸν ἄνδρα λαβεῖν',
+    });
+    expect(segment.collation.sites.map((x) => [x.baseFrom, x.baseTo])).toEqual([[1, 4]]);
+    const one = siteForTokens(segment, ['w2e4'])!;
+    expect([one.index, one.baseFrom, one.baseTo]).toEqual([-1, 3, 4]);
+    expect(witnessedAt(segment, one)).toBe('ἄνδρα');
+    const all = siteForTokens(segment, ['w2e2', 'w2e3', 'w2e4'])!;
+    expect(all.index).toBe(0);
+    expect(witnessedAt(segment, all)).toBe('δὴ τὸν παῖδα τὸν ἄνδρα');
+    // Words read alike, alone or beside the variant.
+    expect(witnessedAt(segment, siteForTokens(segment, ['w2e5'])!)).toBeNull();
+    const more = siteForTokens(segment, ['w2e4', 'w2e5'])!;
+    expect([more.index, more.baseFrom, more.baseTo]).toEqual([-1, 3, 5]);
+    expect(witnessedAt(segment, more)).toBeNull();
   });
 
   it('indexes witness words and finds the words of a witness at a site', () => {

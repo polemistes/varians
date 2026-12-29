@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseWitnessForm, parseWorkForm } from './forms';
 import {
   IDENTIFIER_SCHEMES,
+  SCHEMES_OF,
   identifierHref,
   identifierRows,
   normalizeIdentifier,
@@ -111,6 +112,14 @@ describe('parseIdentifiers', () => {
       'url',
       'other',
     ]);
+  });
+
+  it('begins with the CTS URN for a work and with Diktyon for a witness, every scheme in both', () => {
+    expect(SCHEMES_OF.work[0]).toBe('cts');
+    expect(SCHEMES_OF.witness[0]).toBe('diktyon');
+    expect(SCHEMES_OF.witness.slice(-2)).toEqual(['cts', 'other']);
+    for (const schemes of Object.values(SCHEMES_OF))
+      expect([...schemes].sort()).toEqual([...IDENTIFIER_SCHEMES].sort());
   });
 });
 

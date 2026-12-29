@@ -5,6 +5,7 @@ import {
   initialView,
   neighbours,
   nextPageWithoutText,
+  pageGoingOn,
   pageOf,
   pagesWithText,
   settleView,
@@ -88,5 +89,13 @@ describe('views', () => {
     expect(nextPageWithoutText(pages, s)).toBe('p2');
     expect(nextPageWithoutText(pages, s, 'p2')).toBeNull();
     expect(nextPageWithoutText(pages, build('#p2 b'), 'p3')).toBe('p1');
+  });
+
+  it('goes on from a page to the next without text, and to none before it', () => {
+    // The first page is a cover, and stays without text.
+    expect(pageGoingOn(pages, build('#p2 b'), 'p2')).toBe('p3');
+    expect(pageGoingOn(pages, build('#p2 b #p3 c'), 'p2')).toBeNull();
+    expect(pageGoingOn(pages, build('#p2 b #p3 c'), 'p1')).toBeNull();
+    expect(pageGoingOn(pages, build('#p1 a #p2 b'), 'p1')).toBe('p3');
   });
 });

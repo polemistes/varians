@@ -5,6 +5,7 @@
  * on the edition's words.
  */
 import {
+  collate,
   lineationsAt,
   printPlace,
   segmentAt,
@@ -128,28 +129,56 @@ function unitRange(
 }
 
 /**
- * A site over a free selection of the edition's words, for registering and
- * adopting a conjecture there. The site of witnesses lacking the whole
- * segment is taken only for a selection of the whole segment.
+ * The site over a selection of the edition's words, for registering and
+ * adopting a conjecture there: over those words and no others, so that a
+ * conjecture on one word of a wider variant does not take the whole of it.
  */
 export function siteForTokens(segment: SegmentViewClient, tokenIds: Id[]): Site | null {
-  const covering = segment.collation.sites.find((site) => {
-    const ids = new Set(siteTokenIds(site, segment.baseUnits));
-    if (site.wanting && ids.size !== new Set(tokenIds).size) return false;
-    return tokenIds.length > 0 && tokenIds.every((id) => ids.has(id));
-  });
-  if (covering) return covering;
   const range = unitRange(segment, tokenIds);
   if (!range) return null;
-  return {
-    index: -1,
-    columnFrom: 0,
-    columnTo: 0,
-    baseFrom: range.from,
-    baseTo: range.to,
-    readings: [],
-    kind: 'textual',
-  };
+  const exact = segment.collation.sites.find(
+    (site) => site.baseFrom === range.from && site.baseTo === range.to,
+  );
+  return (
+    exact ?? {
+      index: -1,
+      columnFrom: 0,
+      columnTo: 0,
+      baseFrom: range.from,
+      baseTo: range.to,
+      readings: [],
+      kind: 'textual',
+    }
+  );
+}
+
+/**
+ * What a witness that reads otherwise has where the edition has the words
+ * of a site: at a site of the comparison, its first reading in words; over
+ * some of the words of a wider variant, the words of that variant's first
+ * reading that stand against them. Null where nothing is read otherwise.
+ */
+export function witnessedAt(segment: SegmentViewClient, site: Site): string | null {
+  const otherwise = (x: Site) => x.readings.find((r) => !r.base && !r.omission && r.text !== '');
+  if (site.index >= 0) return otherwise(site)?.text ?? null;
+  const wider = segment.collation.sites.find(
+    (x) => x.baseFrom <= site.baseFrom && site.baseTo <= x.baseTo && otherwise(x),
+  );
+  const reading = wider && otherwise(wider);
+  if (!reading) return null;
+  const [base, words] = [
+    segment.baseUnits.slice(wider.baseFrom, wider.baseTo),
+    reading.units[reading.textIds[0]!] ?? [],
+  ];
+  const { columns } = collate({ id: 'edition', siglum: '', units: base }, [
+    { id: 'witness', siglum: '', units: words },
+  ]);
+  const at = (unit: number) =>
+    columns.findIndex((c) => c.cells.get('edition')?.unitIndex === unit - wider.baseFrom);
+  const here = columns
+    .slice(at(site.baseFrom), at(site.baseTo - 1) + 1)
+    .flatMap((c) => words[c.cells.get('witness')?.unitIndex ?? -1]?.text ?? []);
+  return here.length > 0 ? here.join(' ') : null;
 }
 
 /** An insertion point after a word of the edition (or at the segment's start when null). */
