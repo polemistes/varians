@@ -28,6 +28,7 @@ What changed in each release of Varians, for those who run it. The section of a 
 
 ### For editors
 
+- **Move to… on a page proposes the next page without text**, where it proposed the first of the witness, often its front cover. Where no later page is without text it proposes none, and the list has them all.
 - **The edition editor fills the window and stays in place.** Its page was longer than the window, so that stepping to a variant slid the header and the menus out of sight and left an empty strip at the foot.
 - **A window opens with the focus on its first field**, so that one can type or choose at once, where it was on the cross that closes the window; in the conjecture window it is on the reading.
 - **The Import window has its buttons in view, however long the text is**: **Cancel** and **Import** stand at the foot of the window, and what an import says stands above them; they were at the end of what scrolls, and cut off.

@@ -158,3 +158,18 @@ export function nextPageWithoutText(
   const start = after ? witnessPages.findIndex((p) => p.id === after) : -1;
   return witnessPages.slice(start + 1).find(free)?.id ?? witnessPages.find(free)?.id ?? null;
 }
+
+/**
+ * The page the text of a page goes on to: the next after it without text;
+ * null where there is none, since the text of a page does not go on to a page
+ * before it (a cover, a flyleaf, the leaf the work does not begin on yet).
+ */
+export function pageGoingOn(
+  witnessPages: readonly WitnessPage[],
+  stream: Stream,
+  page: string,
+): string | null {
+  const withText = pagesWithText(stream);
+  const at = witnessPages.findIndex((p) => p.id === page);
+  return witnessPages.slice(at + 1).find((p) => !withText.has(p.id))?.id ?? null;
+}
