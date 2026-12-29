@@ -41,6 +41,7 @@ import {
 } from '@codemirror/view';
 import {
   applyOps,
+  coversWord,
   isNotTranscribed,
   isToken,
   newId,
@@ -49,6 +50,7 @@ import {
   type Id,
   type Item,
   type Lineation,
+  type Mark,
   type Obj,
   type ObjectType,
   type Op,
@@ -392,6 +394,12 @@ function correctionText(
   return parts.join(', ');
 }
 
+/** The letters of the written form a mark is on, where it does not cover the word; empty for a mark on no letter. */
+function lettersOf(mark: Mark, form: string): string {
+  if (coversWord(mark, form)) return '';
+  return Array.from(form).slice(mark.from, mark.to).join('');
+}
+
 /** The rows of a tooltip about an item: label and detail. */
 export function tooltipRows(
   model: Model,
@@ -405,13 +413,12 @@ export function tooltipRows(
         rows.push(variantRow(mark.attrs, handLabel));
         continue;
       }
-      const where =
-        mark.from !== undefined && mark.to !== undefined ? ` ${mark.from}–${mark.to}` : '';
+      const letters = lettersOf(mark, item.form);
       const detail =
         mark.kind === 'del' || mark.kind === 'add'
           ? correctionText(mark.attrs, handLabel)
           : attrsText(mark.attrs);
-      rows.push([`${markLabels[mark.kind] ?? mark.kind}${where}`, detail]);
+      rows.push([`${markLabels[mark.kind] ?? mark.kind}${letters && ` ${letters}`}`, detail]);
     }
     if (item.norm !== undefined) {
       if (model.form === 'written') rows.push([editorStrings.readForm, item.norm]);

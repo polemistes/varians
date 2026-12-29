@@ -17,7 +17,7 @@
 import {
   isNotTranscribed,
   NOT_TRANSCRIBED_TEXT,
-  wholeTokenMark,
+  coversWord,
   type Item,
   type Mark,
   type Token,
@@ -92,7 +92,16 @@ export function printedForm(token: Token, form: PrintForm = 'read'): string {
   return form === 'written' ? token.form : (token.norm ?? token.form);
 }
 
-function covers(mark: Mark, length: number): boolean {
+/**
+ * Whether a mark is over the whole of a token as it is printed, its
+ * punctuation included, so that what brackets it stands outside the
+ * punctuation. A token printed in another form than the one the mark was
+ * placed on has no place for part of it: there a mark over all the letters
+ * is over the whole.
+ */
+function covers(token: Token, mark: Mark, form: PrintForm): boolean {
+  if (printedForm(token, form) !== token.form) return coversWord(mark, token.form);
+  const length = Array.from(token.form).length;
   return mark.from === undefined || (mark.from === 0 && (mark.to ?? length) >= length);
 }
 
@@ -122,7 +131,7 @@ export function tokenParts(
   const dotted = new Array<boolean>(n).fill(false);
   const struck = new Array<boolean>(n).fill(false);
   for (const mark of token.marks ?? []) {
-    const whole = covers(mark, n);
+    const whole = covers(token, mark, form);
     if (!whole && !ranged) continue;
     const from = whole ? 0 : Math.max(0, Math.min(n, mark.from ?? 0));
     const to = whole ? n : Math.max(from, Math.min(n, mark.to ?? n));
@@ -186,7 +195,11 @@ export function printLine(
   // Whole-word marks of each item, for finding where runs begin and end.
   const whole = items.map((item) =>
     item.kind === 'token'
-      ? new Set(RUN_KINDS.filter((kind) => wholeTokenMark(item, kind)))
+      ? new Set(
+          RUN_KINDS.filter((kind) =>
+            item.marks?.some((mark) => mark.kind === kind && covers(item, mark, form)),
+          ),
+        )
       : new Set<RunKind>(),
   );
   // The length of the run of each kind that ends at an item, for the closing crux.

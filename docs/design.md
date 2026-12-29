@@ -137,7 +137,7 @@ A TEI file may be either, and the person importing says which before anything is
 
 A witness registered as a printed edition has no rule of its own: its transcript is made from a text to start from like any other, and what that edition prints is then simply its words.
 
-A deletion or an addition is a **correction** and may name its **hand** (one of the witness's hands, the scribe, or another) and its **stage**. An edition's conspectus can give a witness several **states**, each under a siglum of its own: the original, a stage, a hand. Collation reads the transcript in the state asked for, so the recording differs per witness without a different model per witness.
+A deletion or an addition is a **correction** and may name its **hand** (one of the witness's hands, the scribe, or another) and its **stage**. An edition's conspectus can give a witness several **states**, each under a siglum of its own: the original, a stage, a hand. Collation reads the transcript in the state asked for, so the recording differs per witness without a different model per witness. A state is made of whole words: a word is struck or added where the mark is on all its letters, whatever punctuation is stored with them and has no mark, and a correction of some letters leaves the word in every state.
 
 Collation reads words, not features, and each kind of feature has its rule:
 

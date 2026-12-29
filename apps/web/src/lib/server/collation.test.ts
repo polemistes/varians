@@ -89,6 +89,21 @@ describe('inputsFor', () => {
   });
 });
 
+describe('the hash of what a collation reads', () => {
+  it('goes by the words read, so that a collation kept from when a word was read otherwise is not used', () => {
+    const plain = segmented('the quick, brown fox', 'a');
+    const struck = segmented('the quick, brown fox', 'a');
+    (struck.items.find((i) => i.id === 'a2') as Token).marks = [{ kind: 'del', from: 0, to: 5 }];
+    const hashOf = (witness: Stream) => {
+      const ctx = context(witness);
+      const { base, witnesses } = inputsFor(ctx, 's1');
+      return inputHash(ctx, base, witnesses);
+    };
+    // The same text with the word read, as it was before a mark on its letters alone counted, has another hash.
+    expect(hashOf(struck)).not.toBe(hashOf(plain));
+  });
+});
+
 describe('segmentTexts: the further states of a witness, for a passage', () => {
   it('gives every state with whether it differs, so that a passage can give one that differs anywhere in it everywhere', () => {
     const witness = segmented('the quick brown fox', 'a');

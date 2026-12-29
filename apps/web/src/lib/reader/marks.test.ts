@@ -74,6 +74,13 @@ describe('printLine', () => {
     expect(token.kind === 'token' && token.parts.every((p) => !p.struck)).toBe(true);
   });
 
+  it('puts the brackets before the punctuation where they were set on the letters alone', () => {
+    const surplus = { kind: 'surplus', from: 0, to: 3 };
+    expect(print([t('a', 'καὶ,', { marks: [surplus] }), t('b', 'δῖος')])).toBe('[καὶ], δῖος');
+    // Printed in another form than the one it was set on, it has the whole word.
+    expect(print([t('a', 'ΚΑΙ,', { norm: 'καὶ,', marks: [surplus] })])).toBe('[καὶ,]');
+  });
+
   it('puts the crux before one word, and around several', () => {
     expect(print([t('a', 'ἔριδι', { marks: [{ kind: 'crux' }] }), t('b', 'ξυνέηκε')])).toBe(
       '†ἔριδι ξυνέηκε',

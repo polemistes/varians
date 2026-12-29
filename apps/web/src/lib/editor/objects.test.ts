@@ -3,8 +3,10 @@ import {
   NOT_TRANSCRIBED_ATTRS,
   fromText,
   sequentialIds,
+  type Mark,
   type Obj,
   type Stream,
+  type Token,
 } from '@varians/core';
 import { buildDecorations, gapLabel, objectLabel } from './decorations.ts';
 import { tooltipRows } from './editor.ts';
@@ -15,6 +17,26 @@ const gap = (attrs: NonNullable<Obj['attrs']>): Obj => ({
   id: 'g',
   type: 'gap',
   attrs,
+});
+
+describe('the tooltip of a marked word', () => {
+  const rows = (form: string, ...marks: Mark[]) => {
+    const stream = fromText(form, { lang: 'grc', ids: sequentialIds() });
+    (stream.items[0] as Token).marks = marks;
+    return tooltipRows(buildModel(stream, { form: 'written' }), stream.items[0]!, () => '2');
+  };
+
+  it('names the letters a mark is on, and none where it covers the word', () => {
+    expect(rows('ἐλθεῖν.', { kind: 'add', from: 0, to: 6, attrs: { hand: 'h2' } })).toEqual([
+      ['added', 'hand 2'],
+    ]);
+    expect(
+      rows('εἰρειημένον', { kind: 'del', from: 3, to: 5 }, { kind: 'add', from: 5, to: 6 }),
+    ).toEqual([
+      ['deleted ει', ''],
+      ['added η', ''],
+    ]);
+  });
 });
 
 describe('a gap in the text of the editor', () => {

@@ -108,6 +108,11 @@ export function stripPunctuation(text: string): string {
   return text.normalize('NFC').replace(PUNCTUATION, '');
 }
 
+/** Whether a character is part of what a word says: no punctuation, apostrophe or sign, no combining mark, nothing invisible. */
+export function isLetter(char: string): boolean {
+  return stripPunctuation(char).replace(INVISIBLE, '').replace(MARKS, '') !== '';
+}
+
 /**
  * Sentence punctuation at the edges of a phrase removed, as an apparatus
  * prints a lemma. Apostrophes and the koronis stay: an elided word keeps its

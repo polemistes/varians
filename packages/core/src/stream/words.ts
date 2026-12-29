@@ -3,6 +3,7 @@
  * everything else reads. Nothing here is stored.
  */
 
+import { isLetter } from '../normalize/fold.ts';
 import {
   isBreak,
   isObj,
@@ -180,13 +181,26 @@ export function lineOf(stream: Stream, index: number): number {
   return line;
 }
 
-/** Whether a token is wholly covered by a mark of a kind. */
+/**
+ * Whether a mark covers the word of a token: the token as a whole, or every
+ * letter of its written form. Punctuation is stored with the word it stands
+ * beside, and is not asked for: a scribe who strikes the letters before a
+ * full stop has struck the word.
+ */
+export function coversWord(mark: Mark, form: string): boolean {
+  if (mark.from === undefined) return true;
+  const chars = Array.from(form);
+  const from = mark.from;
+  const to = mark.to ?? chars.length;
+  const outside = (at: number) => at < from || at >= to;
+  // Where the form has no letters at all (a dash), all of it is asked for.
+  const asked = chars.some(isLetter) ? isLetter : () => true;
+  return chars.every((char, at) => !outside(at) || !asked(char));
+}
+
+/** Whether the word of a token is covered by a mark of a kind (`coversWord`). */
 export function wholeTokenMark(token: Token, kind: string): boolean {
-  return (token.marks ?? []).some(
-    (m) =>
-      m.kind === kind &&
-      (m.from === undefined || (m.from === 0 && m.to === Array.from(token.form).length)),
-  );
+  return wholeMark(token, kind) !== undefined;
 }
 
 /**
@@ -206,13 +220,9 @@ export type CollationState =
   | { kind: 'stage'; upTo: number }
   | { kind: 'hand'; hands: readonly string[] };
 
-/** The mark of a kind that covers the whole token, if any. */
+/** The mark of a kind that covers the word of a token, if any. */
 function wholeMark(token: Token, kind: string): Mark | undefined {
-  return (token.marks ?? []).find(
-    (m) =>
-      m.kind === kind &&
-      (m.from === undefined || (m.from === 0 && m.to === Array.from(token.form).length)),
-  );
+  return token.marks?.find((m) => m.kind === kind && coversWord(m, token.form));
 }
 
 /** Whether a correction (a deletion or an addition) is applied in a state. */

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { sequentialIds } from '../ids.ts';
-import type { Stream } from './items.ts';
+import type { Mark, Stream, Token } from './items.ts';
 import { fromText } from './text.ts';
 import {
+  coversWord,
   lines,
   runsBySegment,
   runsOfSegment,
@@ -97,6 +98,32 @@ describe('units', () => {
     (s.items[2] as { marks?: unknown }).marks = [{ kind: 'add', attrs: { place: 'above' } }];
     expect(units(s, 0, 3).map((u) => u.text)).toEqual(['a', 'c']);
     expect(units(s, 0, 3, 'original').map((u) => u.text)).toEqual(['a', 'b']);
+  });
+
+  it('takes a mark over all the letters of a word for a mark over the word, whatever punctuation stands beside them', () => {
+    // ἐνθεῖν struck and ἐλθεῖν added, each marked in its letters alone, as a double click selects them.
+    const text = (state: Parameters<typeof units>[3], ...marks: [number, Mark][]) => {
+      const s = fromText('μόλις ἐνθεῖν. “ἐλθεῖν,” ἀλλʼ', { lang: 'grc', ids: sequentialIds() });
+      for (const [at, mark] of marks) (s.items[at] as Token).marks = [mark];
+      return units(s, 0, s.items.length, state).map((u) => u.text);
+    };
+    const struck: [number, Mark] = [1, { kind: 'del', from: 0, to: 6 }];
+    const added: [number, Mark] = [2, { kind: 'add', from: 1, to: 7 }];
+    expect(text('corrected', struck, added)).toEqual(['μόλις', '“ἐλθεῖν,”', 'ἀλλʼ']);
+    expect(text('original', struck, added)).toEqual(['μόλις', 'ἐνθεῖν.', 'ἀλλʼ']);
+    // The mark of elision is no letter either; and the stop marked with the letters is as before.
+    expect(text('corrected', [3, { kind: 'del', from: 0, to: 3 }])).toHaveLength(3);
+    expect(text('corrected', [1, { kind: 'del', from: 0, to: 7 }])).toHaveLength(3);
+    // One letter less is a correction inside the word, and so is the stop alone.
+    expect(text('corrected', [1, { kind: 'del', from: 1, to: 6 }])).toHaveLength(4);
+    expect(text('corrected', [1, { kind: 'del', from: 6, to: 7 }])).toHaveLength(4);
+  });
+
+  it('asks for the whole of a form without letters', () => {
+    expect(coversWord({ kind: 'del', from: 0, to: 1 }, '—.')).toBe(false);
+    expect(coversWord({ kind: 'del', from: 0, to: 2 }, '—.')).toBe(true);
+    // A point in a word covers nothing of it.
+    expect(coversWord({ kind: 'gap', from: 2, to: 2 }, 'μῆνιν')).toBe(false);
   });
 
   it('reads the variants noted in the carrier in place of the words they concern', () => {

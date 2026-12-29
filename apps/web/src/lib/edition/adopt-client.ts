@@ -6,6 +6,7 @@ import {
   newId,
   adoptConjecture,
   adoptReading,
+  coversWord,
   languageAtSite,
   replaceAtSite,
   siteKey,
@@ -84,7 +85,9 @@ export function opsForDeletion(
   for (const id of siteTokenIds(site, segment.baseUnits)) {
     const token = stream.items.find((item) => item.id === id);
     if (!token || token.kind !== 'token') continue;
-    const kept = (token.marks ?? []).filter((m) => !(m.kind === 'surplus' && m.from === undefined));
+    const kept = (token.marks ?? []).filter(
+      (m) => !(m.kind === 'surplus' && coversWord(m, token.form)),
+    );
     ops.push({
       t: 'set',
       id,

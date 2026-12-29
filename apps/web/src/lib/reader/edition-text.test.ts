@@ -47,6 +47,9 @@ describe('the edition’s words as printed', () => {
     expect(text.deleted(['w2', 'w3'])).toBe(true);
     expect(text.deleted(['w1', 'w2'])).toBe(false);
     expect(text.deleted([])).toBe(false);
+    // The brackets may be set on the letters alone.
+    const letters = new EditionText([word('a', 'θεὰ,', [{ kind: 'surplus', from: 0, to: 3 }])]);
+    expect(letters.deleted(['a'])).toBe(true);
   });
 
   it('finds a lacuna mark between two words, and none at the end of a segment', () => {
