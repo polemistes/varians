@@ -274,3 +274,121 @@ describe('a conjecture that the edition prints (random)', { timeout: 60_000 }, (
     });
   }
 });
+
+/** A text case in which the edition prints several conjectures: each a stretch of its words, and what stands for it. */
+interface SeveralCase extends TextsCase {
+  printed: { from: number; to: number; words: string[] }[];
+}
+
+describe('several conjectures that the edition prints (random)', { timeout: 60_000 }, () => {
+  const make = (options: Parameters<typeof randomTexts>[2]) => (rng: Rng, size: number) => {
+    const c = randomTexts(rng, size, { witnesses: [1, 4], length: 4 + size, ...options });
+    c.base = c.base.map((w, k) => w ?? `w${k}`);
+    c.witnesses = c.witnesses.map((w) => (w.words.length ? w : { ...w, words: ['τε'] }));
+    const printed: SeveralCase['printed'] = [];
+    // They may stand side by side, with no word between them.
+    for (let at = rng.int(3); at <= c.base.length && printed.length < 3; ) {
+      const to = Math.min(c.base.length, at + rng.int(3));
+      const pool = rng.chance(0.5) ? FRESH : c.base.map((w) => w!);
+      const words = Array.from({ length: rng.between(1, 2) }, () => rng.pick(pool));
+      printed.push({ from: at, to, words });
+      at = to + (to === at ? 1 : 0) + rng.int(3);
+    }
+    return { ...c, printed };
+  };
+  const showAll = (c: SeveralCase) =>
+    `${showTexts(c)}\n${c.printed.map((p) => `[${p.from},${p.to}): ${p.words.join(' ')}`).join('\n')}`;
+  const reads = (c: SeveralCase) => {
+    const words: string[] = [];
+    const conjectured: Conjectured[] = [];
+    let at = 0;
+    for (const { from, to, words: own } of c.printed) {
+      words.push(...c.base.slice(at, from).map((w) => w!));
+      const lemma = unitsOf(`L${from}`, c.base.slice(from, to));
+      conjectured.push({ from: words.length, to: words.length + own.length, lemma });
+      words.push(...own);
+      at = to;
+    }
+    words.push(...c.base.slice(at).map((w) => w!));
+    return { words, conjectured };
+  };
+
+  for (const [name, options] of KINDS) {
+    it(`give every word one reading, and a witness equal to the edition none of its own, in any order (${name})`, () => {
+      runProperty<SeveralCase>(`conjectures: several (${name})`, {
+        generate: make(options),
+        show: showAll,
+        *shrink(c) {
+          for (const smaller of shrinkTexts({ base: c.base, witnesses: c.witnesses }))
+            if (
+              smaller.base.length === c.base.length &&
+              smaller.witnesses.every((w) => w.words.length)
+            )
+              yield { ...c, ...smaller };
+          for (let k = 0; k < c.printed.length; k++)
+            if (c.printed.length > 1) yield { ...c, printed: c.printed.filter((_, i) => i !== k) };
+        },
+        check(c) {
+          const { words, conjectured } = reads(c);
+          const base: CollationText = {
+            id: 'B',
+            siglum: 'ed.',
+            units: unitsOf('B', words),
+            conjectured,
+          };
+          const equal: CollationText = { id: 'E', siglum: 'E', units: unitsOf('E', words) };
+          const witnesses = [
+            ...c.witnesses.map((w, k) => ({
+              id: `W${k + 1}`,
+              siglum: w.siglum,
+              units: unitsOf(`W${k + 1}`, w.words),
+              present: true,
+            })),
+            equal,
+          ];
+          const collation = collate(base, witnesses);
+          const where = describeSites(collation);
+          for (const site of collation.sites) {
+            for (const reading of site.readings)
+              if (reading.textIds.includes('E')) expect(reading.base, where).toBe(true);
+            // None lies over the end of a conjecture's words but one that has all of them, where no witness has any.
+            for (const { from, to } of conjectured) {
+              if (words.slice(from, to).some((word) => !FRESH.includes(word))) continue;
+              if (site.baseTo <= from || site.baseFrom >= to) continue;
+              const within = from <= site.baseFrom && site.baseTo <= to;
+              expect(within || (site.baseFrom <= from && to <= site.baseTo), where).toBe(true);
+            }
+          }
+          const agreed = new Map<string, Set<number>>();
+          for (const at of collation.anchors)
+            for (const [id, cell] of collation.columns[at]!.cells)
+              agreed.set(id, (agreed.get(id) ?? new Set()).add(cell.unitIndex));
+          for (const text of witnesses) {
+            if (text.units.some((u) => u.gap)) continue;
+            text.units.forEach((unit, k) => {
+              const having = collation.sites.flatMap((s) =>
+                s.readings.filter((r) =>
+                  r.units[text.id]?.some((u) => u.tokenIds[0] === unit.tokenIds[0]),
+                ),
+              );
+              const said = `${text.id} "${unit.text}"\n${where}`;
+              expect(having.length > 0 || agreed.get(text.id)?.has(k), said).toBe(true);
+              expect(having.filter((r) => !r.base).length, said).toBeLessThanOrEqual(1);
+            });
+          }
+          const places = (of: Collation) =>
+            of.sites.map((s) =>
+              placeOf(
+                {
+                  ...s,
+                  readings: s.readings.map((r) => ({ ...r, textIds: [...r.textIds].sort() })),
+                },
+                (x) => [x.baseFrom, x.baseTo],
+              ),
+            );
+          expect(places(collate(base, [...witnesses].reverse())), where).toEqual(places(collation));
+        },
+      });
+    });
+  }
+});

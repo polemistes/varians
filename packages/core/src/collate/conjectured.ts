@@ -246,12 +246,15 @@ export function overConjectures(read: Aligned, base: number, lemmas: WithLemmas)
         : Math.max(atom.from, s.at) < Math.min(atom.to, s.end),
     );
   };
-  // What it reads in departures of their own beside a lemma is not among what it has for it.
-  const beside = new Map(
-    read.atoms
-      .filter((atom) => touched(atom).length === 0)
-      .flatMap((atom) => atom.units.map((w) => [w, atom] as const)),
+  /** The departure each of the witness's words stands in. */
+  const departureOf = new Map(
+    read.atoms.flatMap((atom) => atom.units.map((w) => [w, atom] as const)),
   );
+  /** The departure a word at a point stands in, where that is beside the lemma there and the word no part of what it has for it. */
+  const besideOf = (w: number, over: Stand): Atom | undefined => {
+    const departure = departureOf.get(w);
+    return departure && !touched(departure).includes(over) ? departure : undefined;
+  };
 
   // The witness's words, each with the base's unit it stands with; those for a lemma from its last word back.
   const pairOf = new Array<number>(base).fill(-1);
@@ -262,7 +265,7 @@ export function overConjectures(read: Aligned, base: number, lemmas: WithLemmas)
   for (let slot = 0; slot <= unitOf.length; slot++) {
     const over = standOver(slot);
     for (const w of read.inserted[slot]!) {
-      const departure = beside.get(w);
+      const departure = over && besideOf(w, over);
       // Where a conjecture adds words, what stood at the point stands on the side of it that it was read with.
       if (over && departure && departure.from >= slot) inserted[over.to]!.push(w);
       else if (!over || departure) inserted[slotOf(slot)]!.push(w);
