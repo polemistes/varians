@@ -24,6 +24,7 @@
     Checkbox,
     Dialog,
     Field,
+    FileButton,
     Input,
     Notice,
     Select,
@@ -33,6 +34,7 @@
     Textarea,
     toasts,
   } from '$lib/components/ui';
+  import { s } from '$lib/strings';
   import { workbench as t } from '$lib/strings/workbench';
   import ImportLines from './ImportLines.svelte';
   import WorkField from './WorkField.svelte';
@@ -357,13 +359,12 @@
         <div class="grid gap-4 sm:grid-cols-[1fr_auto_1fr] sm:items-end">
           <Field label={t.importer.file}>
             {#snippet children(control)}
-              <input
+              <FileButton
                 {...control}
-                type="file"
+                label={s.common.chooseFile}
                 name="file"
                 accept=".xml,.tei,application/xml,text/xml"
                 bind:files={teiFiles}
-                class="text-sm text-ink-soft file:mr-3 file:h-8 file:cursor-pointer file:rounded-md file:border file:border-line file:bg-surface file:px-3 file:text-sm file:font-medium file:text-ink hover:file:bg-sunken"
               />
             {/snippet}
           </Field>
@@ -479,10 +480,9 @@
             <Textarea {...control} name="text" rows={8} serif bind:value={text} />
           {/snippet}
         </Field>
-        <input
-          type="file"
+        <FileButton
+          label={s.common.chooseFile}
           accept=".txt,text/plain"
-          class="text-sm text-ink-soft file:mr-3 file:h-8 file:cursor-pointer file:rounded-md file:border file:border-line file:bg-surface file:px-3 file:text-sm file:font-medium file:text-ink hover:file:bg-sunken"
           aria-label={t.importer.file}
           onchange={(e) => loadInto(e.currentTarget.files, (v) => (text = v))}
         />
@@ -564,10 +564,9 @@
             <Textarea {...control} name="text" rows={8} serif bind:value={leiden} />
           {/snippet}
         </Field>
-        <input
-          type="file"
+        <FileButton
+          label={s.common.chooseFile}
           accept=".txt,text/plain"
-          class="text-sm text-ink-soft file:mr-3 file:h-8 file:cursor-pointer file:rounded-md file:border file:border-line file:bg-surface file:px-3 file:text-sm file:font-medium file:text-ink hover:file:bg-sunken"
           aria-label={t.importer.file}
           onchange={(e) => loadInto(e.currentTarget.files, (v) => (leiden = v))}
         />
@@ -586,13 +585,12 @@
       >
         <Field label={t.importer.layout.file} hint={t.importer.layout.hint}>
           {#snippet children(control)}
-            <input
+            <FileButton
               {...control}
-              type="file"
+              label={s.common.chooseFile}
               name="file"
               accept=".xml,application/xml,text/xml"
               bind:files={layoutFiles}
-              class="text-sm text-ink-soft file:mr-3 file:h-8 file:cursor-pointer file:rounded-md file:border file:border-line file:bg-surface file:px-3 file:text-sm file:font-medium file:text-ink hover:file:bg-sunken"
             />
           {/snippet}
         </Field>

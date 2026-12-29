@@ -21,7 +21,7 @@
    * goes by its witness's rights until it is given its own in Image
    * Properties. The caller sends what is chosen.
    */
-  import { Button, Dialog, Field, Notice } from '$lib/components/ui';
+  import { Button, Dialog, Field, FileButton, Notice } from '$lib/components/ui';
   import { s } from '$lib/strings';
   import { pageStrings as t } from '$lib/strings/pages';
   import { megabytes } from './client';
@@ -95,11 +95,10 @@
       {:else}
         <Field label={t.image.file} required error={errors.file}>
           {#snippet children(control)}
-            <input
+            <FileButton
               {...control}
-              type="file"
+              label={s.common.chooseFile}
               accept={ACCEPT_IMAGES}
-              class="min-w-0 max-w-full text-sm text-ink-soft file:mr-3 file:h-8 file:cursor-pointer file:rounded-md file:border file:border-line file:bg-surface file:px-2.5 file:font-sans file:text-sm file:font-medium file:text-ink hover:file:bg-sunken"
               onchange={chosen}
             />
           {/snippet}

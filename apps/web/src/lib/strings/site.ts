@@ -46,6 +46,7 @@ export const site = {
   editions: {
     title: 'Editions',
     none: 'There are no published editions yet.',
+    newEdition: 'Make New Edition',
     editedBy: (names: string) => `edited by ${names}`,
     count: (n: number) => plural(n, 'edition', 'editions'),
   },

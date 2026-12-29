@@ -311,7 +311,7 @@ test('pages are managed from the transcription workbench', async ({ page }) => {
   await expect(props.getByText(t.rights.notCopyable)).toBeVisible();
   // One image's own statement, credit line and source.
   await props.getByLabel(t.rights.statement).selectOption({ label: 'CC BY 4.0' });
-  await expect(props.getByText(t.rights.notCopyable)).toHaveCount(0);
+  await expect(props.getByText(t.rights.notCopyable)).toBeHidden();
   await props.getByLabel(t.rights.credit).fill('Photograph by the tester');
   await props.getByRole('button', { name: t.properties.submit }).click();
   await expect(page.getByText(t.properties.saved('2v'))).toBeVisible();

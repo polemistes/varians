@@ -11,6 +11,8 @@
   interface Props {
     label: string;
     hint?: string;
+    /** The hint does not apply now: its place is kept, so that what stands below does not move when it comes. */
+    hintHidden?: boolean;
     /** The first message is shown; validation returns lists. */
     error?: string | string[] | null;
     required?: boolean;
@@ -24,6 +26,7 @@
   let {
     label,
     hint,
+    hintHidden = false,
     error,
     required = false,
     id = `field-${generated}`,
@@ -35,7 +38,8 @@
   const hintId = $derived(`${id}-hint`);
   const errorId = $derived(`${id}-error`);
   const describedBy = $derived(
-    [hint ? hintId : null, message ? errorId : null].filter(Boolean).join(' ') || undefined,
+    [hint && !hintHidden ? hintId : null, message ? errorId : null].filter(Boolean).join(' ') ||
+      undefined,
   );
   const control = $derived<FieldControl>({
     id,
@@ -49,6 +53,8 @@
     {label}{#if required}<span class="text-ink-muted" aria-hidden="true"> *</span>{/if}
   </label>
   {@render children(control)}
-  {#if hint}<p id={hintId} class="text-xs text-ink-soft">{hint}</p>{/if}
+  {#if hint}
+    <p id={hintId} class={['text-xs text-ink-soft', hintHidden && 'invisible']}>{hint}</p>
+  {/if}
   {#if message}<p id={errorId} class="text-xs text-danger" role="alert">{message}</p>{/if}
 </div>

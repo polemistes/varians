@@ -183,6 +183,15 @@ export const s = {
     nothingHere: 'Nothing here yet.',
     openInNewTab: 'Opens in a new tab',
     invalidForm: 'Check the fields marked below.',
+    chooseFile: 'Choose File…',
+  },
+
+  /** Asked before a page is left whose changes are not saved. */
+  leave: {
+    title: 'Leave without Saving?',
+    body: 'The changes on this page have not been saved.',
+    leave: 'Leave',
+    stay: 'Stay',
   },
 
   errors: {

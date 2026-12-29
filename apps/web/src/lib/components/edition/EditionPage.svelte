@@ -9,14 +9,21 @@
    */
   import { untrack, type Snippet } from 'svelte';
   import { enhance } from '$app/forms';
-  import { beforeNavigate, goto } from '$app/navigation';
-  import { page } from '$app/state';
+  import { goto } from '$app/navigation';
   import Plus from '@lucide/svelte/icons/plus';
   import Search from '@lucide/svelte/icons/search';
   import type { EditionConventions } from '@varians/db';
   import { SchemeEditor, Section, WorkFields } from '$lib/components/registry';
   import { PageFrame } from '$lib/components/shell';
-  import { Button, Dialog, Field, Input, Select, Textarea, toasts } from '$lib/components/ui';
+  import {
+    Button,
+    Field,
+    Input,
+    Select,
+    Textarea,
+    toasts,
+    UnsavedChanges,
+  } from '$lib/components/ui';
   import type { ConspectusRow, ConspectusWitness, SuggestedWitness } from '$lib/edition/conspectus';
   import type { GroupDraft } from '$lib/edition/groups';
   import type { TranscriptionOption } from '$lib/registry/types';
@@ -98,9 +105,8 @@
   /** Bumped by Cancel on Edition Settings: the page starts again from what is saved. */
   let generation = $state(0);
   let addingWork = $state(false);
-  let leaveOpen = $state(false);
-  let leaving = false;
-  let pending: string | null = null;
+  /** What is on the page has just been saved. */
+  let saved = false;
 
   // The list of works follows what is typed, a moment after the typing stops.
   $effect(() => {
@@ -115,22 +121,6 @@
 
   function chooseWork(slug: string) {
     void goto(`/editions/new?work=${encodeURIComponent(slug)}`, { noScroll: true });
-  }
-
-  beforeNavigate((navigation) => {
-    if (!dirty || leaving) return;
-    // Choosing a work and searching the works stay on the page and keep what it holds.
-    if (navigation.to && navigation.to.url.pathname === page.url.pathname) return;
-    navigation.cancel();
-    if (navigation.type === 'leave' || !navigation.to) return;
-    pending = navigation.to.url.pathname + navigation.to.url.search + navigation.to.url.hash;
-    leaveOpen = true;
-  });
-
-  function leave() {
-    leaving = true;
-    leaveOpen = false;
-    if (pending) void goto(pending);
   }
 
   function cancel() {
@@ -170,10 +160,10 @@
         saving = false;
         if (result.type === 'redirect' || result.type === 'success') {
           toasts.success(s.saved);
-          leaving = true;
+          saved = true;
           formDirty = false;
           await update({ reset: false, invalidateAll: true });
-          leaving = false;
+          saved = false;
           return;
         }
         if (result.type === 'failure') toasts.error(s.notSaved);
@@ -437,9 +427,5 @@
   </RecordWindow>
 {/if}
 
-<Dialog bind:open={leaveOpen} title={s.leave.title} description={s.leave.body} size="sm">
-  {#snippet footer()}
-    <Button variant="ghost" onclick={() => (leaveOpen = false)}>{s.leave.stay}</Button>
-    <Button variant="danger" onclick={leave}>{s.leave.leave}</Button>
-  {/snippet}
-</Dialog>
+<!-- Choosing a work and searching the works stay on the page and keep what it holds. -->
+<UnsavedChanges dirty={() => dirty && !saved} />

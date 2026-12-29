@@ -127,7 +127,7 @@ export const pageStrings = {
       `JPEG, PNG, TIFF or WebP, up to ${maxMb} MB each. In the order of the file names, to the pages without an image or to new pages.`,
     drop: 'Drop images here',
     dropOr: 'Drop images here, or',
-    choose: 'Choose Files',
+    choose: 'Choose Files…',
     files: 'Images',
     /** What the images are for. */
     goTo: 'Where the Images Go',

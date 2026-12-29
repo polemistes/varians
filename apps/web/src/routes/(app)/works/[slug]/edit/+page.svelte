@@ -2,7 +2,8 @@
   import { enhance } from '$app/forms';
   import type { SubmitFunction } from '@sveltejs/kit';
   import { PageFrame } from '$lib/components/shell';
-  import { Button, toasts } from '$lib/components/ui';
+  import { Button, toasts, UnsavedChanges } from '$lib/components/ui';
+  import { UnsavedForms } from '$lib/forms/unsaved';
   import {
     FormSection,
     MaintainersEditor,
@@ -34,16 +35,19 @@
   );
 
   let pending = $state<string | null>(null);
+  // Each section has a Save of its own; leaving with something unsaved in either asks first.
+  const unsaved = new UnsavedForms();
 
   /** Saves a section in place: a toast on success, the errors beside the fields otherwise. */
   function saving(name: string): SubmitFunction {
     return () => {
       pending = name;
-      return async ({ result, update }) => {
+      return async ({ formElement, result, update }) => {
         pending = null;
         if (result.type === 'success' && result.data?.message)
           toasts.success(String(result.data.message));
         await update({ reset: false });
+        if (result.type === 'success') await unsaved.settle(formElement);
       };
     };
   }
@@ -57,6 +61,7 @@
       class="flex flex-col gap-6"
       novalidate
       use:enhance={saving('details')}
+      {@attach unsaved.watch}
     >
       <WorkFields values={detailValues} errors={errorsOf('details')} />
       <div>
@@ -73,6 +78,7 @@
       action="?/scheme"
       class="flex flex-col gap-6"
       use:enhance={saving('scheme')}
+      {@attach unsaved.watch}
     >
       <SchemeEditor
         mode="edit"
@@ -96,3 +102,5 @@
     />
   </FormSection>
 </PageFrame>
+
+<UnsavedChanges dirty={unsaved.dirty} />

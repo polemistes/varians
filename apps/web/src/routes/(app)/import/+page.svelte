@@ -1,7 +1,8 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
   import { PageFrame } from '$lib/components/shell';
-  import { Button, Notice } from '$lib/components/ui';
+  import { Button, Field, FileButton, Notice } from '$lib/components/ui';
+  import { s } from '$lib/strings';
   import { site } from '$lib/strings/site';
   import type { PageProps } from './$types';
 
@@ -31,10 +32,17 @@
       class="flex flex-col gap-4 font-sans text-sm"
       use:enhance={submit}
     >
-      <label class="flex flex-col gap-1.5">
-        <span class="font-medium text-ink">{t.file}</span>
-        <input type="file" name="package" accept=".zip,application/zip" required />
-      </label>
+      <Field label={t.file}>
+        {#snippet children(control)}
+          <FileButton
+            {...control}
+            label={s.common.chooseFile}
+            name="package"
+            accept=".zip,application/zip"
+            required
+          />
+        {/snippet}
+      </Field>
       <div>
         <Button type="submit" variant={report ? 'secondary' : 'primary'} loading={busy}
           >{t.preview}</Button

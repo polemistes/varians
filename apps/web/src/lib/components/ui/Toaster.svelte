@@ -39,8 +39,9 @@
   const colours = { info: 'text-ink-soft', success: 'text-success', error: 'text-danger' };
 </script>
 
+<!-- Clear of the edge of the window, where the buttons of an image stand. -->
 <div
-  class="pointer-events-none fixed inset-x-0 bottom-0 z-[60] flex flex-col items-center gap-2 p-4 sm:items-end sm:p-6"
+  class="pointer-events-none fixed inset-x-0 bottom-0 z-[60] flex flex-col items-center gap-2 p-4 sm:items-end sm:py-6 sm:pr-16"
   role="status"
   aria-live="polite"
 >

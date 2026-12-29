@@ -176,9 +176,9 @@ test('an edition made from scratch on one page, which stays as Edition Settings'
   // A change not saved is asked about before leaving; staying keeps it.
   await page.getByRole('textbox', { name: ed.title }).fill(`${editionName}, altered`);
   await page.getByRole('link', { name: ea.edit, exact: true }).click();
-  const leave = page.getByRole('dialog', { name: ed.leave.title });
+  const leave = page.getByRole('dialog', { name: s.leave.title });
   await expect(leave).toBeVisible();
-  await leave.getByRole('button', { name: ed.leave.stay }).click();
+  await leave.getByRole('button', { name: s.leave.stay }).click();
   await expect(page).toHaveURL(settingsUrl);
   await expect(page.getByRole('textbox', { name: ed.title })).toHaveValue(
     `${editionName}, altered`,

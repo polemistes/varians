@@ -17,6 +17,7 @@
           name="email"
           type="email"
           autocomplete="email"
+          autofocus
           required
           value={form?.values?.email ?? ''}
         />

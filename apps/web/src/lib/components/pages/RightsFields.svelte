@@ -41,13 +41,16 @@
   }: Props = $props();
 
   const options = $derived(rightsOptions(emptyLabel));
-  const hint = $derived(
-    rightsCopyable(rights || inheritedRights) ? undefined : t.rights.notCopyable,
-  );
+  const copyable = $derived(rightsCopyable(rights || inheritedRights));
 </script>
 
 <div class="flex flex-col gap-3">
-  <Field label={rightsLabel} {hint} error={errors[names.rights]}>
+  <Field
+    label={rightsLabel}
+    hint={t.rights.notCopyable}
+    hintHidden={copyable}
+    error={errors[names.rights]}
+  >
     {#snippet children(control)}
       <Select {...control} name={names.rights} bind:value={rights} {options} {disabled} />
     {/snippet}

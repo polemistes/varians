@@ -17,7 +17,7 @@
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
   import ImagePlus from '@lucide/svelte/icons/image-plus';
   import X from '@lucide/svelte/icons/x';
-  import { Button, Notice, Select, Spinner, toasts } from '$lib/components/ui';
+  import { Button, FileButton, Notice, Select, Spinner, toasts } from '$lib/components/ui';
   import { pageStrings as t } from '$lib/strings/pages';
   import { emptyPagesFrom, placeFiles, type PageSlot } from './assign';
   import { actionUrl, failureMessage, megabytes, uploadToAction, type Upload } from './client';
@@ -382,15 +382,14 @@
     >
       <ImagePlus class="size-5 shrink-0 text-ink-muted" aria-hidden="true" />
       {#if scripted}<span class="text-ink-soft">{t.upload.dropOr}</span>{/if}
-      <input
-        bind:this={input}
-        type="file"
+      <FileButton
+        bind:input
+        label={t.upload.choose}
         name="file"
         multiple
         accept={ACCEPT_IMAGES}
         disabled={running}
         aria-label={t.upload.choose}
-        class="min-w-0 max-w-full text-sm text-ink-soft file:mr-3 file:h-8 file:cursor-pointer file:rounded-md file:border file:border-line file:bg-surface file:px-2.5 file:font-sans file:text-sm file:font-medium file:text-ink hover:file:bg-sunken"
         onchange={chosen}
       />
     </div>

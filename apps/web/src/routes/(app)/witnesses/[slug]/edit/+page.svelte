@@ -4,7 +4,8 @@
   import type { SubmitFunction } from '@sveltejs/kit';
   import RightsFields from '$lib/components/pages/RightsFields.svelte';
   import { PageFrame } from '$lib/components/shell';
-  import { Button, toasts } from '$lib/components/ui';
+  import { Button, toasts, UnsavedChanges } from '$lib/components/ui';
+  import { UnsavedForms } from '$lib/forms/unsaved';
   import { FormSection, MaintainersEditor, WitnessFields } from '$lib/components/registry';
   import { registry as t } from '$lib/strings/registry';
   import type { PageProps } from './$types';
@@ -24,6 +25,8 @@
   );
 
   let saving = $state(false);
+  // Each section has a Save of its own; leaving with something unsaved in either asks first.
+  const unsaved = new UnsavedForms();
 
   // The rights of the witness's images
   const imagesFailed = $derived(
@@ -38,21 +41,23 @@
 
   const saveImages: SubmitFunction = () => {
     savingImages = true;
-    return async ({ result, update }) => {
+    return async ({ formElement, result, update }) => {
       savingImages = false;
       if (result.type === 'success' && result.data?.message)
         toasts.success(String(result.data.message));
       await update({ reset: false });
+      if (result.type === 'success') await unsaved.settle(formElement);
     };
   };
 
   const save: SubmitFunction = () => {
     saving = true;
-    return async ({ result, update }) => {
+    return async ({ formElement, result, update }) => {
       saving = false;
       if (result.type === 'success' && result.data?.message)
         toasts.success(String(result.data.message));
       await update({ reset: false });
+      if (result.type === 'success') await unsaved.settle(formElement);
     };
   };
 </script>
@@ -65,6 +70,7 @@
       class="flex flex-col gap-6"
       novalidate
       use:enhance={save}
+      {@attach unsaved.watch}
     >
       <WitnessFields {values} {errors} />
       <div><Button type="submit" variant="primary" loading={saving}>{s.save}</Button></div>
@@ -78,6 +84,7 @@
       class="flex flex-col gap-4"
       novalidate
       use:enhance={saveImages}
+      {@attach unsaved.watch}
     >
       <RightsFields
         bind:rights={imageRights}
@@ -103,3 +110,5 @@
     />
   </FormSection>
 </PageFrame>
+
+<UnsavedChanges dirty={unsaved.dirty} />

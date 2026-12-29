@@ -1,7 +1,8 @@
 <script lang="ts">
   /** Import entries from a .bib file or pasted biblatex. */
   import { enhance } from '$app/forms';
-  import { Button, Dialog, Field, Input, Notice, Textarea, toasts } from '$lib/components/ui';
+  import { Button, Dialog, Field, FileButton, Notice, Textarea, toasts } from '$lib/components/ui';
+  import { s } from '$lib/strings';
   import { bibStrings as t } from '$lib/strings/bibliography';
 
   interface Props {
@@ -72,9 +73,9 @@
       </Notice>
     {/if}
     <Field label={t.importDialog.file}>
-      {#snippet children(control)}<Input
+      {#snippet children(control)}<FileButton
           {...control}
-          type="file"
+          label={s.common.chooseFile}
           name="file"
           accept=".bib,.bibtex,text/plain"
         />{/snippet}

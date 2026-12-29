@@ -49,12 +49,6 @@ export const edition = {
   cancel: 'Cancel',
   saved: 'The edition has been saved.',
   notSaved: 'The edition has not been saved. Check the fields marked below.',
-  leave: {
-    title: 'Leave without Saving?',
-    body: 'The changes on this page have not been saved.',
-    leave: 'Leave',
-    stay: 'Stay',
-  },
 
   /** The conspectus: the witnesses, their sigla and transcripts, their states and groups. */
   conspectus: {
