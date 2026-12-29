@@ -3,7 +3,8 @@
    * The apparatus at the foot of the edition editor: for the segments on
    * screen, each variant as the reader's window lists it (the edition's
    * words, the witnesses that are there, a row for each reading), with what
-   * an editor does to it: the reading of a row is the button that adopts it,
+   * an editor does to it: the reading of a row is the button that adopts it
+   * (in the variant one is at, with the number that does so with Alt),
    * and the variant has its kind, minor, a conjecture and keeping the text;
    * the order of segments is only judged minor or kept, lines being moved in
    * the text.
@@ -395,6 +396,7 @@
                   ? (origin) => onadopt?.(place.segmentId, site, origin)
                   : undefined}
                 adoptTitle={s.adopt}
+                numbered={activeHere}
                 adoptedLabel={s.adopted}
               />
             </div>

@@ -6,7 +6,8 @@
    * variant where the same witnesses have the words in another place. The
    * edition's reading is set apart by its weight alone, and read out as the
    * edition's by screen readers. Where the page can act on a row (the edition
-   * editor adopts it), the row's reading is the button.
+   * editor adopts it), the row's reading is the button, with the number before
+   * it that does the same from the keyboard where the page asks for them.
    */
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
   import { reader as r } from '$lib/strings/reader';
@@ -25,11 +26,32 @@
     onadopt?: (origin: RowOrigin) => void;
     /** The title of that button. */
     adoptTitle?: string;
+    /** Alt and a number act on these rows: each that has an origin has its number before it. */
+    numbered?: boolean;
     /** Said beside the conjecture the edition prints, where the page marks it. */
     adoptedLabel?: string;
   }
 
-  let { rows, lang, onwitness, onopen, onadopt, adoptTitle, adoptedLabel }: Props = $props();
+  let {
+    rows,
+    lang,
+    onwitness,
+    onopen,
+    onadopt,
+    adoptTitle,
+    numbered = false,
+    adoptedLabel,
+  }: Props = $props();
+
+  /** The number each row is adopted by: its place among those that can be, the first nine. */
+  const numberOf = $derived(
+    new Map(
+      rows
+        .filter((row) => row.origin)
+        .slice(0, 9)
+        .map((row, k) => [row, k + 1] as const),
+    ),
+  );
 </script>
 
 {#snippet said(row: Row)}
@@ -43,10 +65,16 @@
       <span class="reading">
         {#if row.kind === 'edition'}<span class="sr-only">{r.variant.edition}: </span>{/if}
         {#if onadopt && row.origin}
+          {#if numbered && numberOf.has(row)}<span class="number" aria-hidden="true"
+              >{numberOf.get(row)}</span
+            >{/if}
           <button
             type="button"
             class="take"
             title={adoptTitle}
+            aria-keyshortcuts={numbered && numberOf.has(row)
+              ? `Alt+${numberOf.get(row)}`
+              : undefined}
             onclick={(event) => {
               event.stopPropagation();
               onadopt(row.origin!);
@@ -109,9 +137,20 @@
   }
 
   .reading {
+    position: relative;
     min-width: 0;
     color: var(--color-ink);
     overflow-wrap: anywhere;
+  }
+
+  /* Before the words, in the space the page leaves there, so that no row moves when its numbers come. */
+  .number {
+    position: absolute;
+    inset-block-start: 0.15em;
+    inset-inline-end: calc(100% + 0.45em);
+    font-size: 0.92em;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-ink-soft);
   }
 
   .words {
