@@ -8,7 +8,7 @@
  * to be gone from the diplomatic one.
  * Screenshots go to SHOTS_DIR (or E2E_SHOTS) when one is set.
  */
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { SCHEME_PRESETS, fromText, newId, type Item, type Stream, type Token } from '@varians/core';
 import {
@@ -391,6 +391,74 @@ test.describe('deleting and pasting', () => {
     await page.keyboard.press('Control+z');
     await saved(page);
     expect(await stored(id)).toEqual({ written: 'παντας λυ, αλλ', read: 'πάντας Λυ, αλλ' });
+  });
+});
+
+test.describe('bringing a text in', () => {
+  const lines = (from: number, n: number) =>
+    Array.from({ length: n }, (_, i) => `στίχος μακρὸς ὁ ${from + i}`).join('\n');
+
+  async function openImport(page: Page): Promise<Locator> {
+    await page.getByRole('button', { name: w.tools.label, exact: true }).click();
+    await page.getByRole('menuitem', { name: w.tools.import }).click();
+    const dialog = page.getByRole('dialog', { name: w.importer.title });
+    await dialog.getByRole('tab', { name: w.importer.tabs.text }).click();
+    return dialog;
+  }
+
+  test('the lines are shown with the labels they will get, and the import leads to them', async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    const id = await transcript('Importare', { items: [] });
+    await open(page, id);
+    await goTo(page, '1v');
+
+    let dialog = await openImport(page);
+    const field = (label: string) => dialog.getByLabel(label).filter({ visible: true });
+    await expect(field(w.importer.placement)).toHaveValue('unplaced');
+    await expect(dialog.getByText(w.importer.placementHint)).toBeVisible();
+    await field(w.importer.text.text).fill(lines(1, 8));
+    await expect(dialog.getByText('8 lines', { exact: true })).toBeVisible();
+    await dialog
+      .getByLabel(w.workField.label, { exact: true })
+      .filter({ visible: true })
+      .selectOption({ label: w.workField.option(workTitle, null) });
+    // An empty transcript begins with the work.
+    await expect(field(w.importer.text.start)).toHaveValue('1');
+    await expect(dialog.getByText('8 lines, 1 to 8', { exact: true })).toBeVisible();
+    await shot(page, 'import-labels');
+    await dialog.getByRole('button', { name: w.importer.run, exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+
+    // Staging, with the image of the page one came from beside it, and that page proposed.
+    await expect(page.getByRole('button', { name: w.pages.choose })).toContainText(
+      w.pages.unplaced,
+    );
+    await expect(page.locator('.cm-line').first()).toHaveText('στίχος μακρὸς ὁ 1');
+    await expect(page.locator('.cm-content')).toBeFocused();
+    await page.keyboard.press('Shift+End');
+    await expect(page.getByRole('button', { name: w.move.to('1v'), exact: true })).toBeVisible();
+    await shot(page, 'import-staging');
+
+    // The next text goes on from there, whatever was typed last; what is there already is said.
+    dialog = await openImport(page);
+    await field(w.importer.text.text).fill(lines(9, 4));
+    await expect(field(w.importer.text.start)).toHaveValue('9');
+    await field(w.importer.text.start).fill('7');
+    await expect(dialog.getByText('4 lines, 7 to 10', { exact: true })).toBeVisible();
+    await expect(
+      dialog.getByText(w.importer.text.there([{ first: '7', last: '8' }]), { exact: true }),
+    ).toBeVisible();
+    await shot(page, 'import-there');
+    await dialog.getByRole('button', { name: w.importer.cancel, exact: true }).click();
+    dialog = await openImport(page);
+    await field(w.importer.text.text).fill(lines(9, 40));
+    await expect(field(w.importer.text.start)).toHaveValue('9');
+    await dialog.getByRole('button', { name: w.importer.run, exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator('.cm-line').filter({ hasText: 'ὁ 9' }).first()).toBeInViewport();
+    await expect(page.locator('.cm-segment-label').last()).toHaveText('48');
   });
 });
 

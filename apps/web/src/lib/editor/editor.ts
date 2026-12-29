@@ -759,7 +759,8 @@ export class VariansEditor implements EditorApi {
       top || anchor === 0
         ? EditorView.scrollIntoView(line.from, {
             y: 'start',
-            yMargin: top ? -top.above : this.view.documentPadding.top,
+            // The first line with all that is above it.
+            yMargin: top ? -top.above : this.view.documentPadding.top + this.view.defaultLineHeight,
           })
         : EditorView.scrollIntoView(anchor);
     this.view.dispatch({ selection: { anchor }, effects: scroll });

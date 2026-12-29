@@ -60,6 +60,20 @@
     api.scrollToToken(word);
   });
 
+  // After an import, the caret goes before the first of the words that came, with their lines in view.
+  $effect(() => {
+    const api = wb.api;
+    const word = wb.wordToShow;
+    if (!api || !word) return;
+    wb.wordToShow = null;
+    api.placeCaret(word);
+    api.scrollToToken(word);
+    // Once the window is gone, unless it has something more to say.
+    setTimeout(() => {
+      if (!importOpen) wb.api?.focus();
+    });
+  });
+
   let paneOpen = $state(true);
   // A witness with neither pages nor text opens on its pages: that is where its transcription begins.
   let sideTab = $state(

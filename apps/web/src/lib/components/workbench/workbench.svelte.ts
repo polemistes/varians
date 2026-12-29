@@ -55,6 +55,7 @@ import {
 } from '$lib/workbench/diacritics';
 import { DocumentSession, fetchTransport } from '$lib/editor/session';
 import type { FacsimileSource } from '$lib/facsimile/types';
+import { firstImported } from '$lib/workbench/importing';
 import { viewKey } from '$lib/workbench/keys';
 import { unmappedTokens, type ZoneLike } from '$lib/workbench/mapping';
 import {
@@ -260,6 +261,8 @@ export class Workbench {
   showUnmapped = $state(false);
   /** The thing in the text, no word, whose window is open; `fresh` for a note to be put in at the caret. */
   objectAsked = $state.raw<{ obj: Obj; fresh: boolean } | null>(null);
+  /** The word to put the caret before once the editor shows it: the first of a text just imported. */
+  wordToShow = $state<Id | null>(null);
   /** The selection toolbar asked to map the selected words: the facsimile takes the request once. */
   mapRequested = $state(false);
   /**
@@ -519,6 +522,8 @@ export class Workbench {
     this.saving = false;
     this.saveError = null;
     this.generation++;
+    // The editor shown goes with the text it showed; the one made in its place says when it is there.
+    this.api = null;
     this.start();
   }
 
@@ -1272,12 +1277,13 @@ export class Workbench {
     ];
     this.segments = result.segments;
     this.zones = {};
+    const first = firstImported(this.stream, result.outcome.content);
+    // The image beside the text now shown: in Staging, that of the page one came from.
+    const beside = this.pageId;
     this.replaceDocument(result.outcome);
-    // Stay where the text was shown when it is still there; else go where the text now is.
-    const current = this.requestedView;
-    this.requestedView =
-      current !== null && settleView(current, this.stream, this.pages) === current
-        ? current
-        : initialView(this.stream, this.pages);
+    if (!first) return;
+    if (first.view === UNPLACED) this.facsimileChoice = beside;
+    this.requestedView = first.view;
+    this.wordToShow = first.id;
   }
 }

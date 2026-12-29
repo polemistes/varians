@@ -51,6 +51,22 @@ export interface PlainTextImport {
   warnings: string[];
 }
 
+/** A line of a text of which every line is a segment, as it will be numbered. */
+export interface NumberedLine {
+  /** Its place in the text, from 0. Blank lines are not among the lines numbered, and count for their place. */
+  line: number;
+  text: string;
+  /** The label of the segment it begins; null where there is no first label, or none follows the label before. */
+  label: string | null;
+}
+
+export interface LineNumbering {
+  /** The label of the first line. */
+  startLabel?: string;
+  /** The label that follows a label; defaults to incrementing the last number or letter. */
+  nextLabel?: (label: string) => string | null;
+}
+
 /** A label: 1, 1.5, 3:16, 17a, 1094a1. */
 const LABEL = String.raw`\d+(?:[.:]\d+)*(?:[a-zA-Z]\d*)?`;
 const LINE_START = String.raw`^[ \t]*(${LABEL})[.)]?[ \t]+(?=\S)`;
@@ -149,6 +165,39 @@ function regularInterval(hits: { at: number; label: string }[]): number | null {
   return interval;
 }
 
+/**
+ * The label the first line of a text has by the numbers in its margin, counted
+ * back from the first of them; null where that is no number, or would come out
+ * before 1.
+ */
+export function startOfMargin(text: string, pattern: NumberingPattern): string | null {
+  const regex = new RegExp(pattern.regex, 'u');
+  const content = splitLines(text).filter((line) => line.trim() !== '');
+  for (const [before, line] of content.entries()) {
+    const label = labelOf(regex.exec(line));
+    if (label === null) continue;
+    const start = /^\d+$/u.test(label) ? Number(label) - before : 0;
+    return start >= 1 ? String(start) : null;
+  }
+  return null;
+}
+
+/**
+ * The lines of a text of which every line is a segment, each with its label:
+ * what the import makes of them, for whoever is to see it before it is made.
+ */
+export function numberLines(text: string, options: LineNumbering = {}): NumberedLine[] {
+  const next = options.nextLabel ?? nextValue;
+  let label: string | null = null;
+  let begun = false;
+  return splitLines(text).flatMap((line, index) => {
+    if (line.trim() === '') return [];
+    label = begun ? (label === null ? null : next(label)) : (options.startLabel ?? null);
+    begun = true;
+    return [{ line: index, text: line.trim(), label }];
+  });
+}
+
 /** A place in the cleaned text where a label's stretch begins. */
 interface Place {
   line: number;
@@ -167,7 +216,7 @@ export function importPlainText(text: string, options: PlainTextOptions = {}): P
   if (pattern) {
     const regex = compile(pattern, warnings);
     if (pattern.kind === 'every-line') {
-      places = everyLine(lines, options.startLabel, next, warnings);
+      places = everyLine(numberLines(text, options), warnings);
     } else if (regex && pattern.kind === 'margin-every-n') {
       ({ cleaned, places } = marginEveryN(lines, regex, options.startLabel, next, warnings));
     } else if (regex && pattern.kind === 'bracketed') {
@@ -287,29 +336,16 @@ function marginEveryN(
   return { cleaned, places };
 }
 
-function everyLine(
-  lines: string[],
-  startLabel: string | undefined,
-  next: (label: string) => string | null,
-  warnings: string[],
-): Place[] {
-  if (startLabel === undefined) {
+function everyLine(numbered: NumberedLine[], warnings: string[]): Place[] {
+  if (numbered[0]?.label === null) {
     warnings.push('Numbering every line needs a start label.');
     return [];
   }
-  const places: Place[] = [];
-  let current: string | null = null;
-  for (let index = 0; index < lines.length; index++) {
-    if (lines[index]!.trim() === '') continue;
-    current = current === null ? startLabel : next(current);
-    if (current === null) {
-      warnings.push(
-        `No label follows ${places[places.length - 1]?.label ?? startLabel}; the remaining lines are unlabelled.`,
-      );
-      break;
-    }
-    places.push({ line: index, column: 0, label: current });
-  }
+  const places = numbered.flatMap(({ line, label }) =>
+    label === null ? [] : [{ line, column: 0, label }],
+  );
+  if (places.length < numbered.length)
+    warnings.push(`No label follows ${places.at(-1)!.label}; the remaining lines are unlabelled.`);
   return places;
 }
 

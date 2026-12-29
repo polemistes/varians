@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { sequentialIds } from '../ids.ts';
 import { toText } from '../stream/text.ts';
-import { detectNumbering, importPlainText } from './plaintext.ts';
+import { detectNumbering, importPlainText, numberLines, startOfMargin } from './plaintext.ts';
 
 const prose =
   '1 Ἐπειδὴ πάντες ἄνθρωποι τοῦ εἰδέναι ὀρέγονται φύσει.\n' +
@@ -244,5 +244,51 @@ describe('importPlainText', () => {
     });
     expect(result.warnings[0]).toMatch(/not a valid regular expression/u);
     expect(toText(result.stream)).toBe('1 a');
+  });
+});
+
+describe('numberLines', () => {
+  it('gives every line that is not blank the next label', () => {
+    expect(numberLines('α\n\n β \r\nγ', { startLabel: '61' })).toEqual([
+      { line: 0, text: 'α', label: '61' },
+      { line: 2, text: 'β', label: '62' },
+      { line: 3, text: 'γ', label: '63' },
+    ]);
+  });
+
+  it('gives none without a first label, nor after the last there is', () => {
+    expect(numberLines('α\nβ').map((l) => l.label)).toEqual([null, null]);
+    expect(numberLines('α\nβ\nγ', { startLabel: 'y' }).map((l) => l.label)).toEqual([
+      'y',
+      'z',
+      null,
+    ]);
+  });
+
+  it('is what the import makes', () => {
+    const text = verse.join('\n');
+    const every = detectNumbering(text)[0];
+    const made = importPlainText(text, { pattern: every, startLabel: '2.8' });
+    expect(made.segmentStarts.map((x) => x.label)).toEqual(
+      numberLines(text, { startLabel: '2.8' }).map((l) => l.label),
+    );
+  });
+});
+
+describe('startOfMargin', () => {
+  const margin = (first: number) => {
+    const text = verse.map((line, i) => ((i + 1) % 5 === 0 ? `${line} ${i + first}` : line));
+    return { text: text.join('\n'), pattern: detectNumbering(text.join('\n'))[0]! };
+  };
+
+  it('counts back from the first number in the margin', () => {
+    const { text, pattern } = margin(101);
+    expect(pattern.kind).toBe('margin-every-n');
+    expect(startOfMargin(text, pattern)).toBe('101');
+  });
+
+  it('has none where the count would begin before 1', () => {
+    const { text, pattern } = margin(-2);
+    expect(startOfMargin(text, pattern)).toBeNull();
   });
 });

@@ -7,8 +7,14 @@
    */
   import type { SubmitFunction } from '@sveltejs/kit';
   import { enhance } from '$app/forms';
-  import { detectNumbering } from '@varians/core';
-  import { untrack } from 'svelte';
+  import {
+    detectNumbering,
+    nextLabel,
+    numberLines,
+    parseLabel,
+    startOfMargin,
+  } from '@varians/core';
+  import { labelsThere, proposeFirstLabel } from '$lib/workbench/importing';
   import { UNPLACED } from '$lib/workbench/pages';
   import {
     Button,
@@ -50,8 +56,8 @@
 
   let tab = $state('tei');
   let replace = $state(false);
-  /** Where text without pages of its own goes: Staging, or the page shown. */
-  let placement = $state<string>(untrack(() => (wb.onPage && wb.page ? wb.page : UNPLACED)));
+  /** Where text without pages of its own goes: Staging, to be moved to its pages from there, or the page shown. */
+  let placement = $state<string>(UNPLACED);
   const placements = $derived([
     { value: UNPLACED, label: t.importer.placementUnplaced },
     ...(wb.onPage && wb.page
@@ -104,6 +110,7 @@
   $effect(() => {
     if (!open) return;
     workId = wb.workId ?? wb.works[0]?.id ?? '';
+    placement = UNPLACED;
     error = null;
     done = null;
     busy = false;
@@ -114,6 +121,45 @@
     if (pattern && !patterns.some((p) => p.kind === pattern)) pattern = patterns[0]?.kind ?? '';
     else if (!pattern && patterns.length) pattern = patterns[0]!.kind;
   });
+
+  const scheme = $derived(wb.schemeOf(workId));
+
+  /** The first label proposed: by the numbers in the margin where there are any, else by what is in the transcript. */
+  const proposed = $derived.by(() => {
+    const margin = patterns.find((p) => p.kind === 'margin-every-n');
+    if (pattern === 'margin-every-n' && margin) return startOfMargin(text, margin) ?? '';
+    return proposeFirstLabel(
+      wb.stream,
+      { place: placement, replace, pageOrder: wb.pageOrder },
+      workId,
+      wb.segments,
+      scheme,
+    );
+  });
+
+  // It is proposed anew when the window opens and when where the text goes is changed, whatever was typed before.
+  $effect(() => {
+    void placement;
+    void replace;
+    void workId;
+    void pattern;
+    if (open) startLabel = proposed;
+  });
+
+  /** The lines as the import will number them; without labels where no work, or no label of the work, is given. */
+  const numbered = $derived.by(() => {
+    if (pattern !== 'every-line') return [];
+    const given = startLabel.trim();
+    const start = scheme && parseLabel(scheme, given) ? given : undefined;
+    return numberLines(text, {
+      ...(start === undefined ? {} : { startLabel: start }),
+      nextLabel: (label) => (scheme ? nextLabel(scheme, label) : null),
+    });
+  });
+  const labels = $derived(numbered.flatMap((line) => (line.label === null ? [] : [line.label])));
+  const there = $derived(
+    replace || !workId ? [] : labelsThere(labels, wb.stream, workId, wb.segments),
+  );
 
   // A new source needs a new reading.
   $effect(() => {
@@ -231,7 +277,11 @@
   {#if wb.pages.length > 0 && tab !== 'layout'}
     <Field
       label={t.importer.placement}
-      hint={tab === 'tei' && teiAs === 'transcript' ? t.importer.placementTei : undefined}
+      hint={tab === 'tei' && teiAs === 'transcript'
+        ? t.importer.placementTei
+        : placement === UNPLACED
+          ? t.importer.placementHint
+          : undefined}
     >
       {#snippet children(control)}
         <Select {...control} bind:value={placement} options={placements} />
@@ -418,10 +468,17 @@
             <label class="flex items-baseline gap-2 text-sm">
               <input type="radio" name="pattern" value={option.kind} bind:group={pattern} />
               <span>{t.importer.text.kinds[option.kind] ?? option.kind}</span>
-              <span class="text-xs text-ink-soft"
-                >{t.importer.text.matches(option.matches, option.sample)}</span
-              >
+              <span class="text-xs text-ink-soft">
+                {#if option.kind === 'every-line' && pattern === 'every-line'}
+                  {t.importer.text.lines(numbered.length, labels)}
+                {:else}
+                  {t.importer.text.matches(option.matches, option.sample)}
+                {/if}
+              </span>
             </label>
+            {#if option.kind === 'every-line' && there.length}
+              <p class="pl-6 text-xs text-warning" role="status">{t.importer.text.there(there)}</p>
+            {/if}
           {/each}
         </fieldset>
         {#if pattern === 'every-line' || pattern === 'margin-every-n'}

@@ -6,6 +6,17 @@
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
 
+/** Words in a row: a; a and b; a, b and c. */
+const listed = (words: string[]) =>
+  words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`;
+
+/** How many there are of what is numbered, and with which labels, where they get any. */
+const numbered = (count: string, n: number, labels: string[]) => {
+  if (labels.length === 0) return count;
+  const which = labels.length === 1 ? labels[0]! : `${labels[0]} to ${labels.at(-1)}`;
+  return `${count}, ${which}${labels.length < n ? `; ${n - labels.length} without a label` : ''}`;
+};
+
 export const workbench = {
   title: (siglum: string, witness: string, name: string) => `${siglum} · ${witness} · ${name}`,
   backToWitness: (witness: string) => `Back to ${witness}`,
@@ -471,6 +482,7 @@ export const workbench = {
     placement: 'Place',
     placementUnplaced: 'Staging',
     placementPage: (label: string) => `On ${label}`,
+    placementHint: 'The text is moved to its pages from there.',
     placementTei:
       'The text of page breaks that name pages of the witness goes to those pages; the rest goes here.',
     source: 'Source of the Transcript (optional)',
@@ -516,6 +528,17 @@ export const workbench = {
         'margin-every-n': 'Numbers in the margin every few lines',
       } as Record<string, string>,
       matches: (n: number, sample: string) => `${plural(n, 'match', 'matches')}, first ${sample}`,
+      /** The lines that each are a segment, with the labels they will get. */
+      lines: (n: number, labels: string[]) => numbered(plural(n, 'line', 'lines'), n, labels),
+      /** Those of the labels that the transcript has already. */
+      there: (runs: { first: string; last: string }[]) => {
+        const shown = runs
+          .slice(0, 5)
+          .map(({ first, last }) => (first === last ? first : `${first} to ${last}`));
+        if (runs.length > 5) shown.push('others');
+        const one = runs.length === 1 && runs[0]!.first === runs[0]!.last;
+        return `${listed(shown)} ${one ? 'is' : 'are'} in this transcript already.`;
+      },
       start: 'First Label',
       startHint:
         'The label of the first line, for numbering every line or the lines before the first number.',
