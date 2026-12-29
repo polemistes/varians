@@ -4,7 +4,7 @@
    * record. Importing text into the transcript, numbering lines from the
    * caret, and Language…, for the selected words or else every word of the
    * transcript, which are there for the whole text as well; and, on a page,
-   * normalizing the diacritics of the words from the analyser, removing one
+   * joining the last word of the caret's line with the next line; normalizing the diacritics of the words from the analyser, removing one
    * kind of mark from the diplomatic text, and lower or upper case. Those
    * act on the selected words, else on the page shown, and only when
    * chosen; each is one change, undone like typing.
@@ -97,6 +97,11 @@
         >{editor.language.item}</DropdownMenu.Item
       >
       {#if onPage}
+        <DropdownMenu.Separator class="my-1 h-px bg-line" />
+        <DropdownMenu.Item class={itemClass} onSelect={() => wb.api?.setJoinAtCaret()}>
+          <span>{t.join}</span>
+          <span class="text-xs text-ink-muted">{t.joinHint}</span>
+        </DropdownMenu.Item>
         <DropdownMenu.Separator class="my-1 h-px bg-line" />
         <p class="px-2 py-1 text-xs text-ink-muted">{scope}</p>
         <DropdownMenu.Separator class="my-1 h-px bg-line" />

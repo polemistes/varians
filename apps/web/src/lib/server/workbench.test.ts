@@ -397,6 +397,23 @@ describe('imports', () => {
     );
   });
 
+  it('imports a verse that runs over several lines as one line and one segment', async () => {
+    const text =
+      'χαῖρʼ ὦ Καλονίκη.\nκαὶ σύ γʼ ὦ Λυσιστράτη.\nτί συντετάραξαι; μὴ σκυθρώπαζʼ ὦ τέκνον.';
+    const out = await importPlainTextInto(db, target(await version(), true), {
+      text,
+      pattern: detectNumbering(text).find((p) => p.kind === 'every-line')!,
+      startLabel: '1.6',
+      workId: ids.work,
+      continuing: [1],
+    });
+    expect(out.segments).toBe(2);
+    expect(toText(out.content).split('\n')).toEqual([
+      'χαῖρʼ ὦ Καλονίκη. καὶ σύ γʼ ὦ Λυσιστράτη.',
+      'τί συντετάραξαι; μὴ σκυθρώπαζʼ ὦ τέκνον.',
+    ]);
+  });
+
   it('gives the words the language the file declares where they stand, and leaves them without one where it declares none', async () => {
     const plain = await importPlainTextInto(db, target(await version()), {
       text: 'arma virumque',

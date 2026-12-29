@@ -16,6 +16,7 @@ import {
   type Stream,
   type Token,
 } from '../stream/items.ts';
+import { correctionPairs, correctionSide } from '../stream/correction.ts';
 import { variantGroup, variantMark } from '../stream/words.ts';
 import { languagesOf, ownLanguage } from '../stream/languages.ts';
 import {
@@ -492,6 +493,7 @@ function body(input: TranscriptionExport, textLang: string | undefined): string 
     }
     return written;
   };
+  const corrections = correctionsWritten(items, write);
   items.forEach((item, index) => {
     if (item.kind === 'break') {
       if (item.type === 'paragraph') {
@@ -504,18 +506,26 @@ function body(input: TranscriptionExport, textLang: string | undefined): string 
       separator = '';
       return;
     }
+    const correction = corrections.get(index);
+    // A variant over the whole of a correction stands around it, one within it inside.
+    const variant = variantEdges(items, index);
+    const outside = correction !== undefined && correction.variantOutside;
+    const lemma = variant.opens ? '<app><lem>' : '';
+    if (correction?.opens) {
+      out += separator + (outside ? lemma : '') + correction.opens;
+      separator = '';
+    }
     const milestone = milestones(item, index);
     if (milestone !== '') {
       out += separator + milestone;
       separator = '';
     }
     if (item.kind === 'token') {
-      const variant = variantEdges(items, index);
       // A word in several tokens says of each which part of the word it is.
       const part = open ? (item.joinNext ? 'M' : 'F') : item.joinNext ? 'I' : undefined;
-      out += separator + (variant.opens ? '<app><lem>' : '');
+      out += separator + (outside ? '' : lemma);
       out += tokenXml(
-        item,
+        correction ? { ...item, marks: correction.marks } : item,
         words,
         regularizations,
         zonesByToken.get(item.id) ?? [],
@@ -523,7 +533,8 @@ function body(input: TranscriptionExport, textLang: string | undefined): string 
         part,
         ownLanguage(item.lang, textLang),
       );
-      if (variant.closes) out += `</lem>${readingXml(variant.closes, write)}</app>`;
+      const reading = variant.closes ? `</lem>${readingXml(variant.closes, write)}</app>` : '';
+      out += outside ? (correction.closes ?? '') + reading : reading + (correction?.closes ?? '');
       separator = item.joinNext ? '' : ' ';
       open = item.joinNext === true;
     } else {
@@ -566,6 +577,85 @@ function breakXml(brk: Break, joined: boolean, pages: ReadonlyMap<string, Export
       return elementXml('pb', attrs);
     }
   }
+}
+
+/** What a token of a correction of words is written with, besides itself. */
+interface CorrectionXml {
+  /** Its marks without those that `<subst>`, `<del>` and `<add>` around it say. */
+  marks: Mark[];
+  /** The elements that open before it, and those that close after it. */
+  opens?: string;
+  closes?: string;
+  /** A variant noted over the whole correction stands around `<subst>`. */
+  variantOutside: boolean;
+}
+
+/**
+ * The corrections of words, by the index of each of their tokens: one
+ * `<subst>` around the words deleted and those added for them, words that
+ * follow one another with the same hand and stage in one `<del>` or `<add>`.
+ * Where a variant begins or ends within one of these, its element would cross
+ * theirs: such a correction is not here, and is said on each word by itself. A
+ * word tied to none is here as one that is only deleted or added.
+ */
+function correctionsWritten(
+  items: readonly Item[],
+  options: MarkWriteOptions,
+): Map<number, CorrectionXml> {
+  const out = new Map<number, CorrectionXml>();
+  const pairs = correctionPairs(items);
+  items.forEach((item, i) => {
+    if (item.kind !== 'token' || !correctionSide(item)) return;
+    if (pairs.some((pair) => i >= pair.from && i < pair.to)) return;
+    out.set(i, { marks: item.marks!.filter((m) => m.kind !== 'subst'), variantOutside: false });
+  });
+  for (const pair of pairs) {
+    // Letters that go on within a line are read as one word with what the elements hold.
+    const [before, after] = [items[pair.from - 1], items[pair.to]];
+    if (before?.kind === 'token' && before.joinNext) continue;
+    if (after?.kind === 'token' && (items[pair.to - 1] as Token).joinNext) continue;
+    const groups: { from: number; to: number; open: string; close: string }[] = [];
+    for (let i = pair.from; i < pair.to; i++) {
+      const item = items[i]!;
+      const side = item.kind === 'token' ? correctionSide(item) : null;
+      if (item.kind !== 'token' || !side) continue;
+      const mark = item.marks!.find((m) => m.kind === side)!;
+      const open = openTag(mark, options);
+      const last = groups.at(-1);
+      if (last?.open === open) last.to = i;
+      else groups.push({ from: i, to: i, open, close: closeTag(mark, options) });
+    }
+    const [first, last] = [groups[0]!.from, groups.at(-1)!.to];
+    const edges = (from: number, to: number, edge: 'opens' | 'closes'): number[] => {
+      const at: number[] = [];
+      for (let i = from; i <= to; i++) if (variantEdges(items, i)[edge]) at.push(i);
+      return at;
+    };
+    const variants = items.slice(first, last + 1).some((i) => i.kind === 'token' && variantMark(i));
+    const begin = edges(first, last, 'opens');
+    const end = edges(first, last, 'closes');
+    // Over the whole of it: no edge within but at its own.
+    const variantOutside =
+      variants && begin.every((i) => i === first) && end.every((i) => i === last);
+    const within = groups.every(
+      ({ from, to }) => edges(from, to, 'opens').length === edges(from, to, 'closes').length,
+    );
+    if (!variantOutside && !within) continue;
+    groups.forEach(({ from, to, open, close }, k) => {
+      for (let i = from; i <= to; i++) {
+        const item = items[i]!;
+        if (item.kind !== 'token') continue;
+        const side = correctionSide(item);
+        out.set(i, {
+          marks: item.marks!.filter((m) => m.kind !== side && m.kind !== 'subst'),
+          variantOutside,
+          ...(i === from ? { opens: (k === 0 ? '<subst>' : '') + open } : {}),
+          ...(i === to ? { closes: close + (k === groups.length - 1 ? '</subst>' : '') } : {}),
+        });
+      }
+    });
+  }
+  return out;
 }
 
 /**

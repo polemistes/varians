@@ -313,6 +313,8 @@ export const actions: Actions = {
           workId,
           paragraphs: flag(form, 'paragraphs'),
           hyphenJoins: flag(form, 'hyphenJoins'),
+          // The lines that go on with the one above, by their places in the text.
+          continuing: text(form, 'continuing').split(' ').filter(Boolean).map(Number),
           ...(startLabel ? { startLabel } : {}),
         }),
       false,

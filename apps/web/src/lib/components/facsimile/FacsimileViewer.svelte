@@ -5,8 +5,9 @@
    * and go out the same way; the `zones` prop is the record, the overlay
    * follows it. Everything the owner needs to drive the view is handed over
    * through `onviewready` and to the children snippet as a FacsimileApi.
+   * An image is opened where the one before it stood (lib/facsimile/place.ts).
    */
-  import { onMount, type Snippet } from 'svelte';
+  import { onMount, untrack, type Snippet } from 'svelte';
   import type OpenSeadragon from 'openseadragon';
   import type {
     AnnotationState,
@@ -33,6 +34,7 @@
     zoneToAnnotation,
   } from '$lib/facsimile/geometry';
   import { DEFAULT_COLORS, resolveToken } from '$lib/facsimile/color';
+  import { imagePlaceMemory, placeFor, placeOf, type PlaceMemory } from '$lib/facsimile/place';
 
   interface Labels {
     zoomIn: string;
@@ -66,6 +68,8 @@
      */
     outlines?: boolean;
     labels?: Partial<Labels>;
+    /** Where the place of the image is kept; by default with the screen the viewer stands in. */
+    places?: PlaceMemory;
     class?: string;
     onzonecreate?: (geometry: ZoneGeometry) => void;
     onzonechange?: (id: string, geometry: ZoneGeometry) => void;
@@ -88,6 +92,7 @@
     editable = false,
     outlines = false,
     labels: labelOverrides,
+    places: ownPlaces,
     class: className = '',
     onzonecreate,
     onzonechange,
@@ -99,6 +104,7 @@
   }: Props = $props();
 
   const labels = $derived({ ...DEFAULT_LABELS, ...labelOverrides });
+  const places = untrack(() => ownPlaces) ?? imagePlaceMemory();
 
   let root = $state<HTMLDivElement>();
   let stage = $state<HTMLDivElement>();
@@ -313,11 +319,28 @@
     }
   }
 
+  /** Remember where the image now open stands. */
+  function keepPlace() {
+    if (!viewer || !api) return;
+    const { width, height } = api.imageSize;
+    const place = placeOf(viewer.viewport.getBounds(), height / width);
+    if (place.width > 0) places.set({ image: openedKey, ...place });
+  }
+
+  /** Bring the image just opened, which the viewer shows whole, to where it is to stand. */
+  function takePlace(v: OpenSeadragon.Viewer, osd: typeof OpenSeadragon) {
+    const place = placeFor(openedKey, places.get());
+    if (!place) return;
+    const height = place.width / v.viewport.getAspectRatio();
+    v.viewport.fitBounds(new osd.Rect(place.left, place.top, place.width, height), true);
+  }
+
   function handleOpen() {
     if (!viewer || !OSD) return;
     const item = viewer.world.getItemAt(0);
     if (!item) return;
     const size = item.getContentSize();
+    takePlace(viewer, OSD);
     const next = createApi(viewer, OSD, { width: size.x, height: size.y });
     api = next;
     syncZones();
@@ -396,6 +419,7 @@
       });
       viewer = v;
       v.addHandler('open', handleOpen);
+      v.addHandler('animation-finish', keepPlace);
       v.addHandler('open-failed', (event) => {
         console.warn('Facsimile: the image could not be opened', event);
       });
@@ -432,6 +456,7 @@
 
     return () => {
       disposed = true;
+      keepPlace();
       api = null;
       unsubscribeSelection?.();
       unsubscribeSelection = null;
@@ -446,6 +471,7 @@
   $effect(() => {
     const key = sourceKey(source);
     if (viewer && key !== openedKey) {
+      untrack(keepPlace);
       openedKey = key;
       api = null;
       viewer.open({ tileSource: tileSourceFor(source) });

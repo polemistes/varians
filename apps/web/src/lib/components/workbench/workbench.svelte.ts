@@ -21,6 +21,7 @@ import {
   isBreak,
   isToken,
   isUnassigned,
+  newId,
   NormalizationMemory,
   proposeNorms,
   type Id,
@@ -37,6 +38,13 @@ import {
 } from '@varians/core';
 import { DEFAULT_MAX_UPLOAD_BYTES } from '$lib/components/pages/files';
 import type { PageView, WitnessPagesData } from '$lib/components/pages/types';
+import { abbreviationOp, noAbbreviationOp, type Abbreviation } from '$lib/editor/abbreviation';
+import {
+  correctionOf,
+  correctionOps,
+  type CorrectedWords,
+  type CorrectionWords,
+} from '$lib/editor/correction';
 import type { CutRecord, EditorApi } from '$lib/editor/editor';
 import { EditorLanguage } from '$lib/components/editor/language.svelte';
 import { pageView } from '$lib/editor/page';
@@ -55,6 +63,8 @@ import {
 } from '$lib/workbench/diacritics';
 import { DocumentSession, fetchTransport } from '$lib/editor/session';
 import type { FacsimileSource } from '$lib/facsimile/types';
+import { firstImported } from '$lib/workbench/importing';
+import { viewKey } from '$lib/workbench/keys';
 import { unmappedTokens, type ZoneLike } from '$lib/workbench/mapping';
 import {
   autoConfirmOps,
@@ -62,6 +72,7 @@ import {
   distinctPairs,
   typedReadForms,
   uncheckedIn,
+  wordsGone,
   type FormPair,
 } from '$lib/workbench/normalization';
 import {
@@ -156,9 +167,6 @@ export type Form = 'written' | 'read';
 
 /** How long after the last keystroke the workbench does its own follow-up (memory, check marks). */
 const IDLE_MS = 1500;
-
-/** Where the browser remembers the view last shown of a transcript (C2). */
-export const viewKey = (id: string) => `varians.workbench.view.${id}`;
 
 /** What a cut took, kept so that pasting it again moves the words instead of making new ones (C6). */
 interface CutWords {
@@ -261,6 +269,8 @@ export class Workbench {
   showUnmapped = $state(false);
   /** The thing in the text, no word, whose window is open; `fresh` for a note to be put in at the caret. */
   objectAsked = $state.raw<{ obj: Obj; fresh: boolean } | null>(null);
+  /** The word to put the caret before once the editor shows it: the first of a text just imported. */
+  wordToShow = $state<Id | null>(null);
   /** The selection toolbar asked to map the selected words: the facsimile takes the request once. */
   mapRequested = $state(false);
   /**
@@ -520,6 +530,8 @@ export class Workbench {
     this.saving = false;
     this.saveError = null;
     this.generation++;
+    // The editor shown goes with the text it showed; the one made in its place says when it is there.
+    this.api = null;
     this.start();
   }
 
@@ -553,9 +565,15 @@ export class Workbench {
 
   /** The editor made an edit: `next` is the stream after it. */
   editorOps(ops: Op[], next: Stream): void {
+    const before = this.stream;
     this.stream = next;
     this.session?.apply(ops, next);
     if (!this.canEdit) return;
+    // A word has two forms and is deleted in both: the one that is out of sight is told of.
+    if (this.keepsWrittenForm && this.editorForm === 'read') {
+      const gone = wordsGone(before, ops, next);
+      if (gone.length) this.say(t.form.deleted(gone));
+    }
     // Read forms typed in the read view are remembered once the word is left.
     if (this.keepsWrittenForm && this.editorForm === 'read') {
       for (const { tokenId, pair } of typedReadForms(ops, next)) {
@@ -898,6 +916,71 @@ export class Workbench {
     return this.editorForm === 'written' ? word.form : word.norm;
   }
 
+  // Corrections
+
+  /** The hand named last in this visit for a correction, with which the next begins. */
+  lastHand = $state('');
+
+  /** What the selected words carry as a correction, or the words themselves for one to be made. */
+  correctionAtSelection(): CorrectedWords | null {
+    const ids = wholeWords(this.stream, this.api?.selectedTokens() ?? []);
+    return correctionOf(this.stream, this.editorForm, ids);
+  }
+
+  /**
+   * Make the correction the window gives, on the words it was opened for, as
+   * one step the undo takes back. The words put in stand where the others of
+   * the correction stand on the image. Letters marked by themselves are only
+   * given the hand and stage where the words stay as they are.
+   */
+  saveCorrection(found: CorrectedWords, given: CorrectionWords): void {
+    const api = this.api;
+    if (!api || !this.canEdit) return;
+    this.lastHand = given.hand ?? '';
+    if (given.first === given.second) {
+      api.setCorrection({ hand: given.hand, seq: given.seq });
+      return;
+    }
+    const words = [...found.plain, ...found.deleted, ...found.added].map((token) => token.id);
+    // The text may have changed under the window.
+    const now = correctionOf(this.stream, this.editorForm, words);
+    if (!now) return;
+    const { ops, made, last } = correctionOps(this.stream, this.editorForm, now, given, newId);
+    if (!api.applyWhole(ops)) return;
+    api.placeCaret(last, 'end');
+    const page = pageOf(this.stream, last);
+    if (made.length && page && page !== UNPLACED) void this.boxesToo(page, words, made);
+  }
+
+  /** The word that Abbreviation… is for: the one selected, else the one at the caret; only where a diplomatic form is kept. */
+  abbreviationTarget(): Token | null {
+    if (!this.keepsWrittenForm || !this.api) return null;
+    const ids = this.api.selectedTokens();
+    const id = ids.length === 0 ? this.api.tokenAtCaret() : ids.length === 1 ? ids[0]! : null;
+    return (id && this.token(id)) || null;
+  }
+
+  /** What the word is written as and stands for, its two forms from now on; remembered for the next that is written so. */
+  saveAbbreviation(id: Id, given: Abbreviation): void {
+    const token = this.token(id);
+    if (!token || !this.api?.applyWhole([abbreviationOp(token, given)])) return;
+    if (given.written) this.remember([{ form: given.written, norm: given.standsFor }]);
+    this.api.placeCaret(id, 'end');
+  }
+
+  removeAbbreviation(id: Id): void {
+    const token = this.token(id);
+    if (token) this.api?.applyFields([noAbbreviationOp(token)]);
+  }
+
+  /** The boxes that words of a page have are those of these other words as well. */
+  private async boxesToo(pageId: string, words: Id[], others: Id[]): Promise<void> {
+    await this.loadZones(pageId);
+    for (const zone of this.zones[pageId] ?? [])
+      if (zone.tokenIds.some((id) => words.includes(id)))
+        await this.updateZoneTokens(pageId, zone.id, [...zone.tokenIds, ...others]);
+  }
+
   // Moving text (C5, C6)
 
   /** The run of items the selection takes: its words whole, with what stands between the first and the last. */
@@ -1023,6 +1106,8 @@ export class Workbench {
     };
     ops.push(...repairSegmentStartsFrom([this.stream, reference], placed));
     if (!api.applyWhole(ops)) return false;
+    // One goes on after what was pasted, as after any other text.
+    api.placeCaret(items.at(-1)!.id, 'end');
     const to = pageOf(this.stream, cut.items[0]!.id);
     if (cut.page && cut.page !== UNPLACED && cut.page !== to)
       void this.detachZones(
@@ -1265,12 +1350,13 @@ export class Workbench {
     ];
     this.segments = result.segments;
     this.zones = {};
+    const first = firstImported(this.stream, result.outcome.content);
+    // The image beside the text now shown: in Staging, that of the page one came from.
+    const beside = this.pageId;
     this.replaceDocument(result.outcome);
-    // Stay where the text was shown when it is still there; else go where the text now is.
-    const current = this.requestedView;
-    this.requestedView =
-      current !== null && settleView(current, this.stream, this.pages) === current
-        ? current
-        : initialView(this.stream, this.pages);
+    if (!first) return;
+    if (first.view === UNPLACED) this.facsimileChoice = beside;
+    this.requestedView = first.view;
+    this.wordToShow = first.id;
   }
 }

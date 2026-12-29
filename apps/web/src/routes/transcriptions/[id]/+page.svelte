@@ -3,16 +3,18 @@
    * The transcription workbench: the text one page at
    * a time with its segment gutter and the bar above it, the facsimile or
    * the other form or the history or the pages beside it, on the side the
-   * editor chooses, the toolbar under a selection, and the status line.
+   * editor chooses, the row of commands over a selection, and the status line.
    * Edits are saved by the workbench's session as they are made.
    */
   import { onMount, tick as nextTick, untrack } from 'svelte';
-  import { beforeNavigate, replaceState } from '$app/navigation';
+  import { beforeNavigate } from '$app/navigation';
   import { startPlace, type Id, type Token } from '@varians/core';
+  import { dropParams } from '$lib/address';
   import TextEditor from '$lib/components/editor/TextEditor.svelte';
   import ObjectWindow from '$lib/components/editor/ObjectWindow.svelte';
   import { Splitter } from '$lib/components/ui';
   import { PaneSize } from '$lib/layout/pane-size.svelte';
+  import AbbreviationDialog from '$lib/components/workbench/AbbreviationDialog.svelte';
   import AlikeDialog from '$lib/components/workbench/AlikeDialog.svelte';
   import ConflictNotice from '$lib/components/workbench/ConflictNotice.svelte';
   import CopyDialog from '$lib/components/registry/CopyDialog.svelte';
@@ -33,8 +35,12 @@
   import { pageOf, UNPLACED, WHOLE } from '$lib/workbench/pages';
   import { selectedLines } from '$lib/workbench/numbering';
   import { Workbench, type AlikeWords } from '$lib/components/workbench/workbench.svelte';
+  import { keepImagePlace } from '$lib/facsimile/place';
+  import { imageKey } from '$lib/workbench/keys';
   import { uncheckedIn } from '$lib/workbench/normalization';
-  import type { CorrectionAttrs, CorrectionFound, VariantAttrs } from '$lib/editor/marks';
+  import { abbreviationOf, type Abbreviation } from '$lib/editor/abbreviation';
+  import type { CorrectedWords, CorrectionWords } from '$lib/editor/correction';
+  import type { VariantAttrs } from '$lib/editor/marks';
   import { handLabel } from '$lib/workbench/hands';
   import { workbench as t } from '$lib/strings/workbench';
   import type { PageProps } from './$types';
@@ -43,6 +49,7 @@
 
   // One workbench for the page's life: later loads (none are asked for) would not replace the text being edited.
   const wb = untrack(() => new Workbench(data));
+  keepImagePlace(imageKey(wb.id));
 
   // An address of a word (/id/<token>) arrives with ?word=<id>: once the editor is there, the word is selected and in view.
   let wordShown = false;
@@ -54,6 +61,20 @@
     if (!word || !wb.stream.items.some((i) => i.id === word)) return;
     api.selectTokens(word, word);
     api.scrollToToken(word);
+  });
+
+  // After an import, the caret goes before the first of the words that came, with their lines in view.
+  $effect(() => {
+    const api = wb.api;
+    const word = wb.wordToShow;
+    if (!api || !word) return;
+    wb.wordToShow = null;
+    api.placeCaret(word);
+    api.scrollToToken(word);
+    // Once the window is gone, unless it has something more to say.
+    setTimeout(() => {
+      if (!importOpen) wb.api?.focus();
+    });
   });
 
   let paneOpen = $state(true);
@@ -72,8 +93,11 @@
   let variantOpen = $state(false);
   let variantWords = $state('');
   let variantInitial = $state<VariantAttrs | null>(null);
+  let variantNoted = $state(false);
+  let abbreviationOpen = $state(false);
+  let abbreviation = $state.raw<(Abbreviation & { id: Id; noted: boolean }) | null>(null);
   let correctionOpen = $state(false);
-  let correctionInitial = $state<CorrectionFound | null>(null);
+  let correctionInitial = $state.raw<CorrectedWords | null>(null);
 
   /** The name of a hand as the marks record it, for the editor's tooltips. */
   const nameHand = (value: string) =>
@@ -99,15 +123,13 @@
 
   // A list's Settings… and Make a Copy… lead here with the window to open (?settings=1, ?copy=1).
   onMount(() => {
-    const url = new URL(location.href);
-    const settings = url.searchParams.get('settings') === '1';
-    const copy = url.searchParams.get('copy') === '1';
+    const asked = new URL(location.href).searchParams;
+    const settings = asked.get('settings') === '1';
+    const copy = asked.get('copy') === '1';
     if (!settings && !copy) return;
     if (settings && wb.canEdit) settingsOpen = true;
     else if (copy && data.user) copyOpen = true;
-    url.searchParams.delete('settings');
-    url.searchParams.delete('copy');
-    replaceState(url, {});
+    dropParams('settings', 'copy');
   });
 
   $effect(() => {
@@ -233,6 +255,7 @@
     variantInitial = found?.exact
       ? { reading: found.reading, place: found.place, ...(found.hand ? { hand: found.hand } : {}) }
       : null;
+    variantNoted = found !== null;
     variantOpen = true;
   }
 
@@ -241,17 +264,24 @@
     wb.api?.focus();
   }
 
-  /** Ask for the hand and stage of the deletions and additions the selected words carry. */
+  /** Ask what was first written for the selected words and what it was corrected to; a correction they carry is changed. */
   function openCorrection() {
-    const found = wb.api?.correctionAtSelection();
-    if (!found) return;
-    correctionInitial = found;
-    correctionOpen = true;
+    correctionInitial = wb.correctionAtSelection();
+    correctionOpen = correctionInitial !== null;
   }
 
-  function saveCorrection(attrs: CorrectionAttrs) {
-    wb.api?.setCorrection(attrs);
+  function saveCorrection(given: CorrectionWords) {
+    if (correctionInitial) wb.saveCorrection(correctionInitial, given);
     wb.api?.focus();
+  }
+
+  /** Ask what the selected word, or the one at the caret, stands for as an abbreviation. */
+  function openAbbreviation() {
+    const token = wb.abbreviationTarget();
+    if (!token) return;
+    const noted = (token.marks ?? []).some((mark) => mark.kind === 'abbr');
+    abbreviation = { id: token.id, ...abbreviationOf(token), noted };
+    abbreviationOpen = true;
   }
 
   function showUnchecked() {
@@ -263,7 +293,8 @@
   }
 
   function keydown(event: KeyboardEvent) {
-    if (event.key === 'Escape') dismissed = true;
+    // An Escape that closed a list or a window is not for the row over the selection.
+    if (event.key === 'Escape' && !event.defaultPrevented) dismissed = true;
     const mod = event.metaKey || event.ctrlKey;
     if (mod && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 's') {
       event.preventDefault();
@@ -373,7 +404,7 @@
         onnumber={() => (numberOpen = true)}
       />
       <div
-        class="relative min-h-0 flex-1 bg-surface"
+        class="@container relative min-h-0 flex-1 bg-surface"
         bind:this={editorArea}
         onkeyup={keyup}
         onpointerdowncapture={pointerdown}
@@ -398,6 +429,7 @@
             onrequestsegment={requestSegment}
             onobject={(id) => wb.askObject(id)}
             onunassign={() => wb.toggleUnassigned()}
+            onabbreviation={openAbbreviation}
             oncut={(cut) => wb.editorCut(cut)}
             oncopy={() => wb.editorCopy()}
             onpaste={(text) => wb.editorPaste(text)}
@@ -409,10 +441,11 @@
             {wb}
             container={editorArea}
             {tick}
-            hidden={selecting || dismissed || variantOpen || correctionOpen}
+            hidden={selecting || dismissed || variantOpen || correctionOpen || abbreviationOpen}
             onmap={map}
             onvariant={openVariant}
             oncorrection={openCorrection}
+            onabbreviation={openAbbreviation}
             onsegment={segmentOfSelection}
             onunassign={() => wb.toggleUnassigned()}
           />
@@ -475,14 +508,33 @@
     words={variantWords}
     hands={wb.witness.hands}
     initial={variantInitial}
+    noted={variantNoted}
     onsave={saveVariant}
+    onremove={() => {
+      wb.api?.removeVariant();
+      wb.api?.focus();
+    }}
     oncancel={() => wb.api?.focus()}
   />
   <CorrectionDialog
     bind:open={correctionOpen}
     hands={wb.witness.hands}
     initial={correctionInitial}
+    lastHand={wb.lastHand}
     onsave={saveCorrection}
+    oncancel={() => wb.api?.focus()}
+  />
+  <AbbreviationDialog
+    bind:open={abbreviationOpen}
+    initial={abbreviation}
+    onsave={(given) => {
+      if (abbreviation) wb.saveAbbreviation(abbreviation.id, given);
+      wb.api?.focus();
+    }}
+    onremove={() => {
+      if (abbreviation) wb.removeAbbreviation(abbreviation.id);
+      wb.api?.focus();
+    }}
     oncancel={() => wb.api?.focus()}
   />
 {/if}

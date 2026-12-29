@@ -7,8 +7,16 @@
    */
   import type { SubmitFunction } from '@sveltejs/kit';
   import { enhance } from '$app/forms';
-  import { detectNumbering } from '@varians/core';
+  import {
+    detectNumbering,
+    nextLabel,
+    numberLines,
+    parseLabel,
+    proposeContinuing,
+    startOfMargin,
+  } from '@varians/core';
   import { untrack } from 'svelte';
+  import { keepWithLines, labelsThere, proposeFirstLabel } from '$lib/workbench/importing';
   import { UNPLACED } from '$lib/workbench/pages';
   import {
     Button,
@@ -26,6 +34,7 @@
     toasts,
   } from '$lib/components/ui';
   import { workbench as t } from '$lib/strings/workbench';
+  import ImportLines from './ImportLines.svelte';
   import WorkField from './WorkField.svelte';
   import type { Workbench } from './workbench.svelte';
 
@@ -50,8 +59,8 @@
 
   let tab = $state('tei');
   let replace = $state(false);
-  /** Where text without pages of its own goes: Staging, or the page shown. */
-  let placement = $state<string>(untrack(() => (wb.onPage && wb.page ? wb.page : UNPLACED)));
+  /** Where text without pages of its own goes: Staging, to be moved to its pages from there, or the page shown. */
+  let placement = $state<string>(UNPLACED);
   const placements = $derived([
     { value: UNPLACED, label: t.importer.placementUnplaced },
     ...(wb.onPage && wb.page
@@ -90,6 +99,10 @@
   let startLabel = $state('');
   let paragraphs = $state(false);
   let hyphenJoins = $state(true);
+  /** With every line a segment: a verse may run over several lines, as where it is divided between speakers. */
+  let overLines = $state(false);
+  /** What was said by hand of a line, by its place in the text: that it goes on with the one above, or does not. */
+  let said = $state.raw<ReadonlyMap<number, boolean>>(new Map());
   const patterns = $derived(text.trim() ? detectNumbering(text) : []);
 
   // Leiden
@@ -104,6 +117,7 @@
   $effect(() => {
     if (!open) return;
     workId = wb.workId ?? wb.works[0]?.id ?? '';
+    placement = UNPLACED;
     error = null;
     done = null;
     busy = false;
@@ -114,6 +128,66 @@
     if (pattern && !patterns.some((p) => p.kind === pattern)) pattern = patterns[0]?.kind ?? '';
     else if (!pattern && patterns.length) pattern = patterns[0]!.kind;
   });
+
+  const scheme = $derived(wb.schemeOf(workId));
+
+  /** The first label proposed: by the numbers in the margin where there are any, else by what is in the transcript. */
+  const proposed = $derived.by(() => {
+    const margin = patterns.find((p) => p.kind === 'margin-every-n');
+    if (pattern === 'margin-every-n' && margin) return startOfMargin(text, margin) ?? '';
+    return proposeFirstLabel(
+      wb.stream,
+      { place: placement, replace, pageOrder: wb.pageOrder },
+      workId,
+      wb.segments,
+      scheme,
+    );
+  });
+
+  // It is proposed anew when the window opens and when where the text goes is changed, whatever was typed before.
+  $effect(() => {
+    void placement;
+    void replace;
+    void workId;
+    void pattern;
+    if (open) startLabel = proposed;
+  });
+
+  // What was said of a line stays with it when the text is changed around it.
+  let saidOf = '';
+  $effect(() => {
+    const now = text;
+    untrack(() => (said = keepWithLines(said, saidOf, now)));
+    saidOf = now;
+  });
+
+  /** The lines that go on with the one above: those proposed, but for what was said of them by hand. */
+  const continuing = $derived.by(() => {
+    if (!overLines || pattern !== 'every-line') return [];
+    const all = new Set(proposeContinuing(text));
+    for (const [line, continues] of said) {
+      if (continues) all.add(line);
+      else all.delete(line);
+    }
+    return [...all];
+  });
+
+  /** The lines as the import will number them; without labels where no work, or no label of the work, is given. */
+  const numbered = $derived.by(() => {
+    if (pattern !== 'every-line') return [];
+    const given = startLabel.trim();
+    const start = scheme && parseLabel(scheme, given) ? given : undefined;
+    return numberLines(text, {
+      ...(start === undefined ? {} : { startLabel: start }),
+      nextLabel: (label) => (scheme ? nextLabel(scheme, label) : null),
+      continuing,
+    });
+  });
+  const beginning = $derived(numbered.filter((line) => !line.continues).length);
+  const labels = $derived(numbered.flatMap((line) => (line.label === null ? [] : [line.label])));
+  const there = $derived(
+    replace || !workId ? [] : labelsThere(labels, wb.stream, workId, wb.segments),
+  );
 
   // A new source needs a new reading.
   $effect(() => {
@@ -231,7 +305,11 @@
   {#if wb.pages.length > 0 && tab !== 'layout'}
     <Field
       label={t.importer.placement}
-      hint={tab === 'tei' && teiAs === 'transcript' ? t.importer.placementTei : undefined}
+      hint={tab === 'tei' && teiAs === 'transcript'
+        ? t.importer.placementTei
+        : placement === UNPLACED
+          ? t.importer.placementHint
+          : undefined}
     >
       {#snippet children(control)}
         <Select {...control} bind:value={placement} options={placements} />
@@ -418,12 +496,36 @@
             <label class="flex items-baseline gap-2 text-sm">
               <input type="radio" name="pattern" value={option.kind} bind:group={pattern} />
               <span>{t.importer.text.kinds[option.kind] ?? option.kind}</span>
-              <span class="text-xs text-ink-soft"
-                >{t.importer.text.matches(option.matches, option.sample)}</span
-              >
+              <span class="text-xs text-ink-soft">
+                {#if option.kind === 'every-line' && pattern === 'every-line'}
+                  {t.importer.text.lines(beginning, labels)}
+                {:else}
+                  {t.importer.text.matches(option.matches, option.sample)}
+                {/if}
+              </span>
             </label>
+            {#if option.kind === 'every-line' && there.length}
+              <p class="pl-6 text-xs text-warning" role="status">{t.importer.text.there(there)}</p>
+            {/if}
           {/each}
         </fieldset>
+        {#if pattern === 'every-line'}
+          <Checkbox bind:checked={overLines} hint={t.importer.text.overLinesHint}
+            >{t.importer.text.overLines}</Checkbox
+          >
+          {#if overLines}
+            <div class="flex flex-col gap-1">
+              <ImportLines
+                lines={numbered}
+                ontoggle={(line, continues) => (said = new Map(said).set(line, continues))}
+              />
+              <p class="text-xs text-ink-soft" role="status">
+                {t.importer.text.segments(beginning, labels)}
+              </p>
+            </div>
+          {/if}
+          <input type="hidden" name="continuing" value={continuing.join(' ')} />
+        {/if}
         {#if pattern === 'every-line' || pattern === 'margin-every-n'}
           <Field label={t.importer.text.start} hint={t.importer.text.startHint}>
             {#snippet children(control)}

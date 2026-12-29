@@ -41,6 +41,7 @@ import {
 } from '@codemirror/view';
 import {
   applyOps,
+  correctionSide,
   coversWord,
   isNotTranscribed,
   isToken,
@@ -59,6 +60,7 @@ import {
 } from '@varians/core';
 import { editor as editorText } from '../strings/editor.ts';
 import { minimalChange } from './align.ts';
+import { correctionOf } from './correction.ts';
 import { setJoin, spanOf, spansIn, type Form } from './bridge.ts';
 import {
   linesOf,
@@ -79,7 +81,7 @@ import { editorStrings, markLabels, objectLabels } from './labels.ts';
 import { lineAt, type BreakTarget, type BreakType } from './lines.ts';
 import {
   addMarkOps,
-  correctionIn,
+  isCorrection,
   markTargets,
   setCorrectionOps,
   marksOfKind,
@@ -91,7 +93,6 @@ import {
   type MarkAttrs,
   type MarkTarget,
   type CorrectionAttrs,
-  type CorrectionFound,
   type VariantAttrs,
   type VariantFound,
 } from './marks.ts';
@@ -106,6 +107,7 @@ import {
 import { buildModel, joinedAlike, type Model, type ModelOptions } from './model.ts';
 import { hiddenBreakAt, lineationIn, markLineation, paragraphAt } from './paragraphs.ts';
 import { signName } from './objects.ts';
+import type { Box } from './selection-bar.ts';
 import { breakAt, breakPreview, setBreakPreview, type BreakPreview } from './preview.ts';
 import {
   insertionOps,
@@ -126,6 +128,7 @@ import {
   wholeEdit,
 } from './state.ts';
 import type { Step } from './steps.ts';
+import { tidyNow, tidyPlaces } from './tidy.ts';
 
 export type Direction = 'auto' | 'ltr' | 'rtl';
 
@@ -171,6 +174,8 @@ export interface EditorCallbacks {
   onrequestsegment?: (tokenId: Id, current: string | null) => void;
   /** Something that is no word was clicked, in a text that can be edited. */
   onobject?: (id: Id) => void;
+  /** Ctrl+Shift+B in a transcript: the word is an abbreviation, and the parent asks what it stands for. */
+  onabbreviation?: () => void;
   /** Alt+L: the selected words are to be unassigned, or assigned again. Without it the key is not the parent's. */
   onunassign?: () => void;
   /** Text is about to be cut: what it takes. The cut itself goes on as usual. */
@@ -208,9 +213,7 @@ export interface EditorApi {
   setVariant(variant: VariantAttrs): boolean;
   /** Remove the variants the selection touches, from all their words. */
   removeVariant(): boolean;
-  /** The deletions and additions the selection touches, with the hand and stage they carry. */
-  correctionAtSelection(): CorrectionFound | null;
-  /** Give the deletions and additions of the selection a hand and a stage. */
+  /** Give the deletions and additions of the selection, of words or of letters, a hand and a stage. */
   setCorrection(attrs: CorrectionAttrs): boolean;
   /** Insert an object at the caret: after the word the caret stands in, or dividing it. */
   insertObject(type: ObjectType, attrs?: MarkAttrs, text?: string): boolean;
@@ -266,16 +269,18 @@ export interface EditorApi {
   /** Scroll the text so that the line of an item stands at this height on screen, as far as the text reaches. */
   scrollToHeight(id: Id, top: number): void;
   selectToken(id: Id): void;
-  /** Put the caret at the start of a token, and bring it into view. */
-  placeCaret(id: Id): void;
+  /** Put the caret at the start of an item, or at its end, and bring it into view. */
+  placeCaret(id: Id, at?: 'start' | 'end'): void;
   /** Select from the start of one token to the end of another. */
   selectTokens(fromId: Id, toId: Id): void;
   /** Let go of the selection: the caret stays where it ends. */
   clearSelection(): void;
-  /** Where the selection stands on screen, for placing a toolbar under it; null without a selection. */
-  selectionRect(): { top: number; bottom: number; left: number; right: number } | null;
+  /** Where the selection stands on screen, for the row of commands over it (`selectionBarAt`); null without a selection. */
+  selectionRect(): Box | null;
+  /** The pane the text is seen in, on screen. */
+  paneRect(): Box;
   /** Where an item stands on screen, or the caret (null), for placing a field at it; null where it is not drawn. */
-  itemRect(id: Id | null): { top: number; bottom: number; left: number; right: number } | null;
+  itemRect(id: Id | null): Box | null;
   focus(): void;
   tokenAtCaret(): Id | null;
   selectedTokens(): Id[];
@@ -445,6 +450,20 @@ function lettersOf(mark: Mark, form: string): string {
   return Array.from(form).slice(mark.from, mark.to).join('');
 }
 
+/** On either word of a correction: what was corrected to what, and by which hand. */
+function correctionRow(
+  model: Model,
+  token: Token,
+  handLabel?: (value: string) => string,
+): [string, string] | null {
+  if (!correctionSide(token)) return null;
+  const found = correctionOf(model.view.stream, model.form, [token.id]);
+  if (!found?.deleted.length || !found.added.length) return null;
+  const { hand, seq } = found;
+  const attrs = { ...(hand ? { hand } : {}), ...(seq !== undefined ? { seq } : {}) };
+  return [editorStrings.corrected(found.first, found.second), correctionText(attrs, handLabel)];
+}
+
 /** The rows of a tooltip about an item: label and detail. */
 export function tooltipRows(
   model: Model,
@@ -453,7 +472,10 @@ export function tooltipRows(
 ): [string, string][] {
   const rows: [string, string][] = [];
   if (isToken(item)) {
+    const corrected = correctionRow(model, item, handLabel);
+    if (corrected) rows.push(corrected);
     for (const mark of item.marks ?? []) {
+      if (corrected && (mark.kind === 'subst' || isCorrection(mark))) continue;
       if (mark.kind === 'variant') {
         rows.push(variantRow(mark.attrs, handLabel));
         continue;
@@ -588,6 +610,8 @@ export class VariansEditor implements EditorApi {
       Prec.high(keymap.of(this.keys())),
       keymap.of([...historyKeymap, ...defaultKeymap]),
       EditorView.updateListener.of((update) => this.onUpdate(update)),
+      // After the listener above, which tells of the deletion before what it left is put right.
+      tidyPlaces,
       EditorView.domEventHandlers({
         cut: () => {
           const record = this.cutRecord();
@@ -688,12 +712,25 @@ export class VariansEditor implements EditorApi {
       { key: 'Backspace', run: (view) => this.backspace(view) },
       { key: 'Delete', run: (view) => this.deleteForward(view) },
       bind('Mod-Shift-u', () => this.toggleMark('unclear')),
-      bind('Mod-Shift-s', () => this.toggleMark('supplied')),
+      // What an editor supplies is of an edition: a transcript holds what its witness has.
+      ...(this.isEdition
+        ? [
+            bind('Mod-Shift-s', () => this.toggleMark('supplied')),
+            bind('Mod-Shift-b', () => this.toggleMark('abbr')),
+          ]
+        : []),
       bind('Mod-Shift-d', () => this.toggleMark('del')),
       bind('Mod-Shift-a', () => this.toggleMark('add')),
-      bind('Mod-Shift-b', () => this.toggleMark('abbr')),
       bind('Mod-Shift-g', () => this.insertObject('gap', { reason: 'lost' })),
       bind('Mod-Shift-l', () => this.requestSegmentAtCaret()),
+      ...(this.callbacks.onabbreviation
+        ? [
+            bind('Mod-Shift-b', () => {
+              if (!this.props.readonly) this.callbacks.onabbreviation?.();
+              return true;
+            }),
+          ]
+        : []),
       ...(this.callbacks.onunassign
         ? [
             bind('Alt-l', () => {
@@ -712,6 +749,11 @@ export class VariansEditor implements EditorApi {
     if (this.destroyed) return;
     const previous = this.props;
     const next = settle(props);
+    const known = this.whole;
+    const paged = next.page !== previous.page;
+    const viewChanged = next.form !== previous.form || paged;
+    // What a word deleted on this page left is put right before the page goes.
+    if (viewChanged && next.stream === known) tidyNow(this.view);
     this.props = next;
     const effects = [];
     if (previous.readonly !== next.readonly)
@@ -728,7 +770,7 @@ export class VariansEditor implements EditorApi {
     if (previous.marginMarks !== next.marginMarks)
       effects.push(setMarginMarks.of(next.marginMarks ?? []));
     if (effects.length) this.view.dispatch({ effects });
-    const streamChanged = next.stream !== this.whole;
+    const streamChanged = next.stream !== known;
     const modelChanged =
       streamChanged ||
       next.form !== previous.form ||
@@ -738,10 +780,18 @@ export class VariansEditor implements EditorApi {
       next.pageLabels !== previous.pageLabels ||
       next.lineation !== previous.lineation;
     if (streamChanged) this.whole = next.stream;
-    const viewChanged = next.form !== previous.form || next.page !== previous.page;
     const caret = viewChanged ? this.tokenAtCaret() : null;
+    const top = viewChanged && !paged ? this.topLine() : null;
     if (modelChanged) this.resync();
-    if (viewChanged) this.settleView(caret);
+    if (viewChanged) this.settleView(caret, top);
+  }
+
+  /** The line at the top of the pane, and how far above the top it begins. */
+  private topLine(): { number: number; above: number } {
+    const { scrollDOM, state } = this.view;
+    const at = scrollDOM.scrollTop - this.view.documentPadding.top;
+    const block = this.view.lineBlockAtHeight(at);
+    return { number: state.doc.lineAt(block.from).number, above: at - block.top };
   }
 
   /**
@@ -749,11 +799,24 @@ export class VariansEditor implements EditorApi {
    * that was shown is dropped (its positions mean nothing in the new text,
    * and an undo would edit other words, or the other form), and the caret
    * goes to the word it stood on when that word is shown, else to the start.
+   * Another page is shown from its first line, or where the caret's word is;
+   * in the other form of the same text the pane stays on the line it was at
+   * (`top`).
    */
-  private settleView(caretToken: Id | null): void {
+  private settleView(caretToken: Id | null, top: { number: number; above: number } | null): void {
     for (const effects of resetHistory(this.undoHistory)) this.view.dispatch({ effects });
     const anchor = caretAfterViewChange(this.model, caretToken);
-    this.view.dispatch({ selection: { anchor }, scrollIntoView: anchor > 0 });
+    const { doc } = this.view.state;
+    const line = doc.line(Math.min(top?.number ?? 1, doc.lines));
+    const scroll =
+      top || anchor === 0
+        ? EditorView.scrollIntoView(line.from, {
+            y: 'start',
+            // The first line with all that is above it.
+            yMargin: top ? -top.above : this.view.documentPadding.top + this.view.defaultLineHeight,
+          })
+        : EditorView.scrollIntoView(anchor);
+    this.view.dispatch({ selection: { anchor }, effects: scroll });
   }
 
   destroy(): void {
@@ -988,7 +1051,8 @@ export class VariansEditor implements EditorApi {
     return {
       pos: span.from,
       end: span.to,
-      above: true,
+      // The row over a selection stands above it.
+      above: view.state.selection.main.empty,
       create() {
         const dom = document.createElement('div');
         dom.className = 'cm-varians-tooltip';
@@ -1110,10 +1174,6 @@ export class VariansEditor implements EditorApi {
 
   removeVariant(): boolean {
     return this.edit(removeVariantOps(this.model.byId, this.targets()));
-  }
-
-  correctionAtSelection(): CorrectionFound | null {
-    return correctionIn(this.model.byId, this.targets());
   }
 
   setCorrection(attrs: CorrectionAttrs): boolean {
@@ -1254,10 +1314,11 @@ export class VariansEditor implements EditorApi {
     this.view.dispatch({ effects: EditorView.scrollIntoView(span.from, { y: 'start', yMargin }) });
   }
 
-  placeCaret(id: Id): void {
+  placeCaret(id: Id, at: 'start' | 'end' = 'start'): void {
     const span = spanOf(this.model.ledger, id);
     if (!span) return;
-    this.view.dispatch({ selection: EditorSelection.cursor(span.from), scrollIntoView: true });
+    const pos = at === 'start' ? span.from : span.to;
+    this.view.dispatch({ selection: EditorSelection.cursor(pos), scrollIntoView: true });
   }
 
   selectToken(id: Id): void {
@@ -1283,12 +1344,11 @@ export class VariansEditor implements EditorApi {
     if (!main.empty) this.view.dispatch({ selection: EditorSelection.cursor(main.head) });
   }
 
-  selectionRect(): { top: number; bottom: number; left: number; right: number } | null {
+  selectionRect(): Box | null {
     const range = this.view.state.selection.main;
     if (range.empty) return null;
-    const start = this.view.coordsAtPos(range.from, 1);
-    const end = this.view.coordsAtPos(range.to, -1);
-    if (!start || !end) return null;
+    const start = this.boxAt(range.from, 1);
+    const end = this.boxAt(range.to, -1);
     return {
       top: Math.min(start.top, end.top),
       bottom: Math.max(start.bottom, end.bottom),
@@ -1297,7 +1357,7 @@ export class VariansEditor implements EditorApi {
     };
   }
 
-  itemRect(id: Id | null): { top: number; bottom: number; left: number; right: number } | null {
+  itemRect(id: Id | null): Box | null {
     const span = id === null ? null : spanOf(this.model.ledger, id);
     if (span === undefined || this.destroyed) return null;
     const { head } = this.view.state.selection.main;
@@ -1307,6 +1367,20 @@ export class VariansEditor implements EditorApi {
     // An item that runs on over a line stands where it begins.
     const right = end && end.top === start.top ? end.right : start.right;
     return { top: start.top, bottom: start.bottom, left: start.left, right };
+  }
+
+  paneRect(): Box {
+    return this.view.scrollDOM.getBoundingClientRect();
+  }
+
+  /** The place of a position on screen: of its line where it is too far out of sight to be drawn. */
+  private boxAt(pos: number, side: -1 | 1): Box {
+    const drawn = this.view.coordsAtPos(pos, side);
+    if (drawn) return drawn;
+    const { left, right } = this.view.contentDOM.getBoundingClientRect();
+    const line = this.view.lineBlockAt(pos);
+    const top = this.view.documentTop + line.top;
+    return { top, bottom: top + line.height, left, right };
   }
 
   focus(): void {

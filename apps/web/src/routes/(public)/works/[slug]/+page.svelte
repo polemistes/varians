@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { replaceState } from '$app/navigation';
+  import { dropParams } from '$lib/address';
   import Plus from '@lucide/svelte/icons/plus';
   import { PageFrame } from '$lib/components/shell';
   import { Button, ConfirmDialog } from '$lib/components/ui';
@@ -47,16 +47,14 @@
 
   // A witness's page leads here to edit a reported reading it lists (?editReading=<id>): its window opens once.
   onMount(() => {
-    const url = new URL(location.href);
-    const id = url.searchParams.get('editReading');
+    const id = new URL(location.href).searchParams.get('editReading');
     if (!id) return;
     const found = data.readings.find((r) => r.id === id);
     if (found?.can.edit) {
       reading = found;
       readingOpen = true;
     }
-    url.searchParams.delete('editReading');
-    replaceState(url, {});
+    dropParams('editReading');
   });
 
   // Back from registering a witness: the picker opens once with it chosen.

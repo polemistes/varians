@@ -1,45 +1,9 @@
 /**
- * Small pure pieces of the workbench's screen: where a floating toolbar
- * stands, how many lines a page has, and what a conflict set aside.
+ * Small pure pieces of the workbench's screen: how many lines a page has, and
+ * what a conflict set aside.
  */
 
 import { gapText, isBreak, isObj, isToken, lines, type Op, type Stream } from '@varians/core';
-
-export interface Box {
-  top: number;
-  bottom: number;
-  left: number;
-  right: number;
-}
-
-export interface Frame {
-  top: number;
-  left: number;
-  width: number;
-  height: number;
-}
-
-/**
- * Where a floating element of `size` stands relative to `container`: under
- * the anchor (a selection, in viewport coordinates), or above it when there
- * is no room below, its left edge with the anchor's and kept inside.
- */
-export function floatingPosition(
-  anchor: Box,
-  container: Frame,
-  size: { width: number; height: number },
-  gap = 8,
-): { top: number; left: number; placement: 'below' | 'above' } {
-  const below = anchor.bottom - container.top + gap;
-  const above = anchor.top - container.top - gap - size.height;
-  const fitsBelow = below + size.height <= container.height;
-  const placement = fitsBelow || above < 0 ? 'below' : 'above';
-  const top =
-    placement === 'below' ? Math.min(below, Math.max(0, container.height - size.height)) : above;
-  const maxLeft = Math.max(gap, container.width - size.width - gap);
-  const left = Math.min(Math.max(anchor.left - container.left, gap), maxLeft);
-  return { top: Math.max(0, top), left, placement };
-}
 
 /** Lines of a page that hold words or objects. */
 export function lineCount(stream: Stream): number {

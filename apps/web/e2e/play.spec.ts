@@ -494,15 +494,15 @@ test('a window opens with the focus on its first field and has its buttons in vi
   await importing.getByRole('button', { name: wb.importer.cancel }).click();
   await expect(importing).toHaveCount(0);
 
-  // The window of a correction: the hand, which the arrows then change without a click.
+  // The window of a correction: what was first written, with its text selected.
   const text = page.locator('.cm-content');
   await text.getByText('πάρεστιν').dblclick();
-  await page.keyboard.press('ControlOrMeta+Shift+d');
   await page.getByRole('button', { name: wb.toolbar.correction }).click();
   const correction = page.getByRole('dialog', { name: wb.correction.title });
-  await expect(correction.getByLabel(wb.correction.hand)).toBeFocused();
+  const written = correction.getByLabel(wb.correction.first, { exact: true });
+  await expect(written).toBeFocused();
+  expect(await written.evaluate((el: HTMLInputElement) => el.selectionEnd)).toBe('πάρεστιν'.length);
   await correction.getByRole('button', { name: wb.correction.cancel }).click();
-  await text.press('ControlOrMeta+z');
 });
 
 test('the edition editor fills the window and stays where it is as the variants are stepped through', async ({
@@ -560,6 +560,10 @@ test('the bar over a selection goes when the word selected is typed over without
   await text.getByText('πάρεστιν').dblclick();
   const marks = page.getByRole('toolbar', { name: ed.dialogs.insert.marks });
   await expect(marks).toBeVisible();
+  // It stands above the words, over the line that has been dealt with.
+  const [row, word] = [await marks.boundingBox(), await text.getByText('πάρεστιν').boundingBox()];
+  expect(row!.y + row!.height).toBeLessThanOrEqual(word!.y + 2);
+  await page.screenshot({ path: `${SHOTS}/bar-edition.png` });
   await typeOver('παρέσται');
   await expect(text).toContainText('παρέσται');
   await expect(marks).toHaveCount(0);

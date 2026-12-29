@@ -637,6 +637,8 @@ export interface PlainTextInput {
   workId: string | null;
   paragraphs?: boolean;
   hyphenJoins?: boolean;
+  /** Where every line is a segment: the lines, by their places in the text, that go on with the one above. */
+  continuing?: number[];
 }
 
 /** Plain text with its numbering stripped and attached as segment starts. */
@@ -653,6 +655,7 @@ export async function importPlainTextInto(
     ...(scheme ? { nextLabel: (label: string) => nextLabel(scheme, label) } : {}),
     ...(input.paragraphs !== undefined ? { paragraphs: input.paragraphs } : {}),
     ...(input.hyphenJoins !== undefined ? { hyphenJoins: input.hyphenJoins } : {}),
+    ...(input.continuing ? { continuing: input.continuing } : {}),
   });
   return inTransaction(db, async (tx) => {
     const labelled = await attachLabels(tx, input.workId, result.stream, result.segmentStarts);

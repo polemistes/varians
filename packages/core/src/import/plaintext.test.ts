@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { sequentialIds } from '../ids.ts';
 import { toText } from '../stream/text.ts';
-import { detectNumbering, importPlainText } from './plaintext.ts';
+import {
+  detectNumbering,
+  importPlainText,
+  numberLines,
+  proposeContinuing,
+  startOfMargin,
+} from './plaintext.ts';
 
 const prose =
   '1 Ἐπειδὴ πάντες ἄνθρωποι τοῦ εἰδέναι ὀρέγονται φύσει.\n' +
@@ -244,5 +250,123 @@ describe('importPlainText', () => {
     });
     expect(result.warnings[0]).toMatch(/not a valid regular expression/u);
     expect(toText(result.stream)).toBe('1 a');
+  });
+});
+
+describe('numberLines', () => {
+  it('gives every line that is not blank the next label', () => {
+    expect(numberLines('α\n\n β \r\nγ', { startLabel: '61' })).toEqual([
+      { line: 0, text: 'α', continues: false, label: '61' },
+      { line: 2, text: 'β', continues: false, label: '62' },
+      { line: 3, text: 'γ', continues: false, label: '63' },
+    ]);
+  });
+
+  it('gives none without a first label, nor after the last there is', () => {
+    expect(numberLines('α\nβ').map((l) => l.label)).toEqual([null, null]);
+    expect(numberLines('α\nβ\nγ', { startLabel: 'y' }).map((l) => l.label)).toEqual([
+      'y',
+      'z',
+      null,
+    ]);
+  });
+
+  it('is what the import makes', () => {
+    const text = verse.join('\n');
+    const every = detectNumbering(text)[0];
+    const made = importPlainText(text, { pattern: every, startLabel: '2.8' });
+    expect(made.segmentStarts.map((x) => x.label)).toEqual(
+      numberLines(text, { startLabel: '2.8' }).map((l) => l.label),
+    );
+  });
+});
+
+describe('startOfMargin', () => {
+  const margin = (first: number) => {
+    const text = verse.map((line, i) => ((i + 1) % 5 === 0 ? `${line} ${i + first}` : line));
+    return { text: text.join('\n'), pattern: detectNumbering(text.join('\n'))[0]! };
+  };
+
+  it('counts back from the first number in the margin', () => {
+    const { text, pattern } = margin(101);
+    expect(pattern.kind).toBe('margin-every-n');
+    expect(startOfMargin(text, pattern)).toBe('101');
+  });
+
+  it('has none where the count would begin before 1', () => {
+    const { text, pattern } = margin(-2);
+    expect(startOfMargin(text, pattern)).toBeNull();
+  });
+});
+
+describe('a verse over several lines', () => {
+  // Aristophanes, Lysistrata 21 to 27.
+  const play = [
+    'ἐφʼ ὅ τι ποθʼ ἡμᾶς τὰς γυναῖκας συγκαλεῖς;',
+    'τί τὸ πρᾶγμα; πηλίκον τι;',
+    'μέγα.',
+    'μῶν καὶ παχύ;',
+    'καὶ νὴ Δία παχύ.',
+    'κᾆτα πῶς οὐχ ἥκομεν;',
+    'οὐχ οὗτος ὁ τρόπος· ταχὺ γὰρ ἂν ξυνήλθομεν.',
+    'ἀλλʼ ἔστιν ὑπʼ ἐμοῦ πρᾶγμʼ ἀνεζητημένον',
+    'πολλαῖσί τʼ ἀγρυπνίαισιν ἐρριπτασμένον.',
+  ];
+
+  it('is proposed where short lines together have the length of a verse', () => {
+    expect(proposeContinuing(play.join('\n'))).toEqual([2, 3, 5]);
+    // The places are those of the text, blank lines among them.
+    expect(proposeContinuing(play.join('\n\n'))).toEqual([4, 6, 10]);
+  });
+
+  it('is not proposed in verses that are all whole, nor in a text without letters', () => {
+    expect(proposeContinuing(verse.join('\n'))).toEqual([]);
+    expect(proposeContinuing('1\n2\n3')).toEqual([]);
+    expect(proposeContinuing('')).toEqual([]);
+  });
+
+  it('is numbered once, and comes in as one line', () => {
+    const text = play.join('\n');
+    const pattern = detectNumbering(text)[0];
+    const continuing = [2, 3, 5];
+    expect(numberLines(text, { startLabel: '22', continuing }).map((l) => l.label)).toEqual([
+      '22',
+      '23',
+      null,
+      null,
+      '24',
+      null,
+      '25',
+      '26',
+      '27',
+    ]);
+    const made = importPlainText(text, { pattern, startLabel: '22', continuing });
+    expect(toText(made.stream).split('\n').slice(0, 3)).toEqual([
+      play[0],
+      `${play[1]} ${play[2]} ${play[3]}`,
+      `${play[4]} ${play[5]}`,
+    ]);
+    expect(made.segmentStarts.map((s) => s.label)).toEqual(['22', '23', '24', '25', '26', '27']);
+    const third = made.stream.items[made.segmentStarts[2]!.itemIndex];
+    expect(third).toMatchObject({ form: 'καὶ' });
+    expect(made.warnings).toEqual([]);
+  });
+
+  it('takes the blank lines and the hyphen between its parts away', () => {
+    const pattern = detectNumbering('α β-\n\nγ\nδ')[0];
+    const made = importPlainText('α β-\n\n  γ\n\nδ', {
+      pattern,
+      startLabel: '1',
+      continuing: [0, 2],
+      hyphenJoins: true,
+      paragraphs: true,
+    });
+    expect(made.stream.items.map((i) => (i.kind === 'token' ? i.form : i.kind))).toEqual([
+      'α',
+      'βγ',
+      'break',
+      'δ',
+    ]);
+    expect(made.segmentStarts.map((s) => s.label)).toEqual(['1', '2']);
   });
 });

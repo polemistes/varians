@@ -36,3 +36,18 @@ export function codePointIndex(text: string, utf16: number): number {
   }
   return count;
 }
+
+/** Sentence punctuation. Brackets and the signs of the Leiden conventions are not of it. */
+const STOPS = ',.;:·\u0387\u037e?!';
+const STOP = new RegExp(`^[${STOPS}]$`, 'u');
+const STOPS_AT_END = new RegExp(`[${STOPS}]+$`, 'u');
+
+/** Whether a text is one mark of sentence punctuation and nothing else. */
+export function isStop(text: string): boolean {
+  return STOP.test(text);
+}
+
+/** The sentence punctuation a word ends with, stored with it; empty where it has none. */
+export function endingStops(word: string): string {
+  return STOPS_AT_END.exec(word)?.[0] ?? '';
+}

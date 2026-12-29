@@ -10,6 +10,7 @@
   import X from '@lucide/svelte/icons/x';
   import { IconButton, Spinner } from '$lib/components/ui';
   import { s } from '$lib/strings';
+  import { placeMemory } from '$lib/facsimile/place';
   import { pageStrings as t } from '$lib/strings/pages';
   import type { PageView } from './types';
 
@@ -101,6 +102,7 @@
             mode="pan"
             editable={false}
             labels={t.viewer.labels}
+            places={placeMemory()}
             class="h-full"
           />
         {:else if loadFailed}

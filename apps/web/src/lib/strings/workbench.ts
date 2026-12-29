@@ -6,6 +6,17 @@
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
 
+/** Words in a row: a; a and b; a, b and c. */
+const listed = (words: string[]) =>
+  words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`;
+
+/** How many there are of what is numbered, and with which labels, where they get any. */
+const numbered = (count: string, n: number, labels: string[]) => {
+  if (labels.length === 0) return count;
+  const which = labels.length === 1 ? labels[0]! : `${labels[0]} to ${labels.at(-1)}`;
+  return `${count}, ${which}${labels.length < n ? `; ${n - labels.length} without a label` : ''}`;
+};
+
 export const workbench = {
   title: (siglum: string, witness: string, name: string) => `${siglum} · ${witness} · ${name}`,
   backToWitness: (witness: string) => `Back to ${witness}`,
@@ -18,6 +29,9 @@ export const workbench = {
     read: 'Normalized',
     writtenHint: 'The text as the witness writes it',
     readHint: 'The text normalized',
+    /** In the status line, when words are deleted in the normalized text: a few by name, more by their number. */
+    deleted: (words: string[]) =>
+      `Also deleted from the diplomatic text: ${words.length > 5 ? `${words.length} words` : words.join(' ')}`,
   },
 
   pages: {
@@ -58,6 +72,8 @@ export const workbench = {
     title: 'Import, number lines, language, normalize diacritics, remove marks, change case',
     import: 'Import…',
     numberLines: 'Number Lines from Here…',
+    join: 'Join with Next Line',
+    joinHint: 'The word at the end of the caret’s line continues on the next',
     scopeSelection: (n: number) => `For the ${n === 1 ? 'selected word' : `${n} selected words`}`,
     scopePage: 'For every word of the page shown (select words to act on fewer)',
     normalize: 'Normalize Diacritics',
@@ -194,22 +210,62 @@ export const workbench = {
     dismiss: 'Dismiss',
   },
 
+  /** The list of marks in the row over a selection, each with what it is for. */
+  marks: {
+    label: 'Mark',
+    title: 'Say how the selected words or letters stand in the witness',
+    kinds: [
+      { kind: 'unclear', label: 'Unclear', hint: 'Read with doubt', key: 'Ctrl+Shift+U' },
+      {
+        kind: 'damage',
+        label: 'Damaged',
+        hint: 'The carrier is damaged; the letters can be read',
+      },
+      { kind: 'hi', label: 'Highlighted', hint: 'Set off by size, colour or place' },
+      {
+        kind: 'del',
+        label: 'Deleted',
+        hint: 'Struck out or erased in the witness',
+        key: 'Ctrl+Shift+D',
+      },
+      {
+        kind: 'add',
+        label: 'Added',
+        hint: 'Written in afterwards, in the line, above it or in the margin',
+        key: 'Ctrl+Shift+A',
+      },
+      { kind: 'sic', label: 'Sic', hint: 'So in the witness' },
+    ] as { kind: string; label: string; hint: string; key?: string }[],
+    /** Opens a window; only in a transcript that keeps a diplomatic form. */
+    abbreviation: 'Abbreviation…',
+    abbreviationHint: 'Say what it stands for',
+    abbreviationOne: 'Select one word to say what it stands for',
+    abbreviationKey: 'Ctrl+Shift+B',
+  },
+
+  abbreviation: {
+    title: 'Abbreviation',
+    written: 'As Written',
+    standsFor: 'Stands For',
+    signHint: 'Leave As Written empty where a sign stands for the whole word.',
+    save: 'Save',
+    remove: 'Remove Abbreviation',
+    cancel: 'Cancel',
+  },
+
   toolbar: {
     label: 'Selection Tools',
-    actions: 'Map and Confirm',
     map: 'Map',
     mapTitle: 'Draw the selected words on the facsimile',
     confirm: 'Confirm',
     confirmTitle: 'Confirm the normalized forms of the selected words as they stand',
-    numberLines: 'Number Lines…',
+    nothingToConfirm: 'The normalized forms of the selected words are all confirmed',
     variant: 'Variant…',
     variantTitle:
       'Note a variant the manuscript gives for the selected words, in the margin or between the lines',
-    editVariant: 'Edit Variant…',
-    removeVariant: 'Remove Variant',
-    removeVariantTitle: 'Remove the variant noted on these words',
     correction: 'Correction…',
-    correctionTitle: 'Say which hand made the selected deletion or addition, and at which stage',
+    correctionTitle:
+      'Say what was first written, what it was corrected to, and by which hand; or that the words were added or deleted',
     segment: 'Segment…',
     segmentTitle: 'Set the segment that begins at the first selected word',
     unassign: 'Unassign',
@@ -258,7 +314,9 @@ export const workbench = {
 
   correction: {
     title: 'Correction',
-    kinds: { del: 'Deletion', add: 'Addition' } as Record<string, string>,
+    first: 'First Written',
+    second: 'Corrected To',
+    emptyHint: 'Leave First Written empty for words added, Corrected To empty for words deleted.',
     hand: 'Hand',
     stage: 'Stage',
     stageHint:
@@ -282,6 +340,7 @@ export const workbench = {
     } as Record<string, string>,
     hand: 'Hand',
     save: 'Save',
+    remove: 'Remove Variant',
     cancel: 'Cancel',
   },
 
@@ -468,6 +527,7 @@ export const workbench = {
     placement: 'Place',
     placementUnplaced: 'Staging',
     placementPage: (label: string) => `On ${label}`,
+    placementHint: 'The text is moved to its pages from there.',
     placementTei:
       'The text of page breaks that name pages of the witness goes to those pages; the rest goes here.',
     source: 'Source of the Transcript (optional)',
@@ -513,6 +573,27 @@ export const workbench = {
         'margin-every-n': 'Numbers in the margin every few lines',
       } as Record<string, string>,
       matches: (n: number, sample: string) => `${plural(n, 'match', 'matches')}, first ${sample}`,
+      /** The lines that each are a segment, with the labels they will get. */
+      lines: (n: number, labels: string[]) => numbered(plural(n, 'line', 'lines'), n, labels),
+      overLines: 'A verse may run over several lines',
+      overLinesHint:
+        'Varians proposes which lines go on with the one above. Click in the column of numbers to change it.',
+      /** The list of the lines, and the place of the number beside each. */
+      asNumbered: 'Lines as They Will Be Numbered',
+      goesOnLabel: (n: number) => `Line ${n} goes on with the line above`,
+      goesOn: 'Click if this line goes on with the one above',
+      takeBack: 'Goes on with the line above. Click to number it',
+      segments: (n: number, labels: string[]) =>
+        numbered(plural(n, 'segment', 'segments'), n, labels),
+      /** Those of the labels that the transcript has already. */
+      there: (runs: { first: string; last: string }[]) => {
+        const shown = runs
+          .slice(0, 5)
+          .map(({ first, last }) => (first === last ? first : `${first} to ${last}`));
+        if (runs.length > 5) shown.push('others');
+        const one = runs.length === 1 && runs[0]!.first === runs[0]!.last;
+        return `${listed(shown)} ${one ? 'is' : 'are'} in this transcript already.`;
+      },
       start: 'First Label',
       startHint:
         'The label of the first line, for numbering every line or the lines before the first number.',

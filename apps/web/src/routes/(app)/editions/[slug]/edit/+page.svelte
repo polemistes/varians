@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import EditionWorkspace, {
     type WorkspaceController,
     type WorkspaceStatus,
@@ -11,9 +12,13 @@
   import { registry } from '$lib/strings/registry';
   import { page } from '$app/state';
   import type { EditionViewClient } from '$lib/edition/types';
+  import { keepImagePlace } from '$lib/facsimile/place';
   import type { PageProps } from './$types';
 
   let { data }: PageProps = $props();
+
+  // The image beside the text stands where it stood, from page to page and on the next visit.
+  keepImagePlace(untrack(() => `varians.edition.image.${data.edition.id}`));
 
   let controller = $state<WorkspaceController | null>(null);
   let status = $state<WorkspaceStatus>({ pending: 0, saving: false, error: null, version: 0 });
