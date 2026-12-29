@@ -563,6 +563,7 @@ test('the bar over a selection goes when the word selected is typed over without
   // It stands above the words, over the line that has been dealt with.
   const [row, word] = [await marks.boundingBox(), await text.getByText('πάρεστιν').boundingBox()];
   expect(row!.y + row!.height).toBeLessThanOrEqual(word!.y + 2);
+  await page.screenshot({ path: `${SHOTS}/bar-edition.png` });
   await typeOver('παρέσται');
   await expect(text).toContainText('παρέσται');
   await expect(marks).toHaveCount(0);
