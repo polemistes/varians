@@ -17,6 +17,7 @@ import {
   gather,
   labelsOf,
   notesAt,
+  notesWithWords,
   orderVariantOf,
   unplacedRow,
   variantOf,
@@ -1011,8 +1012,18 @@ describe('the head of a variant', () => {
       ],
       { notes: [note, other] },
     );
-    expect(variant(seg).notes).toEqual([note]);
+    // Each begins with its words as the edition prints them, the signs included.
+    const items = ['μῆνιν', 'ἄειδε', 'θεὰ,'].map((form, k) => ({
+      kind: 'token' as const,
+      id: `e${k}`,
+      form,
+      ...(k === 2 ? { marks: [{ kind: 'supplied' }] } : {}),
+    }));
+    const v = variant(seg, 0, { ...context, edition: new EditionText(items) });
+    expect(v.notes).toEqual([{ ...note, words: '⟨θεὰ⟩' }]);
     expect(notesAt(seg, 0)).toEqual([note]);
+    const whole = { ...note, tokenIds: [] };
+    expect(notesWithWords([whole], { edition: new EditionText(items) })[0]!.words).toBe('');
     expect(variantOf(seg, 7, context)).toBeNull();
   });
 });

@@ -1,21 +1,27 @@
 <script lang="ts">
-  /** The editor's notes on some words, as the popover and the list of variants show them. */
+  /**
+   * The editor's notes, as the popover and the list of variants show them:
+   * each begins with the words it stands on, a note on a segment with none.
+   */
   import type { ReaderNote } from '$lib/reader/types';
   import { reader as r } from '$lib/strings/reader';
 
   interface Props {
     notes: ReaderNote[];
+    /** The language of the text, for the quoted words. */
+    lang?: string;
     compact?: boolean;
   }
 
-  let { notes, compact = false }: Props = $props();
+  let { notes, lang, compact = false }: Props = $props();
 </script>
 
 <div class={['notes', compact && 'compact']}>
   <p class="key">{r.entry.notes}</p>
   {#each notes as note (note.id)}
     <p class="note" dir="auto">
-      {note.text}{#if note.cites?.length}{' '}({note.cites.join(
+      {#if note.words}<span class="words" {lang}>{note.words}:</span
+        >{' '}{/if}{note.text}{#if note.cites?.length}{' '}({note.cites.join(
           '; ',
         )}){/if}{#if note.author}{' '}<span class="author">{r.text.noteBy(note.author)}</span>{/if}
     </p>
@@ -44,6 +50,11 @@
     font-size: 0.98rem;
     line-height: 1.45;
     color: var(--color-ink-soft);
+  }
+
+  .words {
+    font-weight: 600;
+    color: var(--color-ink);
   }
 
   .compact .note {

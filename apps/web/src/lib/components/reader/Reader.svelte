@@ -24,7 +24,13 @@
   import { DEFAULT_SIGLA, printLine } from '$lib/reader/marks';
   import { findHits, searchIndex, type SearchHit, type SearchLine } from '$lib/reader/search';
   import { EditionText } from '$lib/reader/edition-text';
-  import { orderVariantOf, variantOf, variantsOf, type VariantContext } from '$lib/reader/variant';
+  import {
+    orderVariantOf,
+    notesWithWords,
+    variantOf,
+    variantsOf,
+    type VariantContext,
+  } from '$lib/reader/variant';
   import { mergePassages, passageIndex, passagesOf, unprintedAt } from '$lib/reader/passages';
   import { labelMarks, lineMarks } from '$lib/reader/line-marks';
   import {
@@ -35,7 +41,10 @@
   } from '$lib/reader/settings';
   import {
     asPassage,
+    markNotes,
     markSites,
+    noteKey,
+    parseNoteKey,
     orderKey,
     parseOrderKey,
     parseSiteKey,
@@ -158,7 +167,16 @@
   const orders = $derived(
     settings.showMinor ? data.orderVariants : data.orderVariants.filter((order) => !order.minor),
   );
-  const marking = $derived(markSites(sitesOfToken, shown, segments, prose));
+  /** The editor's notes, by id. */
+  const notes = $derived(
+    new Map(
+      Object.values(segments).flatMap((p) => p.notes.map((note) => [note.id, note] as const)),
+    ),
+  );
+  /** The words that open something: those of the variants shown, and those with a note alone. */
+  const marking = $derived(
+    markNotes(markSites(sitesOfToken, shown, segments, prose), [...notes.values()]),
+  );
   /** The edition's words as it prints them, for the first row of a variant window. */
   const editionText = $derived(
     new EditionText(
@@ -438,7 +456,7 @@
     untrack(() => void texts.load(tid, ids));
   });
 
-  const popoverEntries = $derived<PopoverEntry[]>(
+  const variantEntries = $derived(
     activeKeys.flatMap((key) => {
       const order = parseOrderKey(key);
       if (order !== null) {
@@ -457,6 +475,25 @@
       return [{ key, label: variant.label, variant, permalink }];
     }),
   );
+  /** The notes of the words opened that stand in the window of none of their variants. */
+  const noteEntries = $derived.by<PopoverEntry[]>(() => {
+    const told = new Set(variantEntries.flatMap((entry) => entry.variant.notes.map((n) => n.id)));
+    const found = activeKeys.flatMap((key) => notes.get(parseNoteKey(key) ?? '') ?? []);
+    const here = found.filter((note) => !told.has(note.id));
+    const [first] = here;
+    if (!first) return [];
+    const label = data.labelOf[first.segmentId ?? ''] ?? '';
+    return [
+      {
+        key: noteKey(first.id),
+        label,
+        permalink: label ? segmentHref(label) : null,
+        variant: null,
+        notes: notesWithWords(here, variantContext),
+      },
+    ];
+  });
+  const popoverEntries = $derived<PopoverEntry[]>([...variantEntries, ...noteEntries]);
 
   /** The variants of the lines on screen, with the segments the edition does not print that follow them, while the list of variants is open. */
   const variantGroups = $derived(
@@ -484,7 +521,7 @@
   /** Open the popover on a word: for all its sites, or for the ones given. */
   function openEntry(word: HTMLElement, only?: string[]) {
     const keys = (only ?? (word.dataset.sites ?? '').split(' ')).filter(
-      (key) => shown.has(key) || orderKeys.has(key),
+      (key) => shown.has(key) || orderKeys.has(key) || notes.has(parseNoteKey(key) ?? ''),
     );
     if (keys.length === 0) return;
     activeKeys = keys;

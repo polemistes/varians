@@ -34,7 +34,7 @@
   <VariantRows rows={variant.rows} {lang} onwitness={open} {onopen} />
 
   {#if variant.notes.length}
-    <ReaderNotes notes={variant.notes} {compact} />
+    <ReaderNotes notes={variant.notes} {lang} {compact} />
   {/if}
 </div>
 

@@ -186,7 +186,7 @@ export function siteKey(segmentId: string, siteIndex: number): string {
 }
 
 export function parseSiteKey(key: string): { segmentId: string; siteIndex: number } | null {
-  if (isOrderKey(key)) return null;
+  if (isOrderKey(key) || parseNoteKey(key) !== null) return null;
   const at = key.lastIndexOf(':');
   if (at <= 0) return null;
   const siteIndex = Number(key.slice(at + 1));
@@ -219,6 +219,15 @@ export function parseOrderKey(key: string): number | null {
 
 export function isOrderKey(key: string): boolean {
   return parseOrderKey(key) !== null;
+}
+
+/** The key of a note of the editor's on words that no variant marks: `note:` and its id. */
+export function noteKey(id: string): string {
+  return `note:${id}`;
+}
+
+export function parseNoteKey(key: string): string | null {
+  return key.startsWith('note:') ? key.slice(5) : null;
 }
 
 /**
@@ -471,4 +480,29 @@ export function markSites(
       place(before, first, { keys: key, side: 'before', word: trimPunctuation(next!.text) });
   }
   return { marked, keysOf, tabStops, after, before };
+}
+
+/**
+ * The marking with the editor's notes on words that no variant marks: such
+ * words are marked as those of a variant are, and open the note. A note whose
+ * words are all marked stands in the windows of their variants; of one that
+ * reaches over words of a variant every word is lit with the others.
+ */
+export function markNotes(
+  marking: SiteMarking,
+  notes: readonly { id: string; tokenIds: readonly string[] }[],
+): SiteMarking {
+  const wanted = notes.filter((note) => note.tokenIds.some((id) => !marking.marked.has(id)));
+  if (wanted.length === 0) return marking;
+  const marked = new Set(marking.marked);
+  const keysOf = new Map(marking.keysOf);
+  const tabStops = new Set(marking.tabStops);
+  for (const note of wanted) {
+    for (const id of note.tokenIds) {
+      marked.add(id);
+      keysOf.set(id, [keysOf.get(id), noteKey(note.id)].filter(Boolean).join(' '));
+    }
+    tabStops.add(note.tokenIds.find((id) => !marking.marked.has(id))!);
+  }
+  return { ...marking, marked, keysOf, tabStops };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describePostag, lemmaKey, looseKey, parseAnalyses } from './forms.ts';
+import { asCapitals, describePostag, lemmaKey, looseKey, parseAnalyses } from './forms.ts';
 
 describe('looseKey', () => {
   it('keeps the letters alone, in lower case, with a final sigma', () => {
@@ -36,5 +36,17 @@ describe('analyses', () => {
     );
     expect(describePostag('n-s---mn-')).toBe('noun, singular masculine nominative');
     expect(describePostag('c--------')).toBe('conjunction');
+  });
+});
+
+describe('asCapitals', () => {
+  it('leaves out the accents and breathings of Greek, and nothing else', () => {
+    expect(asCapitals('Καλονίκη')).toBe('Καλονικη');
+    expect(asCapitals('Λυσιστράτη Μυρρίνη')).toBe('Λυσιστρατη Μυρρινη');
+    expect(asCapitals('Ἀθηνᾶ')).toBe('Αθηνα');
+    expect(asCapitals('ὁ Χορός')).toBe('ο Χορος');
+    // The iota subscript stands beside its vowel, and the diaeresis stays.
+    expect(asCapitals('ᾨδὴ τῷ Ἀχαΐᾳ')).toBe('Ωιδη τωι Αχαϊαι');
+    expect(asCapitals('Hécube, Ménélas 1°')).toBe('Hécube, Ménélas 1°');
   });
 });
