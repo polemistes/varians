@@ -63,6 +63,7 @@ import {
   distinctPairs,
   typedReadForms,
   uncheckedIn,
+  wordsGone,
   type FormPair,
 } from '$lib/workbench/normalization';
 import {
@@ -551,9 +552,15 @@ export class Workbench {
 
   /** The editor made an edit: `next` is the stream after it. */
   editorOps(ops: Op[], next: Stream): void {
+    const before = this.stream;
     this.stream = next;
     this.session?.apply(ops, next);
     if (!this.canEdit) return;
+    // A word has two forms and is deleted in both: the one that is out of sight is told of.
+    if (this.keepsWrittenForm && this.editorForm === 'read') {
+      const gone = wordsGone(before, ops, next);
+      if (gone.length) this.say(t.form.deleted(gone));
+    }
     // Read forms typed in the read view are remembered once the word is left.
     if (this.keepsWrittenForm && this.editorForm === 'read') {
       for (const { tokenId, pair } of typedReadForms(ops, next)) {
@@ -1021,6 +1028,8 @@ export class Workbench {
     };
     ops.push(...repairSegmentStartsFrom([this.stream, reference], placed));
     if (!api.applyWhole(ops)) return false;
+    // One goes on after what was pasted, as after any other text.
+    api.placeCaret(items.at(-1)!.id, 'end');
     const to = pageOf(this.stream, cut.items[0]!.id);
     if (cut.page && cut.page !== UNPLACED && cut.page !== to)
       void this.detachZones(

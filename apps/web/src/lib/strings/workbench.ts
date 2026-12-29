@@ -18,6 +18,9 @@ export const workbench = {
     read: 'Normalized',
     writtenHint: 'The text as the witness writes it',
     readHint: 'The text normalized',
+    /** In the status line, when words are deleted in the normalized text: a few by name, more by their number. */
+    deleted: (words: string[]) =>
+      `Also deleted from the diplomatic text: ${words.length > 5 ? `${words.length} words` : words.join(' ')}`,
   },
 
   pages: {

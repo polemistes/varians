@@ -123,6 +123,7 @@ import {
   setModel,
   wholeEdit,
 } from './state.ts';
+import { tidyNow, tidyPlaces } from './tidy.ts';
 
 export type Direction = 'auto' | 'ltr' | 'rtl';
 
@@ -251,8 +252,8 @@ export interface EditorApi {
   caretPlace(): { after: Id | null } | { page: string } | null;
   scrollToToken(id: Id): void;
   selectToken(id: Id): void;
-  /** Put the caret at the start of a token, and bring it into view. */
-  placeCaret(id: Id): void;
+  /** Put the caret at the start of an item, or at its end, and bring it into view. */
+  placeCaret(id: Id, at?: 'start' | 'end'): void;
   /** Select from the start of one token to the end of another. */
   selectTokens(fromId: Id, toId: Id): void;
   /** Let go of the selection: the caret stays where it ends. */
@@ -569,6 +570,8 @@ export class VariansEditor implements EditorApi {
       Prec.high(keymap.of(this.keys())),
       keymap.of([...historyKeymap, ...defaultKeymap]),
       EditorView.updateListener.of((update) => this.onUpdate(update)),
+      // After the listener above, which tells of the deletion before what it left is put right.
+      tidyPlaces,
       EditorView.domEventHandlers({
         cut: () => {
           const record = this.cutRecord();
@@ -693,8 +696,11 @@ export class VariansEditor implements EditorApi {
     if (this.destroyed) return;
     const previous = this.props;
     const next = settle(props);
+    const known = this.whole;
     const paged = next.page !== previous.page;
     const viewChanged = next.form !== previous.form || paged;
+    // What a word deleted on this page left is put right before the page goes.
+    if (viewChanged && next.stream === known) tidyNow(this.view);
     this.props = next;
     const effects = [];
     if (previous.readonly !== next.readonly)
@@ -711,7 +717,7 @@ export class VariansEditor implements EditorApi {
     if (previous.marginMarks !== next.marginMarks)
       effects.push(setMarginMarks.of(next.marginMarks ?? []));
     if (effects.length) this.view.dispatch({ effects });
-    const streamChanged = next.stream !== this.whole;
+    const streamChanged = next.stream !== known;
     const modelChanged =
       streamChanged ||
       next.form !== previous.form ||
@@ -1250,10 +1256,11 @@ export class VariansEditor implements EditorApi {
     this.view.dispatch({ effects: EditorView.scrollIntoView(span.from, { y: 'center' }) });
   }
 
-  placeCaret(id: Id): void {
+  placeCaret(id: Id, at: 'start' | 'end' = 'start'): void {
     const span = spanOf(this.model.ledger, id);
     if (!span) return;
-    this.view.dispatch({ selection: EditorSelection.cursor(span.from), scrollIntoView: true });
+    const pos = at === 'start' ? span.from : span.to;
+    this.view.dispatch({ selection: EditorSelection.cursor(pos), scrollIntoView: true });
   }
 
   selectToken(id: Id): void {

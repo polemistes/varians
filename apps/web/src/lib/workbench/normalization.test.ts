@@ -16,6 +16,7 @@ import {
   keepWrittenFormOps,
   typedReadForms,
   uncheckedIn,
+  wordsGone,
 } from './normalization.ts';
 
 const wire = (ops: Op[]): Op[] => JSON.parse(JSON.stringify(ops)) as Op[];
@@ -134,5 +135,25 @@ describe('the rules of each word', () => {
     expect(autoConfirmOps(s, ['t1', 't2'])).toEqual([
       { t: 'set', id: 't1', fields: { unchecked: null } },
     ]);
+  });
+});
+
+describe('wordsGone', () => {
+  it('names the words deleted by their written forms', () => {
+    const s = fromText('παντας λυ, αλλ', { lang: 'grc', ids: sequentialIds() });
+    (s.items[1] as Token).norm = 'Λυ,';
+    const ops: Op[] = [
+      { t: 'delete', ids: ['t2'] },
+      { t: 'set', id: 't1', fields: { form: 'παντας,' } },
+    ];
+    expect(wordsGone(s, ops, applyOps(s, ops).stream)).toEqual(['λυ']);
+  });
+
+  it('names nothing that is still there, nor a sign that stood alone', () => {
+    const s = fromText('αλλ , λυ', { ids: sequentialIds() });
+    const moved: Op[] = [
+      { t: 'replace', ids: ['t1', 't2', 't3'], items: [s.items[2]!, s.items[0]!] },
+    ];
+    expect(wordsGone(s, moved, applyOps(s, moved).stream)).toEqual([]);
   });
 });

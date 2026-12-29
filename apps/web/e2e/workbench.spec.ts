@@ -3,11 +3,14 @@
  * keeps its magnification from one page to the next, which opens at its top,
  * and stands as it was left when one comes back; the text of another page is
  * shown from its first line, and the other form of a page from where it was.
+ * What a deleted word leaves is put right when the caret has gone, the caret
+ * stands after words pasted, and a word deleted in the normalized text is said
+ * to be gone from the diplomatic one.
  * Screenshots go to SHOTS_DIR (or E2E_SHOTS) when one is set.
  */
 import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
-import { SCHEME_PRESETS, fromText, newId, type Item, type Stream } from '@varians/core';
+import { SCHEME_PRESETS, fromText, newId, type Item, type Stream, type Token } from '@varians/core';
 import {
   createDatabase,
   pages as pagesTable,
@@ -185,6 +188,33 @@ async function goTo(page: Page, label: string) {
   await page.getByRole('menuitem', { name: label }).click();
 }
 
+/** The words of a transcript as stored, a line on each row, in the diplomatic form and in the normalized. */
+async function stored(id: string): Promise<{ written: string; read: string }> {
+  const { db, pool } = createDatabase(DATABASE_URL);
+  const [row] = await db
+    .select({ content: transcriptions.content })
+    .from(transcriptions)
+    .where(eq(transcriptions.id, id));
+  await pool.end();
+  const text = (form: (token: Token) => string) =>
+    row!.content.items
+      .map((item) => (item.kind === 'token' ? `${form(item)} ` : item.kind === 'break' ? '\n' : ''))
+      .join('')
+      .replace(/ +$/gmu, '')
+      .trim();
+  return { written: text((t) => t.form), read: text((t) => t.norm ?? t.form) };
+}
+
+async function saved(page: Page) {
+  await expect(page.getByRole('status').filter({ hasText: /^Saved/ })).toBeVisible({
+    timeout: 15_000,
+  });
+}
+
+/** The words of the text shown, by what they read. */
+const word = (page: Page, form: string) =>
+  page.locator('.cm-content .cm-token').getByText(form, { exact: true }).first();
+
 const verses = (label: string, n = 60) =>
   Array.from({ length: n }, (_, i) => `${label} στίχος ${i + 1}`).join('\n');
 
@@ -288,5 +318,77 @@ test.describe('from page to page', () => {
     await expect(page.locator('.cm-line').first()).toContainText('β στίχος 1');
     await page.waitForTimeout(300);
     expect(await top()).toBe(0);
+  });
+});
+
+test.describe('deleting and pasting', () => {
+  test('the space and the comma of a deleted word are put right when the caret has gone', async ({
+    page,
+  }) => {
+    const id = await transcript('Delere', paged({ '1r': 'πάντας λυ, ἀλλʼ ἐγώ\nτοὺς μὲν δὲ' }));
+    await open(page, id);
+    const line = page.locator('.cm-content .cm-line');
+
+    // The word goes; while the caret stands there nothing moves, and another can be typed.
+    await word(page, 'λυ,').dblclick();
+    await page.keyboard.press('Delete');
+    await expect(line.first()).toHaveText('πάντας , ἀλλʼ ἐγώ');
+    await line.nth(1).click();
+    await expect(line.first()).toHaveText('πάντας, ἀλλʼ ἐγώ');
+    await word(page, 'μὲν').dblclick();
+    await page.keyboard.press('Delete');
+    await page.keyboard.press('Home');
+    await expect(line.nth(1)).toHaveText('τοὺς δὲ');
+    await saved(page);
+    expect((await stored(id)).written).toBe('πάντας, ἀλλʼ ἐγώ\nτοὺς δὲ');
+
+    // Each is one step back.
+    await page.keyboard.press('Control+z');
+    await expect(line.nth(1)).toHaveText('τοὺς μὲν δὲ');
+    await page.keyboard.press('Control+z');
+    await expect(line.first()).toHaveText('πάντας λυ, ἀλλʼ ἐγώ');
+    await saved(page);
+    expect((await stored(id)).written).toBe('πάντας λυ, ἀλλʼ ἐγώ\nτοὺς μὲν δὲ');
+  });
+
+  test('after a paste the caret stands behind what was pasted', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const id = await transcript('Movere', paged({ '1r': 'μὲν οὖν ἐγώ\nτοὺς δὲ' }));
+    await open(page, id);
+    const line = page.locator('.cm-content .cm-line');
+    await word(page, 'οὖν').dblclick();
+    await page.keyboard.press('Control+x');
+    await line.nth(1).click();
+    await page.keyboard.press('End');
+    await page.keyboard.type(' ');
+    await page.keyboard.press('Control+v');
+    await expect(line.nth(1)).toHaveText('τοὺς δὲ οὖν');
+    await expect(line.first()).toHaveText('μὲν ἐγώ');
+    await page.keyboard.type(' καὶ');
+    await expect(line.nth(1)).toHaveText('τοὺς δὲ οὖν καὶ');
+    await saved(page);
+    expect((await stored(id)).written).toBe('μὲν ἐγώ\nτοὺς δὲ οὖν καὶ');
+  });
+
+  test('a word deleted in the normalized text is said to be gone from the diplomatic', async ({
+    page,
+  }) => {
+    const text = paged({ '1r': 'παντας λυ, αλλ' });
+    (text.items[1] as Token).norm = 'πάντας';
+    (text.items[2] as Token).norm = 'Λυ,';
+    const id = await transcript('Formae', text, true);
+    await open(page, id);
+    await page.getByRole('button', { name: w.form.read, exact: true }).click();
+    await word(page, 'Λυ,').dblclick();
+    await page.keyboard.press('Delete');
+    await page.keyboard.press('Home');
+    await expect(page.locator('.cm-line').first()).toHaveText('πάντας, αλλ');
+    await expect(page.getByRole('status').first()).toContainText(w.form.deleted(['λυ']));
+    await shot(page, 'deleted-in-both');
+    await saved(page);
+    expect(await stored(id)).toEqual({ written: 'παντας, αλλ', read: 'πάντας, αλλ' });
+    await page.keyboard.press('Control+z');
+    await saved(page);
+    expect(await stored(id)).toEqual({ written: 'παντας λυ, αλλ', read: 'πάντας Λυ, αλλ' });
   });
 });

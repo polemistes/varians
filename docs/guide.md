@@ -140,6 +140,8 @@ Another transcript can also be the starting point: choose it under **Start from 
 
 Type as in any editor. Enter starts a new line. The arrows beside the page label, or Alt+Page Down and Alt+Page Up, move between the pages; the list under the label goes to any of them.
 
+When you delete a word, the space it leaves stays while the caret stands there, so that you can type another in its place. When the caret has gone, two spaces become one, and a comma or a full stop that is left alone goes to the word before it on the line. Ctrl+Z takes back the deletion and this with it. Brackets and the signs of the Leiden conventions are left where they are.
+
 **Insert** puts a column break or a paragraph break before the caret's line, wherever in the line the caret stands, and at the caret a **Gap**, **Not Transcribed**, a **Space** (left blank by the scribe), a **Figure** or a **Note**. While the menu is open, a dashed rule shows where a break would go. A roll's columns can also be registered as its pages. The two gaps are described under [Gaps](#gaps).
 
 A word divided at the end of a line is joined across the line break: type a hyphen and Enter where the scribe divided it, and Varians keeps the two parts as one word, compared whole. The hyphen is not kept as a character: Varians draws one where a line ends inside the word, and nowhere else.
@@ -174,6 +176,7 @@ Every word of a transcript has a **normalized** form: the word as it is read, in
 
 - Varians proposes normalized forms by the language of each word: capitals lowered, final sigma in Greek, u for v and i for j in Latin, abbreviations expanded where you marked their expansion. When witnesses are collated, Latin u and v count as one letter, and the vowel points of Hebrew and Arabic are left aside. A word without a language has none of these rules but the lowering of capitals and the expanding of abbreviations. **Normalized Forms Proposed** in the status line lists the proposals; accept them all or some. It never adds accents or breathings.
 - Every normalized form you type or accept is remembered for this transcript, and proposed again for the same diplomatic form.
+- A word is one thing with two forms: what is typed or deleted in the one text is typed or deleted in the other. When you delete a word in the normalized text, the status line says what went from the diplomatic one.
 - A word whose diplomatic form changes after its normalized form was set is marked faintly until you **Confirm** it. Where the two agree apart from letter case and accents, it is confirmed by itself.
 - Features can be marked on single letters of the diplomatic form (an unclear letter, a supplied one); on a normalized form that is another they show on the whole word. A correction of some letters is an exception: it shows on those letters alone, and a normalized form that is the word as corrected has no mark.
 

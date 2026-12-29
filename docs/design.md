@@ -112,10 +112,13 @@ A token belongs to the segment whose start last preceded it in the stream, acros
 
 **What is put in directly before the first word of a segment is in the segment.** A word, a speaker label, a heading, a note or a gap put in at the beginning of that word takes over the beginning of the segment; put in after the last word of the segment before, it is in that one. So the label stands once, and a segment copied again takes with it what stands before its first word. Letters typed directly before a word are a word of their own once a space follows them, and the word they were typed before is the word it was, with its forms, features and boxes.
 
+**A deleted word leaves neither its space nor its punctuation alone.** The text stays as it is while the caret stands where the word was; when the caret has left, two spaces are one, and one mark of sentence punctuation left between spaces goes to the word before it on its line, in both forms, as one step of the undo history with the deletion. It never goes from the text to an unassigned word, and where no word stands before it on the line it stays.
+
 ### 3.6 Diplomatic form, normalized form, fold
 
 - The **diplomatic form** is the record of what is written. Normalization never alters it.
 - The **normalized form** is the editor's statement of which word is written. The apparatus is built from normalized forms, so a difference the editor judges to be spelling never reaches it.
+- A word is one thing with two forms: a word typed or deleted in the one is typed or deleted in the other, and the interface says when a deletion took a word from the form that is out of sight.
 - The **fold** is the mechanical comparison key: Unicode composition, case, the marks of elision and, by the language of the word, diacritics (the points of Hebrew and Arabic) and letters that are one (Latin u and v, i and j). Words are aligned by their letters alone. A grave counts as an acute.
 
 The **spelling rules** a word is read and compared by are the defaults of its language (`defaultProfile` in the core): Greek lowers capitals with the final sigma in its place, Latin reads v as u and j as i, Hebrew and Arabic are compared without their points, and every language has its abbreviations expanded where their expansion is marked. A word without a language has the general rules, which do none of the things particular to a language. Nothing adjusts the rules (section 7). They propose a normalized form only where that is mechanical. Nothing adds accents or breathings automatically. A normalization memory per transcript remembers confirmed pairs. A normalized form that differs from its diplomatic form by more than its language's rules is unchecked until confirmed.

@@ -21,6 +21,7 @@ import {
   type Token,
 } from '@varians/core';
 import { isCorrection } from '$lib/editor/marks';
+import { endingStops } from '$lib/editor/unicode';
 
 export interface FormPair {
   form: string;
@@ -164,4 +165,23 @@ function wholeMarks({ form, marks }: Token): Mark[] | undefined {
     out.push(whole);
   }
   return out.length ? out : undefined;
+}
+
+/**
+ * The words that operations took out of the text, as their written forms have
+ * them: a word deleted in the read form is gone from the written one too, where
+ * nobody sees it go.
+ */
+export function wordsGone(before: Stream, ops: Op[], after: Stream): string[] {
+  const named = new Set(
+    ops.flatMap((op) => (op.t === 'delete' || op.t === 'replace' ? op.ids : [])),
+  );
+  if (named.size === 0) return [];
+  for (const item of after.items) named.delete(item.id);
+  return before.items.flatMap((item) => {
+    if (!isToken(item) || !named.has(item.id)) return [];
+    // Its punctuation stays in the text, with the word before it.
+    const letters = item.form.slice(0, item.form.length - endingStops(item.form).length);
+    return letters === '' ? [] : [letters];
+  });
 }
