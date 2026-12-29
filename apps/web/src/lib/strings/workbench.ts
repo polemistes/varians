@@ -437,7 +437,11 @@ export const workbench = {
       selection: (n: number) => `Draw around the ${plural(n, 'selected word', 'selected words')}.`,
       lines: (n: number) =>
         `Draw one box around the ${plural(n, 'selected line', 'selected lines')}.`,
-      noLines: 'Select the lines to map in the text first.',
+      noWords: 'Select the words to map in the text first, then draw around them on the image.',
+      caretLine:
+        'Draw one box around the line the caret is in, or select the lines to map in the text first.',
+      noLines:
+        'Select the lines to map in the text first, then draw one box around them on the image.',
       area: 'Draw around the boxes to select. A box is taken when its middle lies inside.',
       feature: 'Draw the feature on the image.',
     },

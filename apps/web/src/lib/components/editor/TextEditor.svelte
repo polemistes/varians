@@ -368,9 +368,16 @@
     text-decoration-thickness: 1px;
   }
 
+  /* A dotted line close over the letters: an overline stands where the line above has its feet. */
   .varians-editor :global(.cm-mark-abbr) {
-    text-decoration: overline dotted;
-    text-decoration-color: var(--_muted);
+    background-image: repeating-linear-gradient(
+      to right,
+      var(--_muted) 0 1.5px,
+      transparent 1.5px 4px
+    );
+    background-size: 100% 1.5px;
+    background-repeat: no-repeat;
+    background-position: 0 0.22em;
   }
 
   .varians-editor :global(.cm-mark-hi) {

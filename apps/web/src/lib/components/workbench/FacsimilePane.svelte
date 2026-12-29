@@ -361,6 +361,20 @@
     if (untrack(() => mapping)) untrack(() => arm(selectedWords.length ? 'selection' : 'lines'));
   });
 
+  /** What a tool asks for: what to draw, or what to do in the text first (`ready` false). */
+  function prompt(tool: Intent): { text: string; ready: boolean } {
+    const ask = t.facsimile.drawPrompt;
+    if (tool === 'area') return { text: ask.area, ready: true };
+    if (tool === 'feature') return { text: ask.feature, ready: true };
+    if (tool === 'selection') {
+      const n = selectedWords.length;
+      return n ? { text: ask.selection(n), ready: true } : { text: ask.noWords, ready: false };
+    }
+    const lines = selectedLines(wb.facsimileStream, wb.focusTokens, wb.stream);
+    if (!lines.length) return { text: ask.noLines, ready: false };
+    return { text: wb.hasRange ? ask.lines(lines.length) : ask.caretLine, ready: true };
+  }
+
   function arm(next: Intent) {
     if (!page?.source) return;
     if (intent === next) {
@@ -368,17 +382,24 @@
       message = null;
       return;
     }
-    intent = next;
-    if (next === 'selection') message = t.facsimile.drawPrompt.selection(selectedWords.length);
-    else if (next === 'area') message = t.facsimile.drawPrompt.area;
-    else if (next === 'lines') {
-      const lines = selectedLines(wb.facsimileStream, wb.focusTokens, wb.stream);
-      message = lines.length
-        ? t.facsimile.drawPrompt.lines(lines.length)
-        : t.facsimile.drawPrompt.noLines;
-      if (!lines.length) intent = null;
-    } else message = t.facsimile.drawPrompt.feature;
+    const asked = prompt(next);
+    intent = asked.ready ? next : null;
+    message = asked.text;
   }
+
+  // Other words are selected while a tool waits for its box; or what was to be done first has been done.
+  $effect(() => {
+    const selected = selectedWords.length > 0;
+    if (intent === 'lines' || intent === 'selection') message = prompt(intent).text;
+    else if (
+      selected &&
+      untrack(
+        () =>
+          message === t.facsimile.drawPrompt.noWords || message === t.facsimile.drawPrompt.noLines,
+      )
+    )
+      message = null;
+  });
 
   async function created(geometry: ZoneGeometry) {
     const pageId = wb.pageId;
@@ -743,7 +764,7 @@
             class={toolClass(intent === 'selection')}
             aria-pressed={intent === 'selection'}
             title={t.facsimile.mapSelectionHint}
-            disabled={busy || selectedWords.length === 0}
+            disabled={busy}
             onclick={() => arm('selection')}
           >
             {t.facsimile.mapSelection}
@@ -753,7 +774,7 @@
             class={toolClass(intent === 'lines')}
             aria-pressed={intent === 'lines'}
             title={t.facsimile.mapLinesHint}
-            disabled={busy || wb.focusTokens.length === 0}
+            disabled={busy}
             onclick={() => arm('lines')}
           >
             {t.facsimile.mapLines}
