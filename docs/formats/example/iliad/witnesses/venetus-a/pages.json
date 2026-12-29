@@ -2,13 +2,13 @@
   "$schema": "https://varians.eu/formats/2/pages.schema.json",
   "pages": [
     {
-      "id": "01MB0JXK4BJRCY9PS8NFNWYA4A",
+      "id": "01MB0SKHNH5SAEEFVYYF9KXB8J",
       "label": "12r",
       "position": 1,
       "image": {
         "kind": "upload",
-        "path": "images/01MB0JXK4BJRCY9PS8NFNWYA4A/original.jpg",
-        "file": "images/12r-NWYA4A.jpg",
+        "path": "images/01MB0SKHNH5SAEEFVYYF9KXB8J/original.jpg",
+        "file": "images/12r-9KXB8J.jpg",
         "iiif": null,
         "width": 64,
         "height": 96,
@@ -17,21 +17,21 @@
         "attribution": null,
         "source": null
       },
-      "createdAt": "2026-12-29T09:43:19.436Z"
+      "createdAt": "2026-12-29T11:40:10.289Z"
     },
     {
-      "id": "01MB0JXK4BJRCY9PS8NFNWYA4B",
+      "id": "01MB0SKHNH5SAEEFVYYF9KXB8K",
       "label": "12v",
       "position": 2,
       "image": null,
-      "createdAt": "2026-12-29T09:43:19.436Z"
+      "createdAt": "2026-12-29T11:40:10.289Z"
     },
     {
-      "id": "01MB0JXK4BJRCY9PS8NFNWYA4C",
+      "id": "01MB0SKHNH5SAEEFVYYF9KXB8M",
       "label": "13r",
       "position": 3,
       "image": null,
-      "createdAt": "2026-12-29T09:43:19.436Z"
+      "createdAt": "2026-12-29T11:40:10.289Z"
     }
   ]
 }

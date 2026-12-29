@@ -2,9 +2,9 @@
   "$schema": "https://varians.eu/formats/2/conjectures.schema.json",
   "conjectures": [
     {
-      "id": "01MB0JXK6HGST23NCCDXQYJP20",
-      "workId": "01MB0JXK2RSZD4R1TJWF9EXMTQ",
-      "segmentId": "01MB0JXK3F41PQJQZV6K1G1MG0",
+      "id": "01MB0SKHQY222E2GKZ8W3FJBNN",
+      "workId": "01MB0SKHKV6YMK606JXS7BYVXY",
+      "segmentId": "01MB0SKHMM8TFTM0RE4G1DT59W",
       "kind": "substitution",
       "lemma": "πᾶσι",
       "reading": "δαῖτα",
@@ -14,15 +14,15 @@
       "sequence": null,
       "supplementsId": null,
       "anchor": null,
-      "ownerId": "01MB0JXK28AV5RMB5F9B2NH810",
-      "createdAt": "2026-12-29T09:43:19.505Z",
-      "updatedAt": "2026-12-29T09:43:19.505Z",
+      "ownerId": "01MB0SKHK70MTFMD02VJPKKF4X",
+      "createdAt": "2026-12-29T11:40:10.367Z",
+      "updatedAt": "2026-12-29T11:40:10.367Z",
       "segmentLabel": "1.5"
     },
     {
-      "id": "01MB0JXK6HGST23NCCDXQYJP21",
-      "workId": "01MB0JXK2RSZD4R1TJWF9EXMTQ",
-      "segmentId": "01MB0JXK3CM246ZX2Y9JPB6BA5",
+      "id": "01MB0SKHQY222E2GKZ8W3FJBNP",
+      "workId": "01MB0SKHKV6YMK606JXS7BYVXY",
+      "segmentId": "01MB0SKHMGAGJQ9H2AS50D21YJ",
       "kind": "substitution",
       "lemma": "ἑλώρια",
       "reading": "ἑλώριον",
@@ -32,9 +32,9 @@
       "sequence": null,
       "supplementsId": null,
       "anchor": null,
-      "ownerId": "01MB0JXK28AV5RMB5F9B2NH810",
-      "createdAt": "2026-12-29T09:43:19.505Z",
-      "updatedAt": "2026-12-29T09:43:19.505Z",
+      "ownerId": "01MB0SKHK70MTFMD02VJPKKF4X",
+      "createdAt": "2026-12-29T11:40:10.367Z",
+      "updatedAt": "2026-12-29T11:40:10.367Z",
       "segmentLabel": "1.4"
     }
   ]

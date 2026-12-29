@@ -22,6 +22,9 @@
           "count": {
             "type": "integer",
             "minimum": 0
+          },
+          "abbreviation": {
+            "const": true
           }
         },
         "required": [

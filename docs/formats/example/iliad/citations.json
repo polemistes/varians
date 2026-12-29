@@ -2,9 +2,9 @@
   "$schema": "https://varians.eu/formats/2/citations.schema.json",
   "citations": [
     {
-      "id": "01MB0JXK7EZE99B94N4XCJZ3HX",
-      "itemId": "01MB0JXK77G1YNE4YVXWD9A0VQ",
-      "conjectureId": "01MB0JXK6HGST23NCCDXQYJP20",
+      "id": "01MB0SKHRP1QGRG2TZKSQVR0E8",
+      "itemId": "01MB0SKHRHV2G0701THBXS31X0",
+      "conjectureId": "01MB0SKHQY222E2GKZ8W3FJBNN",
       "reportedReadingId": null,
       "noteId": null,
       "editionId": null,
@@ -12,20 +12,20 @@
       "prenote": null,
       "postnote": "ad 1.5",
       "position": 0,
-      "createdAt": "2026-12-29T09:43:19.533Z"
+      "createdAt": "2026-12-29T11:40:10.390Z"
     },
     {
-      "id": "01MB0JXK7RF08GJEHV5B7KPF1W",
-      "itemId": "01MB0JXK77G1YNE4YVXWD9A0VQ",
+      "id": "01MB0SKHS0NPDNY7VSC9BV6F0K",
+      "itemId": "01MB0SKHRHV2G0701THBXS31X0",
       "conjectureId": null,
       "reportedReadingId": null,
-      "noteId": "01MB0JXK7JMJF45FNKWGT1CGCQ",
-      "editionId": "01MB0JXK62HBFXV8S1EMDXQV14",
+      "noteId": "01MB0SKHRTAJ2GE80ATENT7FVK",
+      "editionId": "01MB0SKHQFP89QDGDVZY9PG9HH",
       "segmentId": null,
       "prenote": "cf.",
       "postnote": null,
       "position": 0,
-      "createdAt": "2026-12-29T09:43:19.544Z"
+      "createdAt": "2026-12-29T11:40:10.399Z"
     }
   ]
 }

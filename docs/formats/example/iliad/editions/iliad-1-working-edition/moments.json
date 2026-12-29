@@ -2,20 +2,20 @@
   "$schema": "https://varians.eu/formats/2/moments.schema.json",
   "moments": [
     {
-      "id": "01MB0JXK8YM8G92P6J0VDQNAMY",
+      "id": "01MB0SKHSZSNJTA3RTMP847VDD",
       "version": 1,
       "name": "Collated against A, B and C",
       "kind": "named",
-      "personId": "01MB0JXK28AV5RMB5F9B2NH810",
-      "at": "2026-12-29T09:43:19.582Z"
+      "personId": "01MB0SKHK70MTFMD02VJPKKF4X",
+      "at": "2026-12-29T11:40:10.431Z"
     },
     {
-      "id": "01MB0JXKCEQ6PNS5BG5KRD0J5Y",
+      "id": "01MB0SKHXTWY8N1163X9Z3XBFX",
       "version": 2,
       "name": "Version 1 (2026-12-29)",
       "kind": "published",
-      "personId": "01MB0JXK28AV5RMB5F9B2NH810",
-      "at": "2026-12-29T09:43:19.692Z"
+      "personId": "01MB0SKHK70MTFMD02VJPKKF4X",
+      "at": "2026-12-29T11:40:10.551Z"
     }
   ]
 }
