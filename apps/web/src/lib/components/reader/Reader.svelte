@@ -247,6 +247,32 @@
   /** The word last clicked while the dictionary is open. */
   let lookedUp = $state<string | null>(null);
   const panelsOpen = $derived(variantsOpen || witnessOpen || facsimileOpen || dictionaryOpen);
+
+  /**
+   * Bring a panel into view within the column of panels, by the id of its
+   * title: where they do not all fit, as in the sheet at the foot of a small
+   * window, one that opens below the others would be out of sight.
+   */
+  function bringPanel(title: string) {
+    const column = readerBody?.querySelector<HTMLElement>('.reader-panels');
+    const panel = column?.querySelector<HTMLElement>(`:scope > [aria-labelledby="${title}"]`);
+    if (column && panel) column.scrollTo({ top: panel.offsetTop - 12 });
+  }
+
+  // The panel opened last is brought into view.
+  let openBefore: string[] = [];
+  $effect(() => {
+    const open = [
+      variantsOpen && 'variants-panel-title',
+      witnessOpen && 'witness-panel-title',
+      dictionaryOpen && 'dictionary-panel-title',
+      facsimileOpen && 'facsimile-panel-title',
+    ].filter((title) => title !== false);
+    const opened = open.find((title) => !openBefore.includes(title));
+    openBefore = open;
+    if (opened) untrack(() => bringPanel(opened));
+  });
+
   /** The normalized form of each edition word, for the dictionary. */
   const wordOf = $derived.by(() => {
     const out = new Map<string, string>();
@@ -490,8 +516,20 @@
   function showWitness(witness: string, key: string) {
     chosenSiglum = witness;
     if (key) activeKeys = [key];
+    openWitnesses();
+  }
+
+  /** From a variant's window to a panel: where it is open already, it is brought into view. */
+  function openWitnesses() {
     witnessOpen = true;
     popoverOpen = false;
+    bringPanel('witness-panel-title');
+  }
+
+  function openFacsimile() {
+    facsimileOpen = true;
+    popoverOpen = false;
+    bringPanel('facsimile-panel-title');
   }
 
   /** Light the words of some places from the list of variants. */
@@ -814,14 +852,8 @@
     entries={popoverEntries}
     lang={textLang}
     witnesses={witnessesWithText}
-    onwitness={() => {
-      witnessOpen = true;
-      popoverOpen = false;
-    }}
-    onfacsimile={() => {
-      facsimileOpen = true;
-      popoverOpen = false;
-    }}
+    onwitness={openWitnesses}
+    onfacsimile={openFacsimile}
     onsiglum={showWitness}
     onopen={openSite}
     onclosed={focusAfterClose}
@@ -908,6 +940,11 @@
     box-shadow: 0 -10px 30px -12px rgb(20 18 14 / 0.25);
   }
 
+  /* In the sheet the panels are as tall as what they hold, and the sheet scrolls. */
+  .reader-panels > :global(.panel) {
+    flex: none;
+  }
+
   .with-panels .reader-main {
     padding-bottom: 62dvh;
   }
@@ -919,12 +956,31 @@
       bottom: auto;
       z-index: auto;
       width: min(var(--panels-width, 26rem), 60vw);
-      max-height: calc(100dvh - 3rem);
+      height: calc(100dvh - 3rem);
+      max-height: none;
       flex-shrink: 0;
       border-top: 0;
       background: none;
       padding: 1.5rem 1.5rem 1.5rem 0.75rem;
       box-shadow: none;
+    }
+
+    /*
+     * Beside the text the open panels share the height of the window equally, and
+     * each scrolls by itself under its head. Where a window is too low for as many
+     * as are open, they keep a height they can be read at and the column scrolls.
+     */
+    .reader-panels > :global(.panel) {
+      flex: 1 1 0;
+      min-height: 9rem;
+      overflow-y: auto;
+    }
+
+    .reader-panels > :global(.panel > .panel-header) {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      background: var(--color-surface);
     }
 
     .panels-edge {

@@ -16,7 +16,9 @@
  * has room in the margin at every size of the text, and the lines of verse
  * stand at one distance from one another. The first word of a segment that
  * begins inside a line can be deleted in either editor, and the segment then
- * begins with its next word.
+ * begins with its next word. The reader's panels share the height of a wide
+ * window, each scrolling under its head, and in the sheet of a small one the
+ * panel opened last is brought into view.
  */
 import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
@@ -366,6 +368,73 @@ test('the facsimile panel asks once for the page of words already loaded', async
   expect(asked).toHaveLength(2);
   await page.screenshot({ path: `${SHOTS}/facsimile.png` });
   expect(errors).toEqual([]);
+});
+
+test('the panels open share the height of the window, each with its head in view, and have named buttons', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1300, height: 700 });
+  await openReader(page);
+  const names = [rd.toolbar.variants, rd.toolbar.witnesses, rd.toolbar.facsimile] as const;
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const panel = (name: string) =>
+    page.locator('.reader-panels > section').filter({ has: button(rd.panels.close(name)) });
+  /** The tops and the heights of the panels, and of their heads. */
+  const boxes = async (open: readonly string[]) =>
+    Promise.all(
+      open.map(async (name) => ({
+        panel: (await panel(name).boundingBox())!,
+        head: (await panel(name).locator('.panel-header').boundingBox())!,
+      })),
+    );
+  const open: string[] = [];
+  for (const name of names) {
+    await expect(button(name)).toHaveText(name);
+    await button(name).click();
+    await expect(button(name)).toHaveAttribute('aria-pressed', 'true');
+    open.push(name);
+    await expect(panel(name)).toBeVisible();
+    const found = await boxes(open);
+    const heights = found.map((box) => box.panel.height);
+    expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(1);
+    for (const { head } of found) expect(head.y + head.height).toBeLessThan(700);
+  }
+  await expect(panel(rd.toolbar.facsimile).locator('canvas').first()).toBeVisible();
+  await settle(page);
+  await page.screenshot({ path: `${SHOTS}/panels-1300.png` });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await settle(page);
+  await page.screenshot({ path: `${SHOTS}/panels-1300-dark.png` });
+  await page.emulateMedia({ colorScheme: 'light' });
+
+  // The list is longer than its share: it scrolls by itself, and its head stays where it was.
+  const before = (await boxes(open))[0]!;
+  const list = panel(rd.toolbar.variants);
+  expect(await list.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(100);
+  await list.hover();
+  await page.mouse.wheel(0, 120);
+  await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBeGreaterThan(50);
+  expect((await boxes(open))[0]!.head.y).toBeCloseTo(before.head.y, 0);
+  expect((await boxes(open))[1]!.panel.y).toBeCloseTo((await boxes(open))[1]!.head.y, -1);
+
+  // Where the window has no room for the names, the pictures stand alone and keep them.
+  await page.setViewportSize({ width: 1100, height: 700 });
+  for (const name of names) await expect(button(name).getByText(name)).toBeHidden();
+  await page.screenshot({ path: `${SHOTS}/panels-1100.png` });
+
+  // In the sheet of a small window the panel opened last is brought into view.
+  await page.setViewportSize({ width: 390, height: 800 });
+  for (const name of names) await button(name).click();
+  await expect(page.locator('.reader-panels')).toHaveCount(0);
+  for (const name of [rd.toolbar.variants, rd.toolbar.facsimile, rd.toolbar.witnesses]) {
+    await button(name).click();
+    await expect(panel(name).locator('.panel-header')).toBeInViewport({ ratio: 0.9 });
+    await settle(page);
+    await page.screenshot({ path: `${SHOTS}/sheet-${name}.png` });
+  }
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+  ).toBeLessThanOrEqual(0);
 });
 
 test('the editor shows the text and the image of the witness chosen, each asked for once', async ({

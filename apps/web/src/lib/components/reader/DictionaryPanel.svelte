@@ -224,6 +224,20 @@
     font-size: 0.875rem;
   }
 
+  /* Beside the text the panel has a share of the window's height, and what is under the search field scrolls. */
+  @media (min-width: 64rem) {
+    .panel {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .body {
+      flex: 1;
+      min-height: 0;
+      max-height: none;
+    }
+  }
+
   .notice {
     display: flex;
     align-items: center;

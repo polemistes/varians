@@ -320,6 +320,26 @@
     border-top: 1px solid var(--color-line);
   }
 
+  /* Beside the text the panel has a share of the window's height, and the image what the head and the credit leave of it. */
+  @media (min-width: 64rem) {
+    .panel,
+    .stage {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .stage {
+      flex: 1;
+      min-height: 0;
+    }
+
+    .viewer {
+      flex: 1;
+      height: auto;
+      min-height: 0;
+    }
+  }
+
   .page-label {
     position: absolute;
     top: 0.5rem;

@@ -60,7 +60,7 @@
       aria-label={r.toolbar.search}
       autocomplete="off"
       spellcheck="false"
-      class="h-8 w-28 rounded-md border border-line bg-surface pr-2 pl-8 font-sans text-sm text-ink placeholder:text-ink-muted transition-[width,border-color] duration-150 focus:w-44 focus:border-accent focus:ring-3 focus:ring-accent/20 focus:outline-none sm:w-40 sm:focus:w-52 [&::-webkit-search-cancel-button]:hidden"
+      class="h-8 w-28 max-w-full rounded-md border border-line bg-surface pr-2 pl-8 font-sans text-sm text-ink placeholder:text-ink-muted transition-[width,border-color] duration-150 focus:w-44 focus:max-w-none focus:border-accent focus:ring-3 focus:ring-accent/20 focus:outline-none sm:w-40 sm:focus:w-52 [&::-webkit-search-cancel-button]:hidden"
       oninput={(event) => oninput((event.currentTarget as HTMLInputElement).value)}
       onkeydown={keydown}
     />
