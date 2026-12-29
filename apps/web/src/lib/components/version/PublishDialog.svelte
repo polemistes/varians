@@ -2,13 +2,16 @@
   /**
    * Publish…, for an edition and a transcript alike: the window named after
    * the action, which says which number the version will have, lists the
-   * changes since the version before and asks for the note on the version.
+   * changes since the version before and asks for the note on the version. For
+   * an edition it says how many variants are left to review, which hinders
+   * nothing and comes after the rest where it takes time to count.
    * Pending saves are made first, so that the changes listed and the version
    * published are the record as it stands. A refusal stays in the window.
    */
   import { invalidateAll } from '$app/navigation';
   import type { VersionChanges } from '@varians/db';
   import { Button, Dialog, Field, Notice, Spinner, Textarea, toasts } from '$lib/components/ui';
+  import { editor } from '$lib/strings/editor';
   import { recordActions } from '$lib/strings/record-actions';
   import { versions as v } from '$lib/strings/versions';
   import VersionChangesList from './VersionChangesList.svelte';
@@ -33,6 +36,9 @@
   );
   let next = $state<{ number: number; changes: VersionChanges } | null>(null);
   let failed = $state(false);
+  /** The variants of the edition and those left to review; null while they are counted, and where they cannot be. */
+  let review = $state<{ toReview: number; variants: number } | null>(null);
+  let counting = $state(false);
   let note = $state('');
   let refusal = $state<string | null>(null);
   let submitting = $state(false);
@@ -49,8 +55,11 @@
     failed = false;
     refusal = null;
     note = '';
+    review = null;
+    counting = kind === 'edition';
     try {
       await flush?.();
+      if (counting) void count(mine);
       const response = await fetch(`${base}/changes`);
       if (!response.ok) throw new Error(response.statusText);
       const body = (await response.json()) as { number: number; changes: VersionChanges };
@@ -58,6 +67,14 @@
     } catch {
       if (mine === opening) failed = true;
     }
+  }
+
+  async function count(mine: number) {
+    const response = await fetch(`${base}/review-count`).catch(() => null);
+    const body = response?.ok ? ((await response.json()) as typeof review) : null;
+    if (mine !== opening) return;
+    review = body;
+    counting = false;
   }
 
   async function publish() {
@@ -105,6 +122,15 @@
   {:else}
     <div class="space-y-4">
       {#if kind === 'edition'}<p class="text-ink-soft">{v.publish.withTranscripts}</p>{/if}
+      {#if counting || review}
+        <p>
+          {#if !review}{editor.workspace
+              .counting}{:else if review.toReview === 0}{editor.allReviewed}{:else}{editor.workspace.toReview(
+              review.toReview,
+              review.variants,
+            )}{/if}
+        </p>
+      {/if}
       <section class="space-y-1.5">
         <h3 class="text-xs font-medium text-ink-muted">
           {v.changes.since(next.number > 1 ? next.number - 1 : null)}

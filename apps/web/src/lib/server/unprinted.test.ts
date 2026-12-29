@@ -43,10 +43,11 @@ import { unprintedAt } from '../reader/passages.ts';
 import { sitesInOrder, stepSite } from '../edition/workspace.ts';
 import { unpackReader } from '../reader/wire.ts';
 import { setSiteMinor } from './collation.ts';
+import { reviewSite, unreviewSite } from './conjectures.ts';
 import { replaceContent, saveOps } from './documents/service.ts';
 import { publishEdition } from './publish.ts';
 import { loadReader, readerSites } from './reader-pages.ts';
-import { editionOutline, editionView, refreshView } from './reader.ts';
+import { editionOutline, editionView, refreshView, reviewCount } from './reader.ts';
 import { DEFAULT_CONVENTIONS } from './seed/sample.ts';
 import { resolveLabels, schemeOfWork } from './segments.ts';
 
@@ -308,6 +309,15 @@ describe('a segment the edition does not print', () => {
     expect(countNeeding(outline, new Map([[three, new Set([key])]]))).toBe(
       all.filter((r) => r.site.needs).length - 1,
     );
+    // The Publish… window gives the same count.
+    const counted = () => reviewCount(db, editionId);
+    expect(await counted()).toEqual({
+      toReview: all.filter((r) => r.site.needs).length,
+      variants: all.length,
+    });
+    await reviewSite(db, editionId, three, key, userId);
+    expect((await counted()).toReview).toBe(all.filter((r) => r.site.needs).length - 1);
+    await unreviewSite(db, editionId, three, key);
     // Stepping reaches it in its place: on from the line it follows, and back from the next place after it.
     expect(
       stepSite(order, outline, null, 1, {}, false, segmentIdOf('1.2'))?.site.unprinted,

@@ -58,6 +58,7 @@ import {
   segmentOrderOf,
   type EditionContext,
 } from './collation.ts';
+import { reviewedSites } from './conjectures.ts';
 import { collatePassagesFor, marksOf, type PassageResult } from './passages.ts';
 import { collationStateOf, type ConspectusEntry } from './sigla.ts';
 import { revived, versionByNumber } from './versions.ts';
@@ -65,7 +66,8 @@ import { handLabel } from '../registry/witness.ts';
 import type { ReaderSiglumState } from '../reader/types.ts';
 import { reader as r } from '../strings/reader.ts';
 import { labelOfSegments, siglaOrderOf } from '../reader/sites.ts';
-import { outlineOf, type SegmentOutline } from '../edition/outline.ts';
+import { countNeeding, orderOutlines, outlineOf, type SegmentOutline } from '../edition/outline.ts';
+import { segmentOrder, sitesInOrder } from '../edition/workspace.ts';
 
 /**
  * The view of one passage of the edition (section 3.10 of the design): one
@@ -861,7 +863,34 @@ export async function editionOutline(
   db: Database,
   editionId: string,
 ): Promise<{ outline: Record<string, SegmentOutline>; labelOf: Record<string, string> }> {
+  return outlineOfSource(db, await draftSource(db, editionId));
+}
+
+/**
+ * How many variants the draft has, the minor ones left out, and how many of
+ * them are left to review: the count the editor's band gives.
+ */
+export async function reviewCount(
+  db: Database,
+  editionId: string,
+): Promise<{ toReview: number; variants: number }> {
   const source = await draftSource(db, editionId);
+  const [{ outline }, reviewed] = await Promise.all([
+    outlineOfSource(db, source),
+    reviewedSites(db, editionId),
+  ]);
+  const orders = orderOutlines(orderOf(source.context).variants);
+  const order = segmentOrder(source.context.edition.content);
+  return {
+    toReview: countNeeding(outline, reviewed, orders),
+    variants: sitesInOrder(order, outline, { orders }).length,
+  };
+}
+
+async function outlineOfSource(
+  db: Database,
+  source: EditionSource,
+): Promise<{ outline: Record<string, SegmentOutline>; labelOf: Record<string, string> }> {
   const { context, meta: row } = source;
   const [{ passages }, witnessById, labelOf] = await Promise.all([
     collatePassagesFor(db, context, null),

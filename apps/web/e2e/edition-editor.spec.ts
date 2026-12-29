@@ -16,7 +16,10 @@
  * back whatever was done last, an adoption and a moved line as well as what is
  * typed, wherever the focus is, and the edition's list of adopted conjectures
  * follows; another's work it leaves alone. A note says on which words it
- * stands, and is opened again to be changed.
+ * stands, and is opened again to be changed. The windows say what cannot be
+ * undone: that a conjecture is public as soon as it is saved, and that a
+ * version is read at its address for good; and Publish… says how many variants
+ * are left to review.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
@@ -48,6 +51,8 @@ import { s } from '../src/lib/strings/en';
 import { editor as ed } from '../src/lib/strings/editor';
 import { reader as rd } from '../src/lib/strings/reader';
 import { recordActions as ra } from '../src/lib/strings/record-actions';
+import { registry } from '../src/lib/strings/registry';
+import { versions as vs } from '../src/lib/strings/versions';
 import { replaceContent } from '../src/lib/server/documents/service.ts';
 import { DEFAULT_CONVENTIONS } from '../src/lib/server/seed/sample.ts';
 import { resolveLabels, schemeOfWork } from '../src/lib/server/segments.ts';
@@ -776,4 +781,44 @@ test('a note says on which words it stands, and can be edited', async ({ page })
   await shoot(page, 'notes-in-the-band');
   await page.reload();
   await expect(section).toContainText('χἤγχουσα: R has this verse after 48.');
+});
+
+test('the windows say what is public and for good, and Publish… how many variants are left', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const edition = await makeEdition('publish');
+  await openEditor(page, edition);
+
+  // From the Insert menu the window has the focus on its field, as it has from the key.
+  await word(page, 'σώσειν').dblclick();
+  await page.keyboard.press('Alt+c');
+  const conjecture = page.getByRole('dialog', { name: ed.conjecture.title });
+  await expect(conjecture).toContainText(registry.conjecture.publicNote);
+  await expect(conjecture.getByLabel(ed.conjecture.reading, { exact: true })).toBeFocused();
+  await shoot(page, 'conjecture-window');
+  await page.keyboard.press('Escape');
+  await expect(conjecture).toHaveCount(0);
+  await word(page, 'δόρυ').click();
+  await page.getByRole('button', { name: ed.dialogs.insert.menu, exact: true }).click();
+  await page.getByRole('menuitem', { name: ed.dialogs.insert.conjecture }).click();
+  await expect(conjecture.getByLabel(ed.conjecture.reading, { exact: true })).toBeFocused();
+  await page.keyboard.press('Escape');
+
+  const publish = page.getByRole('dialog', { name: vs.publish.edition });
+  await page.getByRole('button', { name: ra.edition.publishButton, exact: true }).click();
+  await expect(publish).toContainText(vs.publish.body('edition', 1));
+  await expect(publish).toContainText(ed.workspace.toReview(6, 6));
+  await shoot(page, 'publish-window');
+  await publish.getByRole('button', { name: ra.cancel }).click();
+  // Reviewed one by one, none is left.
+  for (let k = 0; k < 6; k++) {
+    await page.keyboard.press('Alt+n');
+    await expect(active(page)).toBeVisible();
+    await page.keyboard.press('Alt+k');
+    await expect(active(page).getByRole('button', { name: ed.kept, exact: true })).toBeVisible();
+  }
+  await page.getByRole('button', { name: ra.edition.publishButton, exact: true }).click();
+  await expect(publish).toContainText(ed.allReviewed);
 });

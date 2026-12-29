@@ -74,7 +74,7 @@ export const versions = {
     edition: 'Publish Edition',
     transcription: 'Publish Transcript',
     body: (kind: 'edition' | 'transcription', n: number) =>
-      `Publish the ${kind === 'edition' ? 'edition' : 'transcript'} as it stands now as version ${n}? Readers will see this version, and it stays as it is when you go on editing.`,
+      `Publish the ${kind === 'edition' ? 'edition' : 'transcript'} as it stands now as version ${n}? Readers will see this version, and it stays as it is when you go on editing. It can be withdrawn later, but is then still read at its address.`,
     withTranscripts:
       'Your transcripts that the edition compares are published with it, each as a version of its own.',
     note: 'Note on the Version',
