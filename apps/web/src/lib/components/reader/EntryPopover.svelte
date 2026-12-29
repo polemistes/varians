@@ -1,19 +1,19 @@
 <script lang="ts" module>
+  import type { ReaderNote } from '$lib/reader/types';
   import type { Variant } from '$lib/reader/variant';
 
-  export interface PopoverEntry {
-    key: string;
-    label: string;
-    variant: Variant;
-    permalink: string | null;
-  }
+  /** A variant with its label, or the editor's notes on words that have no variant. */
+  export type PopoverEntry = { key: string; label: string; permalink: string | null } & (
+    | { variant: Variant; notes?: undefined }
+    | { variant: null; notes: ReaderNote[] }
+  );
 </script>
 
 <script lang="ts">
   /**
    * The variant window on the word or the point a reader clicked or tapped:
    * what the witnesses have there, as a list, in a popover anchored to the
-   * mark. It has no trigger of its own: the page opens it with the mark as
+   * mark; on words with a note and no variant, the note. It has no trigger of its own: the page opens it with the mark as
    * its anchor, and focus goes back to the mark (or to the card of the list
    * of variants that opened it) when it closes.
    */
@@ -24,6 +24,7 @@
   import ImageIcon from '@lucide/svelte/icons/image';
   import { reader as r } from '$lib/strings/reader';
   import PlaceWords from '../variant/PlaceWords.svelte';
+  import ReaderNotes from './ReaderNotes.svelte';
   import VariantWindow from './VariantWindow.svelte';
 
   interface Props {
@@ -57,7 +58,11 @@
     onclosed,
   }: Props = $props();
 
-  const title = $derived(entries[0] ? r.entry.title(entries[0].label) : '');
+  const title = $derived.by(() => {
+    const [first] = entries;
+    if (!first) return '';
+    return first.variant ? r.entry.title(first.label) : r.entry.noteTitle(first.label);
+  });
 </script>
 
 <Popover.Root bind:open>
@@ -108,10 +113,14 @@
               </Popover.Close>
             {/if}
           </header>
-          <p class="mb-2.5 text-[1.3rem] leading-snug">
-            <PlaceWords variant={item.variant} {lang} />
-          </p>
-          <VariantWindow variant={item.variant} {lang} onwitness={onsiglum} {onopen} />
+          {#if item.variant}
+            <p class="mb-2.5 text-[1.3rem] leading-snug">
+              <PlaceWords variant={item.variant} {lang} />
+            </p>
+            <VariantWindow variant={item.variant} {lang} onwitness={onsiglum} {onopen} />
+          {:else}
+            <ReaderNotes notes={item.notes} {lang} />
+          {/if}
         </section>
       {/each}
       {#if witnesses}

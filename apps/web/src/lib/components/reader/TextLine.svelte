@@ -22,6 +22,7 @@
   import type { PointMark } from '$lib/reader/sites';
   import { partsOf, type LinePart, type Speaker } from '$lib/reader/steps';
   import { gapSign, VACAT_TEXT } from '$lib/reader/marks';
+  import SpeakerName from './SpeakerName.svelte';
   import { reader as r } from '$lib/strings/reader';
 
   interface Props {
@@ -156,7 +157,9 @@
       title={keys ? named : undefined}>{inlineLabels.get(id)}</sup
     >{/if}{/snippet}
 
-{#snippet names(list: Speaker[])}{list.map((speaker) => speaker.text).join(' ')}{/snippet}
+{#snippet names(list: Speaker[])}{#if list.length}<SpeakerName
+      name={list.map((speaker) => speaker.text).join(' ')}
+    />{/if}{/snippet}
 
 <!-- The words of a part of the line, in one run. -->
 {#snippet words(part: LinePart)}<span class="run" data-focus={focusLine ? '' : undefined}
@@ -206,7 +209,8 @@
             class="head"
             role="heading"
             aria-level="2">{piece.text}</span
-          >{:else if piece.type === 'speaker'}<span class="speaker">{piece.text}</span
+          >{:else if piece.type === 'speaker'}<span class="speaker"
+            ><SpeakerName name={piece.text} /></span
           >{:else if piece.type === 'stage'}<span class="stage">{piece.text}</span>{:else}<span
             class="paratext">{piece.text}</span
           >{/if}{/if}{/each}</span
@@ -341,8 +345,6 @@
   .speaker-margin {
     grid-column: 2;
     padding-inline-end: 0.75rem;
-    font-variant-caps: small-caps;
-    letter-spacing: 0.03em;
     color: var(--color-ink-soft);
     text-align: end;
   }
@@ -720,9 +722,12 @@
     letter-spacing: 0.01em;
   }
 
+  /* A name longer than the margin runs on in it, its first line beside the verse. */
+  .speaker-margin > :global(.name) {
+    display: block;
+  }
+
   .speaker {
-    font-variant-caps: small-caps;
-    letter-spacing: 0.03em;
     color: var(--color-ink-soft);
   }
 

@@ -20,6 +20,8 @@ export interface AttachmentCandidate {
   adopted?: boolean;
   /** Token ids of the edition's or a witness's words the record was anchored to when registered. */
   anchorTokenIds?: string[];
+  /** Token ids of the edition's words that were taken from the record: it prints them. */
+  printedTokenIds?: string[];
   /**
    * The base's units of the record's own segment, [from, to), where the
    * collation is of a passage of several segments: its lemma is looked for
@@ -121,7 +123,9 @@ function toAttachment(c: AttachmentCandidate): Attachment {
 }
 
 /**
- * Match each candidate to a site: first by its anchor token ids (the site
+ * Match each candidate to a site: where the edition prints it, by its words
+ * there, which are its own place whatever wider variant they lie in; else
+ * first by its anchor token ids (the site
  * over its lemma there, or over the words the edition has there now, opened
  * where the comparison has none over exactly those), then by lemma against
  * the base reading, then by lemma against any reading, then by the proposed
@@ -157,15 +161,23 @@ export function attachToSites(
       const k = sites.findIndex((site) => inRange(site.baseFrom, site.baseTo) && test(site));
       return k < 0 ? null : k;
     };
+    const { printedTokenIds = [], anchorTokenIds = [] } = candidate;
+    const anchor = [...anchorTokenIds, ...printedTokenIds];
     const anchored = (from: number, to: number): boolean => {
       for (let i = from; i < to; i++)
-        if (baseUnits[i]?.tokenIds.some((id) => candidate.anchorTokenIds!.includes(id)))
-          return true;
+        if (baseUnits[i]?.tokenIds.some((id) => anchor.includes(id))) return true;
       return false;
     };
     /** The record's reading is printed at its anchor, though the place found may cover more words. */
     let printed = false;
-    if (candidate.anchorTokenIds?.length) {
+    const own = baseUnits.flatMap((unit, k) =>
+      unit.tokenIds.some((id) => printedTokenIds.includes(id)) ? [k] : [],
+    );
+    // Its words are its place, unless other words have been put between them.
+    if (own.length > 0 && own.length === own[own.length - 1]! - own[0]! + 1) {
+      printed = true;
+      found = placeOver(own[0]!, own[own.length - 1]! + 1);
+    } else if (anchor.length) {
       const covering = sites
         .map((site, k) => ({ site, k }))
         .filter(({ site }) => anchored(site.baseFrom, site.baseTo));
@@ -182,9 +194,9 @@ export function attachToSites(
       const exact = covering.find(
         ({ site }) => lemma !== '' && baseFoldOver(site.baseFrom, site.baseTo) === lemma,
       );
-      const own = exact ? undefined : atAnchor(candidate.lemma);
+      const there = exact ? undefined : atAnchor(candidate.lemma);
       if (exact) found = exact.k;
-      else if (own) found = placeOver(own.from, own.to);
+      else if (there) found = placeOver(there.from, there.to);
       else {
         // The edition prints other words there than the lemma. The site at the anchor is over them, or over
         // more: then the record stands on the anchor's words alone, unless it is what the edition prints
@@ -225,9 +237,8 @@ export function attachToSites(
             : []
       ).filter((o) => inRange(o.from, o.to));
       const where =
-        (candidate.anchorTokenIds?.length
-          ? occurrences.find((o) => anchored(o.from, o.to))
-          : undefined) ?? occurrences[0];
+        (anchor.length ? occurrences.find((o) => anchored(o.from, o.to)) : undefined) ??
+        occurrences[0];
       if (where) found = placeOver(where.from, where.to);
     }
     if (found === null) {

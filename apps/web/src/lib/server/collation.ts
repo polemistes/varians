@@ -7,6 +7,8 @@
  */
 
 import {
+  conjecturedIn,
+  conjectureOfTokens,
   fold,
   unitFold,
   isObj,
@@ -25,6 +27,7 @@ import {
   type Unit,
 } from '@varians/core';
 import {
+  conjectures,
   editionSigla,
   editionSiteKinds,
   editions,
@@ -55,6 +58,8 @@ export interface EditionContext {
   transcriptions: Map<string, { id: string; content: Stream; version: number; witnessId: string }>;
   /** The editor's word on some sites, their kind and whether they are minor: by segment, by site key. */
   siteKinds: Marks;
+  /** The words that each conjecture the edition prints is on, by its id. */
+  lemmas?: ReadonlyMap<string, string>;
   /** The sort key of every segment of the work, by id. */
   segmentKeys?: Map<string, string>;
   /** How much of the work each transcription covers, by transcription id (B5). */
@@ -143,7 +148,7 @@ export async function loadEditionContext(db: Database, editionId: string): Promi
     .map((s) => s.transcriptionId)
     .filter((id): id is string => id !== null);
   // What the rest needs is asked at once.
-  const [rows, keyRows, witnessHands, siteKinds] = await Promise.all([
+  const [rows, keyRows, witnessHands, siteKinds, lemmas] = await Promise.all([
     loadTranscriptions(db, transcriptionIds),
     db
       .select({ id: segments.id, sortKey: segments.sortKey })
@@ -154,6 +159,7 @@ export async function loadEditionContext(db: Database, editionId: string): Promi
       sigla.map((s) => s.witnessId),
     ),
     siteKindsOf(db, editionId),
+    lemmasOf(db, row.content),
   ]);
   const segmentKeys = new Map(keyRows.map((r) => [r.id, r.sortKey] as const));
   // Which stretch each transcription covers is worked out when a collation first asks (a witness lacking a segment).
@@ -176,6 +182,7 @@ export async function loadEditionContext(db: Database, editionId: string): Promi
     witnessHands,
     transcriptions: new Map(rows.map((r) => [r.id, r] as const)),
     siteKinds,
+    lemmas,
   };
 }
 
@@ -237,7 +244,31 @@ export async function contextOfVersion(
     ),
     transcriptions: new Map(rows.map((r) => [r.id, r] as const)),
     siteKinds: marksOfSnapshot(snapshot.siteKinds),
+    lemmas: new Map(snapshot.conjectures.map((c) => [c.id, c.lemma] as const)),
   };
+}
+
+const conjecturesIn = new WeakMap<Stream, Map<string, string>>();
+
+/** The conjecture each word of an edition's text was taken from, by token id: found once for each text. */
+function conjectureTokens(content: Stream): Map<string, string> {
+  let known = conjecturesIn.get(content);
+  if (!known) {
+    known = conjectureOfTokens(content);
+    conjecturesIn.set(content, known);
+  }
+  return known;
+}
+
+/** The words that each conjecture an edition's text prints is on, by its id. */
+async function lemmasOf(db: Database, content: Stream): Promise<Map<string, string>> {
+  const ids = [...new Set(conjectureTokens(content).values())];
+  if (ids.length === 0) return new Map();
+  const rows = await db
+    .select({ id: conjectures.id, lemma: conjectures.lemma })
+    .from(conjectures)
+    .where(inArray(conjectures.id, ids));
+  return new Map(rows.map((r) => [r.id, r.lemma] as const));
 }
 
 /** The hands of some witnesses, by witness id. */
@@ -486,10 +517,14 @@ export function segmentTexts(
   segmentId: string,
   unprinted = false,
 ): { base: CollationText; texts: SegmentText[] } {
+  const { content } = context.edition;
+  const words = unprinted ? [] : editionUnits(content, segmentId);
+  const conjectured = conjecturedIn(words, conjectureTokens(content), context.lemmas ?? new Map());
   const base: CollationText = {
     id: context.edition.id,
     siglum: 'ed.',
-    units: unprinted ? [] : editionUnits(context.edition.content, segmentId),
+    units: words,
+    ...(conjectured.length ? { conjectured } : {}),
   };
   const texts: SegmentText[] = [];
   for (const s of context.sigla) {
@@ -577,12 +612,15 @@ export function inputsFor(
 }
 
 /** The shape of the cached results: bump when the collation's output changes. */
-export const COLLATION_VERSION = 'collation-v22';
+export const COLLATION_VERSION = 'collation-v23';
 
 /** A text as the hashes describe it: everything collation reads of it. */
 function describeText(t: CollationText): string {
   const away = (t.notThere ?? []).map((r) => `${r.from}-${r.to}`).join(',');
-  return `${t.id}|${t.siglum}|${t.present ? 'p' : ''}|${away}|${t.units.map((u) => (u.gap ? '[gap]' : `${u.text}:${u.lang ?? ''}#${u.tokenIds.join(',')}@${u.segmentId ?? ''}`)).join(' ')}`;
+  const on = (t.conjectured ?? []).map(
+    (c) => `${c.from}-${c.to}${c.lemma ? `:${c.lemma.map((u) => u.text).join(' ')}` : ''}`,
+  );
+  return `${t.id}|${t.siglum}|${t.present ? 'p' : ''}|${away}|${on.join(';')}|${t.units.map((u) => (u.gap ? '[gap]' : `${u.text}:${u.lang ?? ''}#${u.tokenIds.join(',')}@${u.segmentId ?? ''}`)).join(' ')}`;
 }
 
 /**

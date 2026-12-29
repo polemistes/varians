@@ -42,6 +42,14 @@ export interface FacsimileApi {
   readonly imageSize: ImageSize;
   /** Zooms so the zone fills most of the view. */
   fitTo(zoneId: string): void;
+  /**
+   * Brings some words into view, all of them with some of the line around
+   * them, no larger than the scan is worth; they stay in view when the viewer
+   * is resized, until the reader moves the image. With `keepSize` the image
+   * keeps its magnification and is only moved, where the words are not in
+   * view already.
+   */
+  showWords(zoneIds: readonly string[], options?: { keepSize?: boolean }): void;
   /** Zooms so the rectangle (fractions of the image) fills most of the view. */
   zoomTo(rect: Rect): void;
   /** Shows the whole image. */

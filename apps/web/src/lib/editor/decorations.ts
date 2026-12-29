@@ -22,6 +22,7 @@ import {
   type Obj,
   type SegmentStart,
   type Shown,
+  type Token,
 } from '@varians/core';
 import { editor as editorText } from '../strings/editor.ts';
 import { tokenText } from './bridge.ts';
@@ -326,6 +327,51 @@ export function buildRunOn(model: Model): DecorationSet {
   return Decoration.set(ranges, true);
 }
 
+/** Marks whose signs stand around a run of words, outermost first, as the reader prints them (`lib/reader/marks.ts`). */
+const SIGNED = ['crux', 'surplus', 'supplied'];
+
+/** Whether a mark is over the whole of a word as it is shown, its punctuation included. */
+function coversShown(mark: Mark, item: Token, placed: boolean): boolean {
+  if (mark.from === undefined) return true;
+  if (!placed) return coversWord(mark, item.form);
+  const length = Array.from(item.form).length;
+  return mark.from === 0 && (mark.to ?? length) >= length;
+}
+
+/**
+ * Where the signs of marks over whole words stand, by word and kind: words in
+ * a row on one line that have the same mark share one pair of brackets, and a
+ * crux stands before the first of them and, where they are several, after
+ * the last.
+ */
+function signsOf(model: Model, hidden: ReadonlySet<Id>): Map<string, string> {
+  const out = new Map<string, string>();
+  const runs = new Map<string, Id[]>();
+  const add = (id: Id, kind: string, cls: string) =>
+    out.set(`${id}|${kind}`, `${out.get(`${id}|${kind}`) ?? ''} ${cls}`);
+  const close = (kind: string) => {
+    const ids = runs.get(kind) ?? [];
+    runs.delete(kind);
+    if (ids.length === 0) return;
+    add(ids[0]!, kind, 'cm-sign-opens');
+    if (kind !== 'crux' || ids.length > 1) add(ids[ids.length - 1]!, kind, 'cm-sign-closes');
+  };
+  for (const span of model.ledger.spans) {
+    if (hidden.has(span.id)) continue;
+    const item = model.byId.get(span.id);
+    const placed = isToken(item) && tokenText(item, model.form) === item.form;
+    for (const kind of SIGNED) {
+      const whole =
+        isToken(item) &&
+        item.marks?.some((mark) => mark.kind === kind && coversShown(mark, item, placed));
+      if (whole) runs.set(kind, [...(runs.get(kind) ?? []), item.id]);
+      else close(kind);
+    }
+  }
+  for (const kind of SIGNED) close(kind);
+  return out;
+}
+
 /** The decorations of a model. `perLineDirection` adds `dir=auto` to every line. */
 export function buildDecorations(model: Model, perLineDirection: boolean): DecorationSet {
   if (model.misaligned) return Decoration.none;
@@ -381,6 +427,7 @@ export function buildDecorations(model: Model, perLineDirection: boolean): Decor
     }
   }
   const ends = variantEnds(model.view.stream.items);
+  const signs = signsOf(model, shown.hidden);
   for (const span of model.ledger.spans) {
     const item = model.byId.get(span.id);
     if (!item || span.kind === 'break') continue;
@@ -410,7 +457,8 @@ export function buildDecorations(model: Model, perLineDirection: boolean): Decor
     );
     // A mark on some letters has its place on the written form, and on a read form that is the same.
     const placed = tokenText(item, model.form) === item.form;
-    for (const mark of item.marks ?? []) {
+    const depth = (mark: Mark) => SIGNED.indexOf(mark.kind);
+    for (const mark of [...(item.marks ?? [])].sort((a, b) => depth(a) - depth(b))) {
       if (mark.kind === 'variant') {
         // Always the whole word; the indicator stands after the last word of the variant.
         const cls = `cm-mark cm-mark-variant${ends.has(item.id) ? ' cm-mark-variant-end' : ''}`;
@@ -425,7 +473,13 @@ export function buildDecorations(model: Model, perLineDirection: boolean): Decor
       // On another read form it is shown over the whole word, but for a correction: the read form is the word
       // as corrected, and the word is not struck out or added because some letters of it were.
       if (!placed && isCorrection(mark) && !coversWord(mark, item.form)) continue;
-      const cls = `cm-mark cm-mark-${mark.kind}`;
+      let cls = `cm-mark cm-mark-${mark.kind}`;
+      if (SIGNED.includes(mark.kind)) {
+        // On some of a word's letters the signs stand around those.
+        if (!placed || coversShown(mark, item, placed))
+          cls += signs.get(`${item.id}|${mark.kind}`) ?? '';
+        else cls += mark.kind === 'crux' ? ' cm-sign-opens' : ' cm-sign-opens cm-sign-closes';
+      }
       let from = span.from;
       let to = span.to;
       if (placed && mark.from !== undefined && mark.to !== undefined) {

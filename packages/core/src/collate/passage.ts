@@ -23,6 +23,12 @@ import {
 } from '../stream/words.ts';
 import { fold as foldText } from '../normalize/fold.ts';
 import {
+  conjecturedIn,
+  conjectureOfTokens,
+  conjecturesInPassage,
+  type Conjectured,
+} from './conjectured.ts';
+import {
   collate,
   FAR_REACH,
   TRANSPOSITION_REACH,
@@ -296,9 +302,11 @@ export function passageInputs(segments: readonly SegmentInputs[]): PassageInputs
   const first = segments[0];
   if (!first) throw new Error('a passage needs at least one segment');
   const baseUnits: Unit[] = [];
+  const conjectured: Conjectured[] = [];
   const placed: PassageSegment[] = [];
   for (const segment of segments) {
     const from = baseUnits.length;
+    conjectured.push(...conjecturesInPassage(segment.base, from, segment.segmentId));
     for (const unit of segment.base.units)
       baseUnits.push({ ...unit, segmentId: segment.segmentId });
     placed.push({
@@ -338,7 +346,7 @@ export function passageInputs(segments: readonly SegmentInputs[]): PassageInputs
     return text;
   });
   return {
-    base: { ...first.base, units: baseUnits },
+    base: { ...first.base, units: baseUnits, ...(conjectured.length ? { conjectured } : {}) },
     witnesses,
     segments: placed,
     segmentStarts: placed.filter((s) => s.printed).map((s) => s.from),
@@ -599,6 +607,8 @@ export interface CollatePassagesOptions extends CollationOptions, PassageOptions
    * a segment has none.
    */
   segmentKeys?: ReadonlyMap<Id, string>;
+  /** The words each conjecture is on, by its id, for those whose words the edition prints. */
+  lemmas?: ReadonlyMap<Id, string>;
 }
 
 export interface CollatedPassages {
@@ -675,13 +685,17 @@ export function collatePassages(
     if (keys.length > 0) span.set(w.id, { first: keys[0]!, last: keys[keys.length - 1]! });
   }
 
+  const conjectureOf = conjectureOfTokens(edition.stream);
   const inputsOf = (segmentId: Id, unprinted: boolean): SegmentInputs => {
     const own = (text: StreamText) =>
       runUnits(text.stream, index.get(text.id)!.get(segmentId) ?? [], text.state).units;
+    const units = unprinted ? [] : own(edition);
+    const conjectured = conjecturedIn(units, conjectureOf, options.lemmas ?? new Map());
     const base: CollationText = {
       id: edition.id,
       siglum: edition.siglum,
-      units: unprinted ? [] : own(edition),
+      units,
+      ...(conjectured.length ? { conjectured } : {}),
     };
     const texts: CollationText[] = [];
     for (const w of witnesses) {

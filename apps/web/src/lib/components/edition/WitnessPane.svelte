@@ -12,7 +12,7 @@
   import ListOrdered from '@lucide/svelte/icons/list-ordered';
   import { isNotTranscribed, type Item, type ZoneGeometry } from '@varians/core';
   import { IconButton, Select, Spinner, Tabs, type Tab } from '$lib/components/ui';
-  import type { FacsimileSource, FacsimileZone } from '$lib/facsimile/types';
+  import type { FacsimileApi, FacsimileSource, FacsimileZone } from '$lib/facsimile/types';
   import { gapSign } from '$lib/reader/marks';
   import { witnessRows } from '$lib/reader/witness-rows';
   import type { SiglumClient, WitnessSegment } from '$lib/edition/types';
@@ -271,6 +271,12 @@
       : [],
   );
 
+  // The words of the variant one is at are brought into view, the image keeping its magnification.
+  let viewer = $state.raw<FacsimileApi | null>(null);
+  $effect(() => {
+    if (viewer && litZoneIds.length) viewer.showWords(litZoneIds, { keepSize: true });
+  });
+
   function shown(item: Item): string {
     if (item.kind === 'token') return form === 'read' ? (item.norm ?? item.form) : item.form;
     if (item.kind === 'object')
@@ -433,7 +439,9 @@
           highlighted={litZoneIds}
           mode="pan"
           editable={false}
+          framed
           class="h-full"
+          onviewready={(ready) => (viewer = ready)}
         />
         <span
           class="absolute top-2 right-2 rounded bg-surface/80 px-1.5 py-0.5 text-xs text-ink-soft"

@@ -294,7 +294,8 @@ test('names a family by one siglum, and marks a variant minor', async ({ page })
   // The reader neither marks nor lists a minor variant until it is asked to: Minor variants, in the gear.
   await page.goto('/editions/iliad-1-working-edition?draft=1');
   await page.waitForLoadState('networkidle');
-  const marked = page.locator('.reader [data-sites]');
+  // The words of variants, not those marked for a note alone.
+  const marked = page.locator('.reader [data-sites]:not([data-sites^="note:"])');
   await expect(marked.first()).toBeVisible();
   const withoutMinor = await marked.count();
   await page.getByRole('button', { name: rd.toolbar.settings }).click();

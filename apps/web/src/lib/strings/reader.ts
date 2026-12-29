@@ -91,9 +91,10 @@ export const reader = {
     permalink: (label: string) => `Link to ${label}`,
   },
 
-  /** The popover of a word with variants. */
+  /** The popover of a word with variants, or with a note alone. */
   entry: {
     title: (label: string) => `Variants at ${label}`,
+    noteTitle: (label: string) => `Note on ${label}`,
     notes: 'Notes',
     showWitness: 'Witness Text',
     showFacsimile: 'Facsimile',

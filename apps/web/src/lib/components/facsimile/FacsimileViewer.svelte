@@ -34,7 +34,9 @@
     zoneToAnnotation,
   } from '$lib/facsimile/geometry';
   import { DEFAULT_COLORS, resolveToken } from '$lib/facsimile/color';
+  import { inView, viewOf } from '$lib/facsimile/frames';
   import { imagePlaceMemory, placeFor, placeOf, type PlaceMemory } from '$lib/facsimile/place';
+  import LitFrames from './LitFrames.svelte';
 
   interface Labels {
     zoomIn: string;
@@ -67,6 +69,11 @@
      * Features are always drawn.
      */
     outlines?: boolean;
+    /**
+     * For reading what stands on the page: a lit word has a frame around it
+     * and nothing laid over it, and so has one that is pointed at.
+     */
+    framed?: boolean;
     labels?: Partial<Labels>;
     /** Where the place of the image is kept; by default with the screen the viewer stands in. */
     places?: PlaceMemory;
@@ -91,6 +98,7 @@
     mode = 'pan',
     editable = false,
     outlines = false,
+    framed = false,
     labels: labelOverrides,
     places: ownPlaces,
     class: className = '',
@@ -157,6 +165,7 @@
     const lit = highlightSet;
     const palette = colors;
     const always = outlines;
+    const frames = framed;
     return (annotation: ImageAnnotation, state?: AnnotationState): DrawingStyle => {
       const kind = String(annotation.properties?.kind ?? 'word');
       const color = (
@@ -171,7 +180,11 @@
       if (kind !== 'feature' && !always && !isLit && !state?.hovered && !state?.selected) {
         return { fill: color, fillOpacity: 0, stroke: color, strokeOpacity: 0, strokeWidth };
       }
-      if (state?.hovered) fillOpacity = Math.max(fillOpacity, 0.18);
+      if (frames) {
+        // The frames of lit words are drawn over the image (LitFrames).
+        fillOpacity = 0;
+        if (isLit) strokeOpacity = 0;
+      } else if (state?.hovered) fillOpacity = Math.max(fillOpacity, 0.18);
       if (state?.selected) {
         strokeWidth = 2.5;
         strokeOpacity = 1;
@@ -179,6 +192,31 @@
       }
       return { fill: color, fillOpacity, stroke: color, strokeOpacity, strokeWidth };
     };
+  }
+
+  /** The words last brought into view, which stay there when the viewer is resized; none once the reader has moved the image. */
+  let wordsShown: readonly string[] = [];
+
+  /** Bring some words into view, at the size that suits them or at the one the image has. */
+  function showWords(
+    v: OpenSeadragon.Viewer,
+    osd: typeof OpenSeadragon,
+    image: ImageSize,
+    zoneIds: readonly string[],
+    { keepSize = false, atOnce = false } = {},
+  ) {
+    // Another image is being opened, or the viewer is gone.
+    if (viewer !== v || !api) return;
+    const lit = zones.filter((z) => zoneIds.includes(z.id)).map((z) => z.geometry);
+    const { x: width, y: height } = v.viewport.getContainerSize();
+    const now = v.viewport.viewportToImageRectangle(v.viewport.getBounds());
+    if (keepSize && inView(lit, image, { x: now.x, y: now.y, w: now.width, h: now.height })) return;
+    const scale = keepSize ? width / now.width : undefined;
+    const shown = viewOf(lit, image, { width, height }, scale);
+    if (!shown) return;
+    const bounds = new osd.Rect(shown.x, shown.y, shown.w, shown.h);
+    v.viewport.fitBounds(v.viewport.imageToViewportRectangle(bounds), atOnce);
+    if (!keepSize) wordsShown = zoneIds;
   }
 
   function createApi(
@@ -198,19 +236,23 @@
       viewer: v,
       imageSize,
       zoomTo,
+      showWords: (zoneIds, options) => showWords(v, osd, imageSize, zoneIds, options),
       fitTo(zoneId) {
         const zone = zones.find((z) => z.id === zoneId);
         const rect = zone ? rectOf(zone.geometry) : null;
         if (rect) zoomTo(rect);
       },
       fit() {
+        wordsShown = [];
         v.viewport.goHome();
       },
       zoomIn() {
+        wordsShown = [];
         v.viewport.zoomBy(1.5);
         v.viewport.applyConstraints();
       },
       zoomOut() {
+        wordsShown = [];
         v.viewport.zoomBy(1 / 1.5);
         v.viewport.applyConstraints();
       },
@@ -420,6 +462,21 @@
       viewer = v;
       v.addHandler('open', handleOpen);
       v.addHandler('animation-finish', keepPlace);
+      // The words brought into view stay in view in a viewer of another shape, until the reader moves the image.
+      for (const moved of [
+        'canvas-drag',
+        'canvas-scroll',
+        'canvas-pinch',
+        'canvas-double-click',
+      ] as const)
+        v.addHandler(moved, () => (wordsShown = []));
+      v.addHandler('resize', () => {
+        // Once the viewer has placed the image itself, which it does after telling of the new shape.
+        queueMicrotask(() => {
+          if (wordsShown.length && api && OSD)
+            showWords(v, OSD, api.imageSize, wordsShown, { atOnce: true });
+        });
+      });
       v.addHandler('open-failed', (event) => {
         console.warn('Facsimile: the image could not be opened', event);
       });
@@ -474,6 +531,7 @@
       untrack(keepPlace);
       openedKey = key;
       api = null;
+      wordsShown = [];
       viewer.open({ tileSource: tileSourceFor(source) });
     }
   });
@@ -486,6 +544,7 @@
   $effect(() => {
     highlightSet = new Set(highlighted);
     void outlines;
+    void framed;
     if (anno) anno.setStyle(makeStyle());
   });
 
@@ -508,6 +567,9 @@
   onpointerdowncapture={(event) => (shiftHeld = event.shiftKey)}
 >
   <div class="facsimile-stage" bind:this={stage}></div>
+  {#if api && framed}
+    <LitFrames {api} zones={zones.filter((zone) => highlighted.includes(zone.id))} />
+  {/if}
   {#if api && children}
     <div class="facsimile-layer">{@render children(api)}</div>
   {/if}

@@ -4,7 +4,8 @@
    * where the caret stands. It lists the persons the edition has, numbered,
    * and proposes one; a number or Enter puts the person in, and typing
    * narrows the list. It can stay open for the next place, and stands above
-   * the line, so that the words that follow can be read and clicked.
+   * the line, so that the words that follow can be read and clicked. It goes
+   * with its word when the text is scrolled, and out of sight with it.
    */
   import { tick, untrack } from 'svelte';
   import { Popover } from 'bits-ui';
@@ -33,10 +34,12 @@
     request: SpeakerRequest | null;
     /** The field stays for the next place once a speaker is put in. */
     keepOpen: boolean;
-    /** The text, which the field stays within, and which a click in keeps it open. */
+    /** The text, which a click in keeps the field open. */
     root: HTMLElement | null;
-    /** Where the place stands on screen. */
+    /** Where the place stands on screen; null where it is too far away to be drawn. */
     placeRect: () => { top: number; bottom: number; left: number; right: number } | null;
+    /** The place is in view: out of sight, the field is not seen either. */
+    seen: boolean;
     onput: (name: string, everywhere: boolean) => void;
     onremove: () => void;
     /** Undo and redo of the text, asked for in the field before anything is typed in it. */
@@ -49,6 +52,7 @@
     keepOpen = $bindable(),
     root,
     placeRect,
+    seen,
     onput,
     onremove,
     onundo,
@@ -85,32 +89,64 @@
       row = null;
       everywhere = false;
     });
-    void tick().then(focusField);
+    void tick().then(focus);
   });
 
   /** The caret in the field, and what is proposed there selected; not so once something is typed, which the next letter would replace. */
-  function focusField() {
-    if (typed) return;
+  export function focus() {
     input?.focus();
-    input?.select();
+    if (!typed) input?.select();
   }
 
-  /** The place on screen, kept within the part of the text that is in view. */
+  /** A key pressed in the text while the field is open: it is the field's, which has the keyboard from then on. */
+  export function takeKey(event: KeyboardEvent) {
+    event.stopPropagation();
+    if (!input) event.preventDefault();
+    // A letter goes to what has the focus when the key has been dealt with, the other keys are dealt with here.
+    focus();
+    onkeydown(event);
+  }
+
+  /** Text that was put in where the words of the edition are, without a key. */
+  export function takeText(text: string) {
+    focus();
+    value = typed ? value + text : text;
+    typed = true;
+    row = null;
+  }
+
+  /** What the text is scrolled in. */
+  const scroller = () => root?.querySelector<HTMLElement>('.cm-scroller') ?? null;
+
+  /** The place on screen: it moves when what holds the words is scrolled. */
   const anchor = $derived.by(() => {
     void request;
-    const area = root;
+    const words = root?.querySelector('.cm-content');
     return {
-      ...(area ? { contextElement: area } : {}),
+      ...(words ? { contextElement: words } : {}),
       getBoundingClientRect: () => {
-        const view = area?.getBoundingClientRect() ?? new DOMRect();
         const rect = placeRect();
-        if (!rect) return new DOMRect(view.left, view.top, 0, 0);
-        const top = Math.min(Math.max(rect.top, view.top), view.bottom);
-        const bottom = Math.min(Math.max(rect.bottom, view.top), view.bottom);
-        return new DOMRect(rect.left, top, rect.right - rect.left, bottom - top);
+        if (rect)
+          return new DOMRect(rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top);
+        const { left, top } = root?.getBoundingClientRect() ?? new DOMRect();
+        return new DOMRect(left, top, 0, 0);
       },
     };
   });
+
+  /** The wheel over the field scrolls the text it stands in, unless the list of persons has more to show that way. */
+  function onwheel(event: WheelEvent) {
+    const pane = scroller();
+    if (!pane || event.ctrlKey) return;
+    const list = event.target instanceof Element ? event.target.closest('[role=listbox]') : null;
+    if (list) {
+      const left = list.scrollHeight - list.clientHeight - list.scrollTop;
+      if (event.deltaY < 0 ? list.scrollTop > 0 : left > 1) return;
+    }
+    // A wheel may count in pixels, in lines or in pages.
+    const unit = [1, 20, pane.clientHeight][event.deltaMode] ?? 1;
+    pane.scrollBy({ top: event.deltaY * unit });
+  }
 
   function take(name: string | undefined | null) {
     if (name) onput(name, everywhere);
@@ -164,14 +200,19 @@
       trapFocus={false}
       onOpenAutoFocus={(event) => {
         event.preventDefault();
-        focusField();
+        focus();
       }}
       onCloseAutoFocus={(event) => event.preventDefault()}
       onInteractOutside={onoutside}
       onFocusOutside={(event) => event.preventDefault()}
       role="dialog"
       aria-label={t.title}
-      class="speaker-field z-50 flex w-md max-w-[calc(100vw-2rem)] flex-col gap-2 rounded-md border border-line bg-surface p-3 font-sans text-sm text-ink shadow-pop outline-none animate-fade-in"
+      {onwheel}
+      class={[
+        'speaker-field z-50 flex w-md max-w-[calc(100vw-2rem)] flex-col gap-2 rounded-md border border-line bg-surface p-3 font-sans text-sm text-ink shadow-pop outline-none animate-fade-in',
+        // Not `invisible`, which would take the caret from the field.
+        !seen && 'pointer-events-none! opacity-0',
+      ]}
     >
       <div class="flex items-center gap-4">
         <input

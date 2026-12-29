@@ -535,6 +535,17 @@ function editionWords(
   return words;
 }
 
+/** Some notes with the words they stand on, as the edition prints them. */
+export function notesWithWords(
+  notes: readonly ReaderNote[],
+  { edition }: Pick<VariantContext, 'edition'>,
+): ReaderNote[] {
+  return notes.map((note) => ({
+    ...note,
+    words: note.tokenIds.length ? (edition?.words(note.tokenIds, false) ?? '') : '',
+  }));
+}
+
 /** The edition's notes on the words of a site. */
 export function notesAt(segment: ReaderSegment, siteIndex: number): ReaderNote[] {
   const words = new Set(editionTokensAt(segment, siteIndex));
@@ -715,7 +726,7 @@ export function variantOf(
       : null,
     addition: additionChips,
     rows: [edition.row, ...witnessRows.map((w) => w.row), ...own, ...conjectures],
-    notes: notesAt(segment, siteIndex),
+    notes: notesWithWords(notesAt(segment, siteIndex), context),
   };
 }
 
@@ -913,7 +924,7 @@ export function variantsOf(
         passage: passage?.segmentId ?? null,
         places,
         unplaced,
-        notes,
+        notes: notesWithWords(notes, context),
       });
   }
   return out;

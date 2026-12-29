@@ -416,6 +416,196 @@ async function atTheTop(page: Page, label: string) {
     .toMatch(new RegExp(`^${label}: 0, [0-2]$`, 'u'));
 }
 
+test('with the field kept open the first click on any word brings it, and no key goes into the text', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const edition = await makeEdition('kept');
+  await openEditor(page, edition);
+  await expect(page.locator('.cm-content .vs-site').first()).toBeVisible();
+  const field = page.getByRole('dialog', { name: ed.dialogs.speaker.title });
+  const input = field.getByRole('combobox');
+  const speakers = page.locator('.cm-object-paratext');
+  await word(page, 'τί').click();
+  await page.keyboard.press('Alt+i');
+  await field.getByText(ed.dialogs.speaker.keepOpen).click();
+  await input.click();
+  await page.keyboard.type('Λυσιστράτη');
+  await page.keyboard.press('Enter');
+  await expect(speakers).toHaveCount(1);
+
+  // Words with a variant, which are drawn anew as they become the active one: one click, and Enter.
+  for (const [k, form] of ['λαμπρόν', 'κεκαλλωπισμέναι', 'σώσειν'].entries()) {
+    await word(page, form).click();
+    await expect(input).toBeFocused();
+    await page.keyboard.press('1');
+    await expect(speakers).toHaveCount(k + 2);
+  }
+  // A speaker before such a word is no harder to come to.
+  await speakers.nth(1).click();
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue('Λυσιστράτη');
+  await expect(field.getByText(ed.dialogs.speaker.everywhere(4))).toBeVisible();
+
+  // A field that has lost the keyboard to the text has it again with the next key.
+  const text = page.locator('.cm-content');
+  await word(page, 'δόρυ').click();
+  await text.focus();
+  await page.keyboard.press('Enter');
+  await expect(speakers).toHaveCount(4);
+  await expect(input).toBeFocused();
+  await text.focus();
+  await page.keyboard.press('k');
+  await expect(input).toHaveValue('k');
+  await text.focus();
+  // Without a key, as dictation puts it in.
+  await page.keyboard.insertText('α');
+  await expect(input).toHaveValue('kα');
+  await page.keyboard.press('Enter');
+  await expect(speakers).toHaveCount(5);
+
+  // Not kept open, it is closed by a click on such a word, and the keys are the text's again.
+  await field.getByText(ed.dialogs.speaker.keepOpen).click();
+  await word(page, 'κτήσομαι').click();
+  await expect(field).toHaveCount(0);
+  await page.keyboard.press('End');
+  await page.keyboard.press('Backspace');
+  await expect(word(page, 'περιβαρίδα')).toBeVisible();
+
+  await expect(page.locator('.cm-content .cm-line')).toHaveCount(LINES.length);
+  await saved(page);
+  const now = await stored(edition.id);
+  expect(now[1]).toBe('41: ἢ @Λυσιστράτη λαμπρόν αἳ καθήμεθʼ ἐξηνθισμέναι');
+  expect(now[2]).toBe('42: κροκωτοφοροῦσαι καὶ @Λυσιστράτη κεκαλλωπισμέναι');
+  expect(now[4]).toBe('44: ταῦτʼ αὐτὰ γάρ τοι κἄσθʼ ἃ @Λυσιστράτη σώσειν προσδοκῶ');
+  expect(now[8]).toBe('48: ἀνδρῶν ἐπʼ ἀλλήλοισιν ἄρασθαι @kα δόρυ');
+  expect(now[11]).toBe('51: μηδὲ ξιφίδιον κτήσομαι περιβαρίδα');
+});
+
+test('the field for speakers goes with its word when the text is scrolled, also by the wheel over it', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 1440, height: 560 });
+  const edition = await makeEdition('scrolled');
+  await openEditor(page, edition);
+  const field = page.getByRole('dialog', { name: ed.dialogs.speaker.title });
+  const input = field.getByRole('combobox');
+  const scroller = page.locator('.cm-scroller');
+  const scrolled = () => scroller.evaluate((node) => node.scrollTop);
+  expect(await scroller.evaluate((node) => node.scrollHeight - node.clientHeight)).toBeGreaterThan(
+    120,
+  );
+  await word(page, 'κροκωτοφοροῦσαι').click();
+  await page.keyboard.press('Alt+i');
+  await expect(input).toBeFocused();
+  /** How far the field is from its word. */
+  const apart = async () => {
+    const [at, of] = [await field.boundingBox(), await word(page, 'κροκωτοφοροῦσαι').boundingBox()];
+    return Math.round(at!.y - of!.y);
+  };
+  const before = await apart();
+  await field.hover();
+  await page.mouse.wheel(0, 30);
+  await expect.poll(scrolled).toBe(30);
+  await expect.poll(apart).toBe(before);
+
+  // Out of sight with its word, and back with it: a key brings both, and does nothing else.
+  await scroller.evaluate((node) => (node.scrollTop = node.scrollHeight));
+  await expect(field).toHaveCSS('opacity', '0');
+  await page.keyboard.press('Enter');
+  await expect(field).toHaveCSS('opacity', '1');
+  await expect(input).toBeFocused();
+  await expect.poll(apart).toBe(before);
+  await expect(page.locator('.cm-object-paratext')).toHaveCount(0);
+  await expect(page.locator('.cm-content .cm-line')).toHaveCount(LINES.length);
+  await page.keyboard.type('Λυσιστράτη');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.cm-object-paratext')).toHaveText(['Λυσιστράτη']);
+});
+
+/** Whether words look selected in the text: a ground under them, or the row of commands over them. */
+async function looksSelected(page: Page): Promise<boolean> {
+  const ground = await page.locator('.cm-selectionBackground').evaluateAll((nodes) =>
+    nodes.some((node) => {
+      const { backgroundColor } = getComputedStyle(node);
+      return node.getBoundingClientRect().width > 0 && !/, 0\)$|\/ 0\)$/u.test(backgroundColor);
+    }),
+  );
+  const row = page.getByRole('toolbar', { name: ed.dialogs.insert.marks });
+  return ground || (await row.isVisible());
+}
+
+test('words a step went to take what is typed, or do not look selected', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const edition = await makeEdition('typed');
+  await openEditor(page, edition);
+  const text = page.locator('.cm-content');
+  await page.getByRole('tab', { name: ed.variants.title }).click();
+  const list = page.getByRole('region', { name: ed.variants.title });
+  const entry = (name: string) => list.getByRole('row').filter({ hasText: name });
+
+  // After a click in the side pane, Alt+N brings the keyboard to the text with it.
+  await list.getByRole('button', { name: ed.keep, exact: true }).click();
+  await page.keyboard.press('Alt+n');
+  await expect(active(page)).toContainText('κεκαλλωπισμέναι');
+  await expect(text).toBeFocused();
+  await expect.poll(() => looksSelected(page)).toBe(true);
+  await page.keyboard.type('κεκοσμημέναι');
+  await expect(word(page, 'κεκοσμημέναι')).toBeVisible();
+  await expect(word(page, 'κεκαλλωπισμέναι')).toHaveCount(0);
+  await page.keyboard.press('Control+z');
+  await expect(word(page, 'κεκαλλωπισμέναι')).toBeVisible();
+  await saved(page);
+
+  // From an entry by the keyboard: the list keeps it, and the words are only lit.
+  await entry('κεκαλλωπισμέναι').getByRole('button').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.cm-content .vs-active')).toHaveText('κεκαλλωπισμέναι');
+  await expect(entry('κεκαλλωπισμέναι').getByRole('button')).toBeFocused();
+  await expect.poll(() => looksSelected(page)).toBe(false);
+  await shoot(page, 'step-from-the-list');
+  // The same with a button of the band pressed from the keyboard, which can be pressed again.
+  const next = page.getByRole('button', { name: ed.workspace.nextUnreviewed });
+  await next.focus();
+  await page.keyboard.press('Space');
+  await expect(active(page)).toContainText('σώσειν');
+  await expect(next).toBeFocused();
+  await expect.poll(() => looksSelected(page)).toBe(false);
+  await page.keyboard.press('Space');
+  await expect(active(page)).toContainText('46');
+  await expect(word(page, 'σώσειν')).toBeVisible();
+
+  // With the pointer, from the list, a button or the band, the words are the text's to type over.
+  for (const press of [
+    () => entry('σώσειν').getByRole('button').click(),
+    () => band(page).locator('[data-site]').getByRole('button', { name: 'σώσειν' }).first().click(),
+  ]) {
+    await press();
+    await expect(page.locator('.cm-content .vs-active')).toHaveText('σώσειν');
+    await expect(text).toBeFocused();
+    await expect.poll(() => looksSelected(page)).toBe(true);
+  }
+  await shoot(page, 'step-with-the-pointer');
+  await next.click();
+  await expect(text).toBeFocused();
+
+  // Words that a step selected do not give way to a speaker.
+  await entry('δόρυ').getByRole('button').click();
+  await page.keyboard.press('Alt+n');
+  await page.keyboard.press('Alt+i');
+  const field = page.getByRole('dialog', { name: ed.dialogs.speaker.title });
+  await expect(field.getByText(ed.dialogs.speaker.instead)).toHaveCount(0);
+  await page.keyboard.type('Λυσιστράτη');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.cm-object-paratext')).toHaveCount(1);
+  await saved(page);
+  const words = (lines: string[]) => lines.map((line) => line.replace(/@\S+ /u, ''));
+  expect(words(await stored(edition.id))).toEqual(LINES.map((line, k) => `${LABELS[k]}: ${line}`));
+});
+
 test('the variant one steps to stands at the top of the band, and Alt+M marks it minor', async ({
   page,
 }) => {
@@ -598,6 +788,42 @@ test('the witness beside the text stands in its own order and follows the caret'
   await page.getByRole('button', { name: rd.toolbar.witnesses, exact: true }).click();
   await expect(page.locator('.witness-text .witness-label')).toHaveText(ofR);
   await shoot(page, 'reader-witness-in-its-order');
+});
+
+test('a conjecture that is adopted has an entry over its own words, and the variant beside it stays reviewed', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const edition = await makeEdition('beside');
+  await openEditor(page, edition);
+  const entry = (words: string) => band(page).locator('[data-site]').filter({ hasText: words });
+  const rows = (words: string) => entry(words).locator('.rows .row');
+
+  // Both witnesses have ἄρασθαι; after it V has δόρυ and R ξίφος, which is reviewed.
+  await word(page, 'δόρυ').click();
+  await expect(active(page)).toContainText('ξίφος');
+  await page.keyboard.press('Alt+k');
+  await expect(entry('ξίφος').getByRole('button', { name: ed.kept, exact: true })).toBeVisible();
+  await word(page, 'ἄρασθαι').dblclick();
+  await page.keyboard.press('Alt+c');
+  const window = page.getByRole('dialog', { name: ed.conjecture.title });
+  await window.getByLabel(ed.conjecture.reading, { exact: true }).fill('αἴρειν τι');
+  await window.getByLabel(ed.conjecture.proposer, { exact: true }).fill('Bentley');
+  await window.getByRole('button', { name: ed.conjecture.registerAdopt }).click();
+  await expect(word(page, 'αἴρειν')).toBeVisible();
+  await saved(page);
+
+  await expect(rows('Bentley')).toHaveText([
+    /αἴρειν τι\s+Bentley, conjecture/u,
+    /ἄρασθαι\s+R\s+V/u,
+  ]);
+  await expect(rows('ξίφος')).toHaveText([/δόρυ\s+V/u, /ξίφος\s+R/u]);
+  await expect(entry('ξίφος').getByRole('button', { name: ed.kept, exact: true })).toBeVisible();
+  // The conjecture is reviewed by its adoption, and is an entry of the list by itself too.
+  await expect(entry('Bentley').getByRole('button', { name: ed.kept, exact: true })).toBeVisible();
+  await shoot(page, 'conjecture-beside');
+  await db.delete(conjectures).where(eq(conjectures.reading, 'αἴρειν τι'));
 });
 
 test('Ctrl+Z takes back whatever was done last, and the list of adopted conjectures follows', async ({

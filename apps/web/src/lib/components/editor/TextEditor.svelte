@@ -342,18 +342,33 @@
     background: var(--_tint);
   }
 
-  .varians-editor :global(.cm-mark-supplied::before),
-  .varians-editor :global(.cm-mark-supplied::after) {
+  /* The signs of what an editor supplies, deletes or despairs of. A transcript has those of the Leiden
+     conventions; an edition gives its own (--sign-…), which are those the reader prints. */
+  .varians-editor :global(.cm-sign-opens::before),
+  .varians-editor :global(.cm-sign-closes::after) {
     color: var(--_muted);
     font-weight: 300;
   }
 
-  .varians-editor :global(.cm-mark-supplied::before) {
-    content: '[';
+  .varians-editor :global(.cm-mark-supplied.cm-sign-opens::before) {
+    content: var(--sign-supplied-open, '[');
   }
 
-  .varians-editor :global(.cm-mark-supplied::after) {
-    content: ']';
+  .varians-editor :global(.cm-mark-supplied.cm-sign-closes::after) {
+    content: var(--sign-supplied-close, ']');
+  }
+
+  .varians-editor :global(.cm-mark-surplus.cm-sign-opens::before) {
+    content: var(--sign-deleted-open, '{');
+  }
+
+  .varians-editor :global(.cm-mark-surplus.cm-sign-closes::after) {
+    content: var(--sign-deleted-close, '}');
+  }
+
+  .varians-editor :global(.cm-mark-crux.cm-sign-opens::before),
+  .varians-editor :global(.cm-mark-crux.cm-sign-closes::after) {
+    content: var(--sign-crux, '†');
   }
 
   .varians-editor :global(.cm-mark-del) {
@@ -398,16 +413,6 @@
     text-decoration-color: var(--_muted);
     text-underline-offset: 0.22em;
     color: color-mix(in srgb, var(--_text) 70%, var(--_muted));
-  }
-
-  .varians-editor :global(.cm-mark-surplus::before) {
-    content: '{';
-    color: var(--_muted);
-  }
-
-  .varians-editor :global(.cm-mark-surplus::after) {
-    content: '}';
-    color: var(--_muted);
   }
 
   /* A variant noted in the carrier: a faint line under its words, a small sign after the last. */

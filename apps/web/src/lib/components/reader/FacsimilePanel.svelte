@@ -2,8 +2,8 @@
   /**
    * The facsimile beside the text: the page of the chosen witness that holds
    * the first lit word (the open entry's reading in that witness, else the
-   * first word of the witness on screen), mapped to it or not, with the
-   * zones of the lit words lit. A plain notice where there is no image, or
+   * first word of the witness on screen), mapped to it or not, with the lit
+   * words framed and all of them in view. A plain notice where there is no image, or
    * where the words stand on no page of the witness.
    */
   import { untrack } from 'svelte';
@@ -192,8 +192,7 @@
 
   let api = $state.raw<FacsimileApi | null>(null);
   $effect(() => {
-    const zone = litZones[0];
-    if (api && zone) api.fitTo(zone);
+    if (api && litZones.length) api.showWords(litZones);
   });
 </script>
 
@@ -205,7 +204,8 @@
         value={siglum ?? undefined}
         onchange={(event) => onselect((event.currentTarget as HTMLSelectElement).value)}
         aria-label={r.panels.chooseWitness}
-        class="ml-2 w-36"
+        title={current?.witnessName}
+        class="ml-2 min-w-0 max-w-80 flex-1"
         options={sigla.map((x) => ({ value: x.siglum, label: `${x.siglum}  ${x.witnessName}` }))}
       />
     {/if}
@@ -246,11 +246,12 @@
             highlighted={litZones}
             mode="pan"
             editable={false}
+            framed
             labels={r.panels.viewer}
             class="h-full"
             onviewready={(ready) => {
               api = ready;
-              if (litZones[0]) ready.fitTo(litZones[0]);
+              if (litZones.length) ready.showWords(litZones);
             }}
           />
         {:else}
@@ -285,6 +286,7 @@
   }
 
   .panel-title {
+    flex: none;
     font-size: 0.7rem;
     font-weight: 600;
     letter-spacing: 0.07em;

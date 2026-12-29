@@ -218,7 +218,8 @@ function rows(page: Page, n: number) {
     };
     const names = [...element.querySelectorAll('.speaker-margin, .words .speaker')].map((name) => ({
       text: name.textContent,
-      ...ink(name),
+      // Of the name as written, which stands under what is shown of it.
+      ...ink(name.querySelector('.written') ?? name),
     }));
     const parts = [...element.querySelectorAll('.run')].map((run) => {
       const words = [...run.querySelectorAll('[data-token]')];

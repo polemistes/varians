@@ -56,6 +56,8 @@ export interface ReaderNote {
   /** The segment the note is on. */
   segmentId?: string;
   tokenIds: string[];
+  /** Its words as the edition prints them, which it begins with where it is shown; empty for a note on a segment. */
+  words?: string;
   text: string;
   author: string | null;
   /** The works the note cites. */

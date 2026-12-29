@@ -14,6 +14,25 @@ export function looseKey(word: string): string {
   return out.endsWith('σ') ? `${out.slice(0, -1)}ς` : out;
 }
 
+/** The accents and breathings of Greek letters, as signs of their own; the diaeresis is none of them. */
+const ACCENTS = /[\u0300\u0301\u0313\u0314\u0342\u0343]/gu;
+
+/**
+ * Greek as it is written in capitals, large or small: without accents and
+ * breathings, an iota subscript written beside its vowel, the diaeresis
+ * kept. The case of the letters is left to whoever sets them. Letters of
+ * other scripts keep what they have.
+ */
+export function asCapitals(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/(\p{Script=Greek})(\p{M}+)/gu, (_, letter: string, signs: string) => {
+      const kept = signs.replace(ACCENTS, '');
+      return letter + kept.replace(/\u0345/gu, '') + (kept.includes('\u0345') ? 'ι' : '');
+    })
+    .normalize('NFC');
+}
+
 /** A lemma as the dictionaries are keyed by it: NFC, trimmed, without a homograph number, in lower case. */
 export function lemmaKey(lemma: string): string {
   return lemma.normalize('NFC').trim().replace(/\d+$/u, '').toLowerCase();

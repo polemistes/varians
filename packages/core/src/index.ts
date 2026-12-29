@@ -6,6 +6,7 @@ export * from './normalize/profile.ts';
 export * from './image/zones.ts';
 export * from './collate/similarity.ts';
 export * from './collate/collate.ts';
+export * from './collate/conjectured.ts';
 export * from './collate/order.ts';
 export * from './collate/order-variants.ts';
 export * from './collate/passage.ts';

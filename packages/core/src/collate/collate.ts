@@ -28,7 +28,9 @@
  * places that divide the witnesses in the same way are one place, so that a
  * phrase a family reads otherwise is one variant and not a row of single
  * words; but not where the words that meet there are each the base's own
- * word in another form or spelling, which is no phrase read otherwise.
+ * word in another form or spelling, which is no phrase read otherwise, and
+ * not where one of them is of the words of a conjecture that the edition
+ * prints (`conjectured.ts`).
  *
  * A place speaks only of the witnesses that are there. Where a witness has
  * a gap (its carrier is lost or illegible, or the stretch is not
@@ -52,6 +54,14 @@ import {
 } from '../normalize/fold.ts';
 import type { Id } from '../stream/items.ts';
 import type { Unit } from '../stream/words.ts';
+import {
+  conjectureAround,
+  overConjectures,
+  readsAsItsLemma,
+  readsLemma,
+  withLemmas,
+  type Conjectured,
+} from './conjectured.ts';
 import { levenshtein, similarity } from './similarity.ts';
 
 export interface CollationText {
@@ -76,6 +86,8 @@ export interface CollationText {
    * an absence like any other.
    */
   notThere?: readonly { from: number; to: number }[];
+  /** Of the base: which of its units are the words of a conjecture, in order, and what words each is on. */
+  conjectured?: readonly Conjectured[];
 }
 
 export interface CollationOptions {
@@ -215,6 +227,23 @@ const GAP_UNIT = 0;
 const MISMATCH = -4;
 const INDEL = -2;
 
+/** What the letters say of a word of the base against one of a witness, each given with whether it is a loss. */
+function wordsSay(
+  baseLost: boolean,
+  baseBare: string,
+  baseKey: string,
+  lost: boolean,
+  bare: string,
+  key: string,
+  alike: (a: string, b: string) => boolean,
+): number {
+  // Two losses at the same point stand together; a loss against a word says nothing either way.
+  if (baseLost && lost) return AGREE;
+  if (baseLost || lost) return GAP_UNIT;
+  if (baseBare === bare) return baseKey === key ? AGREE : SAME_LETTERS;
+  return alike(baseBare, bare) ? NEAR : MISMATCH;
+}
+
 /** One step of a witness's alignment with the base: a unit of each, or -1 where one has nothing. */
 interface Step {
   b: number;
@@ -222,7 +251,7 @@ interface Step {
 }
 
 /** A witness's departure from the base: the base's units it covers and the witness's words there. */
-interface Atom {
+export interface Atom {
   /** The base's units covered: [from, to); from === to for words added before unit `from`. */
   from: number;
   to: number;
@@ -239,7 +268,7 @@ interface Atom {
 }
 
 /** A witness aligned with the base. */
-interface Aligned {
+export interface Aligned {
   text: CollationText;
   keys: string[];
   /** The letters of its words, without accents: what the alignment places them by. */
@@ -306,6 +335,45 @@ export function collate(
     return known;
   };
 
+  // The conjectures the base prints, with the words each is on where it reads otherwise than they do.
+  const lemmas = (base.conjectured ?? []).map(({ lemma = [] }) => {
+    const words = { ...base, units: [...lemma] };
+    return { bare: bareOf(words), keys: keysOf(words) };
+  });
+  const conjectures = (base.conjectured ?? []).map(({ from, to, lemma }, k): Conjectured => {
+    const says = lemma && !readsAsItsLemma(baseKeys.slice(from, to), lemmas[k]!.keys);
+    return says ? { from, to, lemma } : { from, to };
+  });
+  /** A witness aligned with the base, and with the words a conjecture is on where the conjecture's fit it no better. */
+  const alignAtConjectures = (
+    witness: CollationText,
+    bare: string[],
+    keys: string[],
+    away: ReadonlySet<number>,
+    align: (text: CollationText, away: ReadonlySet<number>, letters?: string[]) => Aligned,
+  ): Aligned => {
+    const plain = () => align(base, away, baseBare);
+    if (!conjectures.some((c) => c.lemma)) return plain();
+    const here = conjectures.map(({ from, to, lemma }): Conjectured => {
+      for (let b = from; b < to; b++) if (away.has(b)) return { from, to };
+      return lemma ? { from, to, lemma } : { from, to };
+    });
+    const score = (gap: boolean, b: string, key: string, w: number) =>
+      wordsSay(gap, b, key, witness.units[w]!.gap !== undefined, bare[w]!, keys[w]!, alike);
+    const chosen = readsLemma(n, here, away, witness.units.length, {
+      base: (b, w) => score(base.units[b]!.gap !== undefined, baseBare[b]!, baseKeys[b]!, w),
+      lemma: (k, l, w) => score(false, lemmas[k]!.bare[l]!, lemmas[k]!.keys[l]!, w),
+      same: (b, w) => baseKeys[b] === keys[w],
+      lost: (w) => witness.units[w]!.gap !== undefined,
+      alone: INDEL,
+    });
+    if (!chosen.some((x) => x)) return plain();
+    const read = withLemmas(base.units, here, chosen);
+    const lost = new Set(read.unitOf.flatMap((b, u) => (b !== null && away.has(b) ? [u] : [])));
+    const text = { id: base.id, siglum: base.siglum, units: read.units };
+    return overConjectures(align(text, lost), n, read);
+  };
+
   const absent: Id[] = [];
   const aligned: Aligned[] = [];
   for (const witness of witnesses) {
@@ -320,20 +388,22 @@ export function collate(
       aligned.push(lacking(witness, n, baseHasWords, unprinted));
       continue;
     }
-    aligned.push(
+    const bare = bareOf(witness);
+    const keys = keysOf(witness);
+    const align = (text: CollationText, lost: ReadonlySet<number>, letters = bareOf(text)) =>
       alignWitness(
-        base,
-        baseBare,
-        baseKeys,
+        text,
+        letters,
+        text === base ? baseKeys : keysOf(text),
         witness,
-        bareOf(witness),
-        keysOf(witness),
+        bare,
+        keys,
         alike,
         reach,
         farReach,
-        away,
-      ),
-    );
+        lost,
+      );
+    aligned.push(alignAtConjectures(witness, bare, keys, away, align));
   }
 
   // The site over the whole segment, where a witness's text runs on without it.
@@ -484,11 +554,7 @@ function alignSteps(
     const i = row(r);
     const b = base.units[i]!.gap !== undefined;
     const w = witness.units[j]!.gap !== undefined;
-    // Two losses at the same point stand together; a loss against a word says nothing either way.
-    if (b && w) return AGREE;
-    if (b || w) return GAP_UNIT;
-    if (baseBare[i] === bare[j]) return baseKeys[i] === keys[j] ? AGREE : SAME_LETTERS;
-    return alike(baseBare[i]!, bare[j]!) ? NEAR : MISMATCH;
+    return wordsSay(b, baseBare[i]!, baseKeys[i]!, w, bare[j]!, keys[j]!, alike);
   };
   // dp[i][j] is the best score aligning the base's units[0..i) with the witness's units[0..j).
   const dp: number[][] = [];
@@ -1407,7 +1473,8 @@ function ownWordsMeet(
  * in another form (`ownWordsMeet`): those places stay apart, each a variant
  * of its own word. Transpositions and whole segments stay as they are,
  * losses make no place to join, and a place where only the reading of the
- * letters differs is not joined to one where the letters do.
+ * letters differs is not joined to one where the letters do. Nor is one
+ * within the words of a conjecture joined to one that is not.
  */
 function joinPlaces(
   base: CollationText,
@@ -1442,6 +1509,7 @@ function joinPlaces(
     const kind = siteKindOf(readingsAt(base, baseKeys, aligned, from, to, wanting));
     return { says: `${out.join(',')}|${kind}`, departing };
   };
+  const around = ({ from, to }: Place) => conjectureAround(base.conjectured ?? [], from, to);
   let changed = false;
   for (;;) {
     // Every point where someone has words or a loss, for telling whether two stretches are neighbours; the places are those reported.
@@ -1457,6 +1525,8 @@ function joinPlaces(
       if (p === q || p.to !== q.from) return false;
       // Two stretches with words added between them by someone are neighbours only through that point.
       if (p.to > p.from && q.to > q.from && points.has(p.to)) return false;
+      // The words of a conjecture are a variant by themselves, whoever departs beside them.
+      if (around(p) !== around(q)) return false;
       const one = divisions.get(p);
       const other = divisions.get(q);
       if (!one || !other || one.says !== other.says) return false;

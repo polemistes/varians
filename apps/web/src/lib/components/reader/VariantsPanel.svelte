@@ -96,7 +96,7 @@
               </div>
             {/if}
             {#if group.notes.length}
-              <div class="segment-notes"><ReaderNotes notes={group.notes} compact /></div>
+              <div class="segment-notes"><ReaderNotes notes={group.notes} {lang} compact /></div>
             {/if}
           </li>
         {/each}

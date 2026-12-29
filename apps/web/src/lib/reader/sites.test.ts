@@ -15,8 +15,11 @@ import {
   entriesBySegment,
   entryBySite,
   isOrderKey,
+  markNotes,
   markSites,
+  noteKey,
   orderKey,
+  parseNoteKey,
   parseOrderKey,
   parseSiteKey,
   shownSites,
@@ -126,6 +129,47 @@ describe('siteByToken', () => {
     expect(marking.keysOf.get('e2')).toBe(siteKey('s1', own.index));
     // The first word of the line is no stop for the variant over the whole of it.
     expect([...marking.tabStops]).toEqual(['e2']);
+  });
+});
+
+describe('the editor’s notes in the text', () => {
+  const marking = {
+    marked: new Set(['e2', 'e3']),
+    keysOf: new Map([
+      ['e2', 's1:0'],
+      ['e3', 's1:0'],
+    ]),
+    tabStops: new Set(['e2']),
+    after: new Map(),
+    before: new Map(),
+  };
+
+  it('mark the words that no variant marks, and light with them those that one does', () => {
+    const marked = markNotes(marking, [
+      { id: 'n', tokenIds: ['e0', 'e1'] },
+      { id: 'over', tokenIds: ['e2', 'e3', 'e4'] },
+      // At its variant, and on no word: each is found elsewhere.
+      { id: 'at', tokenIds: ['e3'] },
+      { id: 'segment', tokenIds: [] },
+    ]);
+    expect(Object.fromEntries(marked.keysOf)).toEqual({
+      e0: 'note:n',
+      e1: 'note:n',
+      e2: 's1:0 note:over',
+      e3: 's1:0 note:over',
+      e4: 'note:over',
+    });
+    expect([...marked.marked].sort()).toEqual(['e0', 'e1', 'e2', 'e3', 'e4']);
+    expect([...marked.tabStops].sort()).toEqual(['e0', 'e2', 'e4']);
+    // The marking it was given is as it was.
+    expect(marking.keysOf.size).toBe(2);
+    expect(markNotes(marking, [{ id: 'at', tokenIds: ['e3'] }])).toBe(marking);
+  });
+
+  it('go by keys that name no variant', () => {
+    expect(parseNoteKey(noteKey('01ABC'))).toBe('01ABC');
+    expect(parseNoteKey('s1:0')).toBeNull();
+    expect(parseSiteKey(noteKey('0123'))).toBeNull();
   });
 });
 

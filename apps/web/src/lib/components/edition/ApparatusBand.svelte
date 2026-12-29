@@ -3,7 +3,8 @@
    * The apparatus at the foot of the edition editor: for the segments on
    * screen, each variant as the reader's window lists it (the edition's
    * words, the witnesses that are there, a row for each reading), with what
-   * an editor does to it: the reading of a row is the button that adopts it,
+   * an editor does to it: the reading of a row is the button that adopts it
+   * (in the variant one is at, with the number that does so with Alt),
    * and the variant has its kind, minor, a conjecture and keeping the text;
    * the order of segments is only judged minor or kept, lines being moved in
    * the text.
@@ -59,7 +60,7 @@
     onminor?: (at: ActiveSite) => void;
     onregister?: (passageId: string, site: Site) => void;
     /** Bring the text to a variant: to its words, or, for one of the order of segments (no site), to the lines it concerns. */
-    onfocus?: (at: ActiveSite, site: Site | null) => void;
+    onfocus?: (at: ActiveSite, site: Site | null, event: MouseEvent) => void;
     /** A siglum was activated: the siglum of the conspectus. */
     onwitness?: (siglum: string) => void;
     /** A note on a segment. */
@@ -330,7 +331,7 @@
               <button
                 type="button"
                 class="rounded text-left text-base text-ink hover:underline"
-                onclick={() => onfocus?.(at, site)}
+                onclick={(event) => onfocus?.(at, site, event)}
               >
                 {#if whereText(place)}
                   <PlaceWords variant={place} {lang} kinds={!canEdit} />
@@ -395,6 +396,7 @@
                   ? (origin) => onadopt?.(place.segmentId, site, origin)
                   : undefined}
                 adoptTitle={s.adopt}
+                numbered={activeHere}
                 adoptedLabel={s.adopted}
               />
             </div>

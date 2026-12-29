@@ -36,8 +36,8 @@
     canEdit: boolean;
     /** The language of the text, for the quoted words. */
     lang: string;
-    /** Go to a variant, as stepping to it does. */
-    ongo: (ref: SiteRef) => void;
+    /** Go to a variant, as stepping to it does; with what asked for it. */
+    ongo: (ref: SiteRef, event: MouseEvent | KeyboardEvent) => void;
     onkeep: (ticked: VariantEntry[]) => void;
     onminor: (ticked: VariantEntry[]) => void;
   }
@@ -247,7 +247,7 @@
               onkeydown={(event) => {
                 if (event.key !== 'Enter') return;
                 event.preventDefault();
-                ongo(entry.ref);
+                ongo(entry.ref, event);
               }}
             />
           </label>
@@ -258,7 +258,7 @@
             data-cell="1"
             tabindex={tab(1)}
             class="flex w-full gap-2 rounded py-1 text-left text-[0.8125rem] leading-5"
-            onclick={() => ongo(entry.ref)}
+            onclick={(event) => ongo(entry.ref, event)}
           >
             <span class="w-10 shrink-0 text-xs leading-5 text-ink-soft tabular-nums"
               >{entry.label}</span
