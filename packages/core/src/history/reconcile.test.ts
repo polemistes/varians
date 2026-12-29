@@ -357,6 +357,19 @@ describe('reconcile: conflict', () => {
     expect(result.segments).toEqual(['s1']);
   });
 
+  it('merges a word unassigned on one side with the numbering of the lines on the other', () => {
+    const a = new Installation('a');
+    const b = a.copy('b');
+    a.save('a1', [{ t: 'set', id: 't3', fields: { unassigned: true } }]);
+    b.save('b1', [{ t: 'set', id: 't2', fields: { segment: { segmentId: 's3' } } }]);
+    const result = expectKind(a.pullFrom(b), 'merge');
+    expect(result.content.items.slice(1, 4)).toMatchObject([
+      { id: 't2', segment: { segmentId: 's3' } },
+      { id: 't3', unassigned: true },
+      { id: 't4' },
+    ]);
+  });
+
   it('refuses a merge that would carry a word neither side re-segmented into another segment', () => {
     // Here "brown" goes to the head of the second line, still of s1 by the start before it.
     // There "the" of the second line goes to the end of the first, taking the start of s2 with it.

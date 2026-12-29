@@ -3893,11 +3893,14 @@ Elements]</a:documentation>
          <ref name="tei_att.typed.attributes"/>
          <attribute name="unit">
             <a:documentation xmlns:a="http://relaxng.org/ns/compatibility/annotations/1.0">A milestone marks a segment of the work's reference scheme, whose label is <code xmlns="http://www.w3.org/1999/xhtml"
-                     xmlns:rng="http://relaxng.org/ns/structure/1.0">@n</code>, or is a sign drawn on the carrier (a paragraphos, a rule, a coronis), named by <code xmlns="http://www.w3.org/1999/xhtml"
+                     xmlns:rng="http://relaxng.org/ns/structure/1.0">@n</code>, or words that belong to no segment, or is a sign drawn on the carrier (a paragraphos, a rule, a coronis), named by <code xmlns="http://www.w3.org/1999/xhtml"
                      xmlns:rng="http://relaxng.org/ns/structure/1.0">@rend</code>, which divides nothing.</a:documentation>
             <choice>
                <value>segment</value>
                <a:documentation xmlns:a="http://relaxng.org/ns/compatibility/annotations/1.0">a segment of the work begins here</a:documentation>
+               <value>unnumbered</value>
+               <a:documentation xmlns:a="http://relaxng.org/ns/compatibility/annotations/1.0">the words after this belong to no segment, until the next milestone of a segment; with <code xmlns="http://www.w3.org/1999/xhtml"
+                        xmlns:rng="http://relaxng.org/ns/structure/1.0">@type</code> unassigned, none has been given them yet</a:documentation>
                <value>undefined</value>
                <a:documentation xmlns:a="http://relaxng.org/ns/compatibility/annotations/1.0">a sign on the carrier, as EpiDoc writes a paragraphos and the like</a:documentation>
             </choice>

@@ -4,6 +4,7 @@ import {
   isBreak,
   isObj,
   isToken,
+  isUnassigned,
   type Item,
   type Mark,
   type Stream,
@@ -17,6 +18,7 @@ import {
   randomStream,
   runProperty,
   shrinkStream,
+  withUnassigned,
   WORDS,
   type MarkKind,
   type Property,
@@ -77,6 +79,7 @@ function essence(items: Item[]): unknown[] {
       const out: Record<string, unknown> = { form: item.form };
       if (item.norm !== undefined) out.norm = item.norm;
       if (item.joinNext) out.joinNext = true;
+      if (item.unassigned) out.unassigned = true;
       const marks = sortedMarks(item.marks && canonicalMarks(item.form, item.marks));
       if (marks) out.marks = marks;
       return out;
@@ -89,8 +92,46 @@ function essence(items: Item[]): unknown[] {
     const out: Record<string, unknown> = { object: item.type };
     if (item.attrs) out.attrs = item.attrs;
     if (item.text !== undefined) out.text = item.text;
+    if (item.unassigned) out.unassigned = true;
     return out;
   });
+}
+
+/**
+ * Where the text of each segment begins, by item index and label (null: text
+ * of no segment). A start on unassigned words is that of the next item after
+ * them, or their own where the segment has nothing else; and where a segment
+ * begins anew after them and is the one before them, it only goes on.
+ */
+function beginnings(items: Item[], startAt: (index: number) => string | null | undefined) {
+  const out: [number, string | null][] = [];
+  let inForce: string | null = null;
+  let waiting: { index: number; label: string | null } | undefined;
+  let afterUnassigned = false;
+  const begin = (index: number, label: string | null) => {
+    if (label !== null || inForce !== null) out.push([index, label]);
+    inForce = label;
+  };
+  items.forEach((item, index) => {
+    if (isBreak(item)) return;
+    const label = startAt(index);
+    // Named again after unassigned words, the segment before them goes on.
+    const again = afterUnassigned && label === (waiting ? waiting.label : inForce);
+    if (label !== undefined && !again) {
+      if (waiting) begin(waiting.index, waiting.label);
+      waiting = { index, label };
+    }
+    if (isUnassigned(item)) {
+      afterUnassigned = true;
+      return;
+    }
+    if (waiting && !(afterUnassigned && waiting.label === inForce)) begin(index, waiting.label);
+    waiting = undefined;
+    if (isToken(item) || item.type === 'gap') afterUnassigned = false;
+  });
+  if (waiting)
+    begin((waiting as { index: number }).index, (waiting as { label: string | null }).label);
+  return out;
 }
 
 /** The starts of labelled segments: item index and label. */
@@ -302,6 +343,35 @@ const property = (
   },
 });
 
+/** The same with some words unassigned: which they are comes back, and where every segment begins. */
+const unassigned = (words: boolean): Property<TeiCase> => ({
+  ...property(words, ALL_TIDY),
+  generate: (rng, size) => ({
+    stream: tidy(withUnassigned(rng, generateTranscript(rng, size)), ALL_TIDY),
+    words,
+  }),
+  check(c) {
+    const { xml, result } = roundTrip(c);
+    const body = xml.slice(xml.indexOf('<body>'), xml.indexOf('</body>'));
+    const back = result.stream.items;
+    expect(essence(back), body).toStrictEqual(essence(c.stream.items));
+    const hints = new Map(result.segmentStarts.map((s) => [s.itemIndex, s.parts.at(-1)!.n]));
+    expect(
+      beginnings(back, (i) => {
+        const item = back[i]!;
+        return hints.get(i) ?? (!isBreak(item) && item.segment ? null : undefined);
+      }),
+      body,
+    ).toStrictEqual(
+      beginnings(c.stream.items, (i) => {
+        const item = c.stream.items[i]!;
+        const start = isBreak(item) ? undefined : item.segment;
+        return start && (start.segmentId === null ? null : SEGMENT_LABELS[start.segmentId]!);
+      }),
+    );
+  },
+});
+
 const ALL_TIDY: Tidy = { joins: true, adjacent: true, spaces: true, breaks: true, paratext: true };
 
 /** A stream in a short notation, for the pinned counterexamples: a word, `/` `|` `¶` `#` a line, column, paragraph and page break, `H` a heading, `+` after a word joins it to the next, `@s1` begins segment s1, `{space:2}` a mark. */
@@ -339,6 +409,11 @@ describe('TEI round trip (random)', () => {
 
   it('tidy: gives back the same items from the plain text form', () => {
     runProperty('tei: round trip as plain text (tidy)', property(false, ALL_TIDY));
+  });
+
+  it('gives back which words are unassigned, and where the segments around them begin', () => {
+    runProperty('tei: round trip of unassigned words', unassigned(true));
+    runProperty('tei: round trip of unassigned words as plain text', unassigned(false));
   });
 
   // The streams as they come, with nothing left out, do not all come back. Each

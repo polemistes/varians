@@ -151,6 +151,10 @@
         "segment": {
           "$ref": "https://varians.eu/formats/2/stream.schema.json#/$defs/segmentStart"
         },
+        "unassigned": {
+          "type": "boolean",
+          "description": "The word belongs to no segment, although it stands within one: it is on the carrier and is no part of the text."
+        },
         "marks": {
           "type": "array",
           "items": {
@@ -242,6 +246,10 @@
         },
         "segment": {
           "$ref": "https://varians.eu/formats/2/stream.schema.json#/$defs/segmentStart"
+        },
+        "unassigned": {
+          "type": "boolean",
+          "description": "On a gap: what is lost there is of unassigned words."
         }
       },
       "required": [

@@ -4,7 +4,8 @@
  */
 
 import { formatLabel, type Address, type Scheme } from './scheme.ts';
-import type { Item, Stream } from '../stream/items.ts';
+import { isUnassigned, type Item, type Stream } from '../stream/items.ts';
+import { startPlace } from '../stream/words.ts';
 
 /** A unit name found in a source (a div subtype, a milestone unit, "line") to a level key of the scheme. */
 export type UnitMapping = Record<string, string>;
@@ -130,7 +131,9 @@ export function resolveStarts(
 
 /**
  * Put segment starts on a stream's items. A start pointing at a break moves
- * to the next token or object; two starts landing on one item keep the last.
+ * to the next token or object, and one at a word that only unassigned words
+ * stand before on its line goes to the first of them (`startPlace`); two
+ * starts landing on one item keep the last.
  */
 export function applyStarts(
   stream: Stream,
@@ -140,7 +143,8 @@ export function applyStarts(
   for (const start of starts) {
     let index = start.itemIndex;
     while (index < items.length && items[index]!.kind === 'break') index++;
-    const item = items[index];
+    // A start the source has at an unassigned word stays there.
+    const item = items[isUnassigned(items[index]) ? index : startPlace(stream, index)];
     if (!item || item.kind === 'break') continue;
     item.segment = { segmentId: start.segmentId };
   }

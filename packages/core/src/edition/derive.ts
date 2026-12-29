@@ -7,6 +7,7 @@
 import { newId } from '../ids.ts';
 import {
   isToken,
+  isUnassigned,
   readForm,
   type Break,
   type Id,
@@ -15,7 +16,7 @@ import {
   type Stream,
   type Token,
 } from '../stream/items.ts';
-import { excludedInState, words } from '../stream/words.ts';
+import { excludedInState, unassignedWord, words } from '../stream/words.ts';
 
 export interface DeriveOptions {
   ids?: () => Id;
@@ -32,7 +33,9 @@ export interface DeriveOptions {
  *
  * The text is the corrected one, which the edition is compared with: a word
  * the witness has struck out is left behind and one it has added comes along
- * (`excludedInState`). A segment that began with something left behind begins
+ * (`excludedInState`). Unassigned words, and the names of speakers that a
+ * transcript has as objects, are not the text's and are left behind too. A
+ * segment that began with something left behind begins
  * with the next word or object of its own that is copied, and is not copied
  * where it has none.
  *
@@ -54,9 +57,10 @@ export function deriveEdition(
   const origin = new Map<Id, Token>();
   let include = options.segmentIds === undefined;
   let pendingBreak: Break | null = null;
-  const struck = new Set<Id>();
+  const left = new Set<Id>();
   for (const word of words(stream))
-    if (excludedInState(word.tokens, 'corrected')) for (const t of word.tokens) struck.add(t.id);
+    if (unassignedWord(word.tokens) || excludedInState(word.tokens, 'corrected'))
+      for (const t of word.tokens) left.add(t.id);
   /** The start of a segment whose first item was left behind, for the next item of the segment. */
   let begins: SegmentStart | undefined;
   for (const item of stream.items) {
@@ -74,8 +78,10 @@ export function deriveEdition(
     if (!include) continue;
     const copied =
       item.kind === 'object'
-        ? item.type === 'gap' || item.type === 'paratext' || item.type === 'lacuna'
-        : !struck.has(item.id);
+        ? (item.type === 'gap' || item.type === 'paratext' || item.type === 'lacuna') &&
+          item.attrs?.type !== 'speaker' &&
+          !isUnassigned(item)
+        : !left.has(item.id);
     if (!copied) continue;
     if (pendingBreak && items.length > 0) items.push(pendingBreak);
     pendingBreak = null;

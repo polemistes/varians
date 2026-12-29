@@ -211,6 +211,21 @@ describe('coverage', () => {
     expect(coverageOf(lines(':a b'), keys)).toBeNull();
   });
 
+  it('does not reach to a segment of which the witness has unassigned words only, nor lose one by a gap in them', () => {
+    const outside = (stream: Stream, ...ids: string[]) => ({
+      items: stream.items.map((item) =>
+        ids.includes(item.id) ? { ...item, unassigned: true } : item,
+      ) as Stream['items'],
+    });
+    expect(coverageOf(outside(lines('s1:a', 's2:b', 's4:λυ'), 'w3'), keys)).toEqual({
+      first: '0001',
+      last: '0002',
+      lost: new Set(),
+    });
+    const gloss = outside(lines('s1:a λυ [gap]', 's4:c'), 'w2', 'g3');
+    expect(coverageOf(gloss, keys)!.lost).toEqual(new Set());
+  });
+
   it('gives a witness without a segment nothing within its coverage, and leaves it out where lost or outside', () => {
     const edition: Stream = lines('s1:a', 's2:b', 's3:c', 's4:d', 's5:e');
     const witness = lines('s1:a', 's3:c [gap]', 's5:e');

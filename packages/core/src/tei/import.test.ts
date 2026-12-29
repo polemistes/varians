@@ -17,6 +17,7 @@ function sketch(items: Item[]): unknown[] {
       if (item.lang !== undefined) out.lang = item.lang;
       if (item.norm !== undefined) out.norm = item.norm;
       if (item.joinNext) out.join = true;
+      if (item.unassigned) out.unassigned = true;
       if (item.marks) out.marks = item.marks;
       return out;
     }
@@ -742,14 +743,14 @@ describe('importTei: structure', () => {
     ]);
   });
 
-  it('makes paratext objects of heads and speakers and reports unknown elements once', () => {
+  it('makes paratext objects of heads, unassigned words of speakers, and reports unknown elements once', () => {
     const result = read(
       `<div><head>Title</head><sp><speaker>A.</speaker><l n="1">x <foo>y</foo> <bar>z</bar></l></sp></div>`,
     );
     expect(sketch(result.stream.items)).toEqual([
       { object: 'paratext', attrs: { type: 'head' }, text: 'Title' },
       { break: 'line' },
-      { object: 'paratext', attrs: { type: 'speaker' }, text: 'A.' },
+      { form: 'A.', unassigned: true },
       { break: 'line' },
       { form: 'x' },
       { form: 'y' },
@@ -777,13 +778,13 @@ describe('importTei: structure', () => {
       `<body><sp><speaker>A.</speaker><l n="1">x <stage>aside</stage> y</l></sp><sp><speaker>B.</speaker><l n="2">z</l></sp></body>`,
     );
     expect(forms(result.stream.items)).toEqual([
-      '[paratext]',
+      'A.',
       '|line',
       'x',
       '[paratext]',
       'y',
       '|line',
-      '[paratext]',
+      'B.',
       '|line',
       'z',
     ]);

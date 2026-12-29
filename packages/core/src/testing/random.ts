@@ -14,10 +14,10 @@
  */
 
 import type { Break, Id, Item, Mark, Obj, Stream, Token } from '../stream/items.ts';
-import { isBreak, isObj, isToken } from '../stream/items.ts';
+import { isBreak, isObj, isToken, isUnassigned } from '../stream/items.ts';
 import type { Op } from '../stream/ops.ts';
 import { applyOp } from '../stream/ops.ts';
-import { segmentRuns } from '../stream/words.ts';
+import { segmentRuns, words } from '../stream/words.ts';
 
 // ---------------------------------------------------------------------------
 // Random numbers
@@ -231,7 +231,16 @@ export function* shrinkStream(stream: Stream): Generator<Stream> {
       items[i] = next as unknown as Item;
       return { items };
     };
-    for (const field of ['marks', 'segment', 'norm', 'joinNext', 'sep', 'label', 'unchecked']) {
+    for (const field of [
+      'marks',
+      'segment',
+      'unassigned',
+      'norm',
+      'joinNext',
+      'sep',
+      'label',
+      'unchecked',
+    ]) {
       const smaller = strip(field);
       if (smaller) yield smaller;
     }
@@ -241,7 +250,7 @@ export function* shrinkStream(stream: Stream): Generator<Stream> {
 // ---------------------------------------------------------------------------
 // Pictures
 
-/** One item as a short word: `t3:μῆνιν~norm+@s1.2{del,unclear:0-2}`, `/b4` a line break, `#P1(b2)` a page break, `<gap o1>` an object. */
+/** One item as a short word: `t3:μῆνιν~norm+@s1.2{del,unclear:0-2}`, `/b4` a line break, `#P1(b2)` a page break, `<gap o1>` an object, `°` what is unassigned. */
 export function pictureItem(item: Item): string {
   if (isBreak(item)) {
     if (item.type === 'page')
@@ -252,7 +261,8 @@ export function pictureItem(item: Item): string {
   const start = item.segment
     ? `@${item.segment.segmentId ?? '-'}${item.segment.part !== undefined ? `.${item.segment.part}` : ''}`
     : '';
-  if (isObj(item)) return `<${item.type} ${item.id}${start}>`;
+  const outside = item.unassigned ? '°' : '';
+  if (isObj(item)) return `<${item.type} ${item.id}${outside}${start}>`;
   const marks = (item.marks ?? [])
     .map((m) => `${m.kind}${m.from !== undefined ? `:${m.from}-${m.to}` : ''}`)
     .join(',');
@@ -260,6 +270,7 @@ export function pictureItem(item: Item): string {
     `${item.id}:${item.form}` +
     (item.norm !== undefined ? `~${item.norm}` : '') +
     (item.joinNext ? '+' : '') +
+    outside +
     start +
     (marks ? `{${marks}}` : '')
   );
@@ -274,13 +285,13 @@ export function showOp(op: Op): string {
   return JSON.stringify(op);
 }
 
-/** The segment every token and object belongs to by flow; null for the unassigned. */
+/** The segment every token and object belongs to; null for the unassigned, and for unassigned words wherever they stand. */
 export function membershipOf(stream: Stream): Map<Id, Id | null> {
   const out = new Map<Id, Id | null>();
   for (const run of segmentRuns(stream)) {
     for (let i = run.from; i < run.to; i++) {
       const item = stream.items[i]!;
-      if (!isBreak(item)) out.set(item.id, run.segmentId);
+      if (!isBreak(item)) out.set(item.id, isUnassigned(item) ? null : run.segmentId);
     }
   }
   return out;
@@ -565,6 +576,20 @@ export function uniqueSegments(stream: Stream): Stream {
       const segmentId = item.segment.segmentId === null ? null : `u${++n}`;
       return { ...item, segment: { segmentId } };
     }),
+  };
+}
+
+/** The same stream with some of its words, whole, and some of its gaps unassigned. */
+export function withUnassigned(rng: Rng, stream: Stream, rate = 0.25): Stream {
+  const chosen = new Set<Id>();
+  for (const word of words(stream))
+    if (rng.chance(rate)) for (const token of word.tokens) chosen.add(token.id);
+  for (const item of stream.items)
+    if (isObj(item) && item.type === 'gap' && rng.chance(rate)) chosen.add(item.id);
+  return {
+    items: stream.items.map((item) =>
+      !isBreak(item) && chosen.has(item.id) ? { ...item, unassigned: true } : item,
+    ),
   };
 }
 

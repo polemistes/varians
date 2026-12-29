@@ -11,6 +11,7 @@ import {
   unitFold,
   isObj,
   isToken,
+  isUnassigned,
   runsBySegment,
   segmentRuns,
   units,
@@ -64,7 +65,7 @@ export interface EditionContext {
  * The stretch of a work a transcription covers: from the first to the last
  * segment it has (by sort key), less the segments lost in it, those whose
  * keys lie between two segments the text has with a gap or a lacuna marked
- * between them.
+ * between them. Unassigned words are of no segment and cover none.
  */
 export interface Coverage {
   first: string;
@@ -89,6 +90,7 @@ export function coverageOf(
   for (const run of segmentRuns(content)) {
     for (let i = run.from; i < run.to; i++) {
       const item = content.items[i]!;
+      if (isUnassigned(item)) continue;
       if (isObj(item) && (item.type === 'gap' || item.type === 'lacuna')) {
         gapSince = true;
         continue;
@@ -414,7 +416,8 @@ export function unprintedSegments(context: EditionContext): Unprinted[] {
           if (key === undefined || key <= first || key >= last) continue;
           const content = transcription.content;
           const hasWords = runs.some((run) => {
-            for (let i = run.from; i < run.to; i++) if (isToken(content.items[i]!)) return true;
+            for (let i = run.from; i < run.to; i++)
+              if (isToken(content.items[i]!) && !isUnassigned(content.items[i])) return true;
             return false;
           });
           if (hasWords) found.set(segmentId, key);
@@ -574,7 +577,7 @@ export function inputsFor(
 }
 
 /** The shape of the cached results: bump when the collation's output changes. */
-export const COLLATION_VERSION = 'collation-v16';
+export const COLLATION_VERSION = 'collation-v17';
 
 /** A text as the hashes describe it: everything collation reads of it. */
 function describeText(t: CollationText): string {

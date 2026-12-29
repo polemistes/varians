@@ -8,6 +8,7 @@ import {
   isBreak,
   isObj,
   isToken,
+  isUnassigned,
   readForm,
   type Id,
   type Item,
@@ -93,15 +94,34 @@ export function segmentRuns(stream: Stream): SegmentRun[] {
   return runs;
 }
 
+/** Whether a word is unassigned: all its parts are (`Token.unassigned`). */
+export function unassignedWord(tokens: readonly Token[]): boolean {
+  return tokens.length > 0 && tokens.every(isUnassigned);
+}
+
+/**
+ * Whether a run holds something of its segment. One that has only unassigned
+ * words holds nothing: the segment begins there and has no text.
+ */
+function holdsText(stream: Stream, run: SegmentRun): boolean {
+  let unassigned = false;
+  for (let i = run.from; i < run.to; i++) {
+    const item = stream.items[i]!;
+    if (isUnassigned(item)) unassigned = true;
+    else if (!isBreak(item)) return true;
+  }
+  return !unassigned;
+}
+
 export function segmentStartOf(item: Item): SegmentStart | undefined {
   if (isToken(item) || isObj(item)) return item.segment;
   return undefined;
 }
 
-/** The runs of one segment, in content order (by part, then physical order). */
+/** The runs of one segment that hold something of its text, in content order (by part, then physical order). */
 export function runsOfSegment(stream: Stream, segmentId: Id): SegmentRun[] {
   return segmentRuns(stream)
-    .filter((run) => run.segmentId === segmentId)
+    .filter((run) => run.segmentId === segmentId && holdsText(stream, run))
     .sort((a, b) => a.part - b.part || a.from - b.from);
 }
 
@@ -115,7 +135,7 @@ export function runsOfSegment(stream: Stream, segmentId: Id): SegmentRun[] {
 export function runsBySegment(stream: Stream): Map<Id, SegmentRun[]> {
   const out = new Map<Id, SegmentRun[]>();
   for (const run of segmentRuns(stream)) {
-    if (run.segmentId === null) continue;
+    if (run.segmentId === null || !holdsText(stream, run)) continue;
     const list = out.get(run.segmentId);
     if (list) list.push(run);
     else out.set(run.segmentId, [run]);
@@ -130,7 +150,7 @@ export function segmentIds(stream: Stream): Id[] {
   const seen = new Set<Id>();
   const out: Id[] = [];
   for (const run of segmentRuns(stream)) {
-    if (run.segmentId && !seen.has(run.segmentId)) {
+    if (run.segmentId && !seen.has(run.segmentId) && holdsText(stream, run)) {
       seen.add(run.segmentId);
       out.push(run.segmentId);
     }
@@ -138,13 +158,44 @@ export function segmentIds(stream: Stream): Id[] {
   return out;
 }
 
-/** The segment an item at `index` belongs to: the nearest segment start at or before it. */
+/** The segment in force at `index`: the nearest segment start at or before it. An unassigned word stands in it and does not belong to it. */
 export function segmentAt(stream: Stream, index: number): SegmentStart | undefined {
   for (let i = index; i >= 0; i--) {
     const start = segmentStartOf(stream.items[i]!);
     if (start) return start;
   }
   return undefined;
+}
+
+/**
+ * The item that has the start of the segment beginning at `index`, or is to be
+ * given it: the item itself where it has one; else the unassigned word before
+ * it that carries one for it; else, where only unassigned words stand before
+ * it on its line, the first of them, so that the segment begins where the line
+ * does; else the item. An unassigned word is no beginning of a segment: asked
+ * of one, the answer is for the first item after it that belongs to the text.
+ */
+export function startPlace(stream: Stream, index: number): number {
+  const { items } = stream;
+  let at = index;
+  while (at < items.length && (isBreak(items[at]) || isUnassigned(items[at]))) at++;
+  if (at >= items.length) return index;
+  if (segmentStartOf(items[at]!)) return at;
+  let line: number | null = at;
+  let place = at;
+  for (let i = at - 1; ; i--) {
+    const item = items[i];
+    if (isUnassigned(item)) {
+      if (segmentStartOf(item!)) return i;
+      if (line !== null) line = i;
+      continue;
+    }
+    if (item !== undefined && !isBreak(item)) return place;
+    // The line begins here: with the unassigned words, where only they were met.
+    if (line !== null) place = line;
+    line = null;
+    if (item === undefined) return place;
+  }
 }
 
 /** A line of the carrier: the items between two line-ending breaks. */
@@ -253,10 +304,11 @@ export function variantGroup(token: Token): string | undefined {
   return typeof group === 'string' ? group : undefined;
 }
 
-/** The neighbouring token of `index` in a direction, passing over breaks and objects other than gaps. */
+/** The neighbouring token of `index` in a direction, passing over breaks, unassigned words and objects other than gaps. */
 function neighbourToken(stream: Stream, index: number, step: 1 | -1): Token | undefined {
   for (let i = index + step; i >= 0 && i < stream.items.length; i += step) {
     const item = stream.items[i]!;
+    if (isUnassigned(item)) continue;
     if (isToken(item)) return item;
     if (isObj(item) && item.type === 'gap') return undefined;
   }
@@ -264,8 +316,8 @@ function neighbourToken(stream: Stream, index: number, step: 1 | -1): Token | un
 }
 
 /**
- * The span of a variant: the consecutive tokens around `index` (breaks and
- * objects between them passed over, a gap ending it) whose variant mark has
+ * The span of a variant: the consecutive tokens around `index` (breaks,
+ * unassigned words and objects between them passed over, a gap ending it) whose variant mark has
  * `group`. `first` is the index of its first token.
  */
 export function variantSpan(
@@ -276,6 +328,7 @@ export function variantSpan(
   let first = index;
   for (let i = index - 1; i >= 0; i--) {
     const item = stream.items[i]!;
+    if (isUnassigned(item)) continue;
     if (isToken(item)) {
       if (variantGroup(item) !== group) break;
       first = i;
@@ -284,6 +337,7 @@ export function variantSpan(
   const tokens: Token[] = [];
   for (let i = first; i < stream.items.length; i++) {
     const item = stream.items[i]!;
+    if (isUnassigned(item)) continue;
     if (isToken(item)) {
       if (variantGroup(item) !== group) break;
       tokens.push(item);
@@ -375,7 +429,8 @@ function wordEnd(stream: Stream, index: number): number {
  * A word belongs to the stretch where it begins. A word divided across the
  * end of the stretch (its last token in the stretch joins the next) is read
  * whole, its parts beyond `to` included; the parts at the start of a stretch
- * that continue a word begun before it are not read there. So the units of
+ * that continue a word begun before it are not read there. An unassigned word
+ * or gap is no part of the text and is passed over. So the units of
  * the runs of a stream, taken one after another, are the units of the whole
  * stream, and a word divided between two segments is read once, whole, in
  * the first.
@@ -400,8 +455,10 @@ export function units(
   while (i < to) {
     const item = stream.items[i]!;
     if (isObj(item) && item.type === 'gap') {
-      out.push({ text: '', tokenIds: [], gap: item });
-      lastAt = i;
+      if (!isUnassigned(item)) {
+        out.push({ text: '', tokenIds: [], gap: item });
+        lastAt = i;
+      }
       i++;
       continue;
     }
@@ -413,6 +470,7 @@ export function units(
     const last = word.tokens[word.tokens.length - 1]!;
     const begin = i;
     i = stream.items.indexOf(last, i) + 1;
+    if (unassignedWord(word.tokens)) continue;
     if (state === 'variant') {
       const marked = word.tokens.find((t) => variantGroup(t) !== undefined);
       const group = marked ? variantGroup(marked)! : undefined;
@@ -501,7 +559,7 @@ export function segmentsJoined(stream: Stream): Map<Id, Set<Id>> {
   for (const run of segmentRuns(stream))
     for (let i = run.from; i < run.to; i++) segmentOf.set(stream.items[i]!.id, run.segmentId);
   for (const word of words(stream)) {
-    if (word.tokens.length < 2) continue;
+    if (word.tokens.length < 2 || unassignedWord(word.tokens)) continue;
     const first = segmentOf.get(word.tokens[0]!.id) ?? null;
     if (first === null) continue;
     for (const token of word.tokens.slice(1)) {

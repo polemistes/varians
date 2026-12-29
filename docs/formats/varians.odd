@@ -79,8 +79,12 @@
             <val>no</val>, as a line break there has, and the tokens of such a word say which
             part of it they are (<att>part</att> on <gi>w</gi>). The header declares the scheme
             by the milestone method, <gi>refsDecl</gi> with <tag>refState unit="segment"</tag>.
-            The only other milestone written is a sign on the carrier, which numbers
-            nothing.</item>
+            Words that belong to no segment (the name of a speaker, a gloss, a title) follow
+            <tag>milestone unit="unnumbered"</tag>, and the milestone of the segment they stand
+            in is written again before the word it goes on with. Text not yet assigned that
+            follows a segment begins with <tag>milestone unit="unnumbered"
+            type="unassigned"</tag>. The only other milestone written is a sign on the carrier,
+            which numbers nothing.</item>
           <label>Apparatus</label>
           <item><gi>app</gi> is typed only as <val>textual</val> or <val>interpretative</val>
             (the same letters read otherwise), and subtyped only as <val>minor</val>, which an
@@ -187,13 +191,18 @@
         <elementSpec ident="milestone" mode="change">
           <attList>
             <attDef ident="unit" mode="change">
-              <desc versionDate="2026-11-10" xml:lang="en">A milestone marks a segment of the
-                work's reference scheme, whose label is <att>n</att>, or is a sign drawn on the
-                carrier (a paragraphos, a rule, a coronis), named by <att>rend</att>, which
-                divides nothing.</desc>
+              <desc versionDate="2026-12-29" xml:lang="en">A milestone marks a segment of the
+                work's reference scheme, whose label is <att>n</att>, or words that belong to no
+                segment, or is a sign drawn on the carrier (a paragraphos, a rule, a coronis),
+                named by <att>rend</att>, which divides nothing.</desc>
               <valList type="closed" mode="replace">
                 <valItem ident="segment">
                   <desc versionDate="2026-11-09" xml:lang="en">a segment of the work begins here</desc>
+                </valItem>
+                <valItem ident="unnumbered">
+                  <desc versionDate="2026-12-29" xml:lang="en">the words after this belong to no
+                    segment, until the next milestone of a segment; with <att>type</att>
+                    <val>unassigned</val>, none has been given them yet</desc>
                 </valItem>
                 <valItem ident="undefined">
                   <desc versionDate="2026-11-10" xml:lang="en">a sign on the carrier, as EpiDoc

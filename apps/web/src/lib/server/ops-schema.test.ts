@@ -35,6 +35,15 @@ describe('parseOps', () => {
     expect(result.ok).toBe(true);
   });
 
+  it('takes a word and a gap as unassigned, or assigned again', () => {
+    const word = { kind: 'token', id: 'w', form: 'λυ', unassigned: true };
+    const gap = { kind: 'object', id: 'g', type: 'gap', unassigned: true };
+    expect(parseOps([{ t: 'insert', after: null, items: [word, gap] }]).ok).toBe(true);
+    expect(parseOps([{ t: 'set', id: 'w', fields: { unassigned: true } }]).ok).toBe(true);
+    expect(parseOps([{ t: 'set', id: 'w', fields: { unassigned: null } }]).ok).toBe(true);
+    expect(parseOps([{ t: 'set', id: 'w', fields: { unassigned: 'yes' } }]).ok).toBe(false);
+  });
+
   it('takes a word with a language or without one, and a set of its language or of none', () => {
     const word = { kind: 'token', id: 'w', form: 'arma' };
     expect(parseOps([{ t: 'insert', after: null, items: [word] }]).ok).toBe(true);

@@ -158,7 +158,7 @@ export interface Cell {
   moved: boolean;
   /** The token as it was before it was changed, when it was. */
   was: Token | null;
-  /** Which fields changed (form, norm, marks, segment, joinNext, source). */
+  /** Which fields changed (form, norm, marks, segment, unassigned, joinNext, source). */
   fields: string[];
   /** Who made the change marked on the cell, when known. */
   author: string | null;

@@ -7,6 +7,16 @@
 
 import { isToken, type Id, type Item, type Stream, type Token } from '../stream/items.ts';
 
+/** What of a word a change concerns. */
+export type ChangedField =
+  | 'form'
+  | 'norm'
+  | 'marks'
+  | 'segment'
+  | 'unassigned'
+  | 'joinNext'
+  | 'source';
+
 export type Change =
   | { kind: 'added'; item: Item }
   | {
@@ -18,7 +28,7 @@ export type Change =
       kind: 'changed';
       before: Token;
       after: Token;
-      fields: ('form' | 'norm' | 'marks' | 'segment' | 'joinNext' | 'source')[];
+      fields: ChangedField[];
     }
   | { kind: 'moved'; item: Item; from: Id | null; to: Id | null };
 
@@ -88,11 +98,12 @@ export function diffStreams(before: Stream, after: Stream): StreamDiff {
       moved++;
     }
     if (isToken(old) && isToken(item)) {
-      const fields: ('form' | 'norm' | 'marks' | 'segment' | 'joinNext' | 'source')[] = [];
+      const fields: ChangedField[] = [];
       if (old.form !== item.form) fields.push('form');
       if (!same(old.norm, item.norm)) fields.push('norm');
       if (!same(old.marks, item.marks)) fields.push('marks');
       if (!same(old.segment, item.segment)) fields.push('segment');
+      if (!same(old.unassigned, item.unassigned)) fields.push('unassigned');
       if (!same(old.joinNext, item.joinNext)) fields.push('joinNext');
       if (!same(old.source, item.source)) fields.push('source');
       if (fields.length) {

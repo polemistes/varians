@@ -358,6 +358,8 @@ class TokenBuilder {
   lostUnknown = false;
   /** The language in force at the word's first letter. */
   lang: string | undefined;
+  /** The word is unassigned, by what was in force at its first letter. */
+  unassigned = false;
   /** The language a `<foreign>` inside the `<w>` gives the whole word. */
   wordLang: string | undefined;
 
@@ -408,6 +410,10 @@ function sameAttrs(a: Attrs | undefined, b: Attrs | undefined): boolean {
 
 function sameUnits(a: AddressPart[], b: AddressPart[]): boolean {
   return a.length === b.length && a.every((p, i) => p.unit === b[i]?.unit);
+}
+
+function sameParts(a: AddressPart[], b: AddressPart[]): boolean {
+  return sameUnits(a, b) && a.every((p, i) => p.n === b[i]?.n);
 }
 
 function isPrefixOf(a: AddressPart[], b: AddressPart[]): boolean {
@@ -471,6 +477,12 @@ class Importer {
   private lastLostGap: Obj | null = null;
   /** The `xml:lang` in force: that of the nearest element around that declares one, the document's at the bottom. */
   private readonly langs: (string | undefined)[] = [];
+  /** The words read are unassigned: after a milestone of the unit `unnumbered`, or in the name of a speaker. */
+  private unnumbered = false;
+  /** The address in force, by the last start met; null where the text is of none. */
+  private inForce: AddressPart[] | null = null;
+  /** Text not yet assigned begins after a segment: with the next word or object. */
+  private unassignedFrom = false;
 
   constructor(
     private readonly ids: () => string,
@@ -495,7 +507,10 @@ class Importer {
   /** Letters of the word being read; the first of them fixes the language it is in. */
   private letters(...chars: string[]): void {
     if (chars.length === 0) return;
-    if (this.builder.chars.length === 0) this.builder.lang = this.lang;
+    if (this.builder.chars.length === 0) {
+      this.builder.lang = this.lang;
+      this.builder.unassigned = this.unnumbered;
+    }
     this.builder.chars.push(...chars);
   }
 
@@ -513,6 +528,7 @@ class Importer {
     let word: Token | undefined;
     for (const item of this.items) {
       if (item.kind !== 'token') continue;
+      if (word && !word.unassigned) delete item.unassigned;
       if (word) {
         if (word.lang === undefined) delete item.lang;
         else item.lang = word.lang;
@@ -643,7 +659,7 @@ class Importer {
     if (part) {
       this.milestones.clear();
       this.divParts.push(part);
-      this.addPending([...this.divParts]);
+      this.begin([...this.divParts]);
     }
     this.walk(element.children);
     if (part) this.divParts.pop();
@@ -652,7 +668,7 @@ class Importer {
   private line(element: XmlElement): void {
     this.lineBreak();
     const n = attr(element, 'n');
-    if (n !== undefined) this.addPending([...this.divParts, { unit: 'line', n }]);
+    if (n !== undefined) this.begin([...this.divParts, { unit: 'line', n }]);
     this.walk(element.children);
   }
 
@@ -696,6 +712,8 @@ class Importer {
 
   /** A milestone's n is remembered per unit; units met after it in the document are reset, as lower levels of a hierarchy. */
   private milestone(element: XmlElement): void {
+    if (attr(element, 'unit') === 'unnumbered')
+      return this.leaveNumbering(attr(element, 'type') === 'unassigned');
     const n = attr(element, 'n');
     if (n === undefined) {
       // Without a number it divides nothing: a sign on the carrier (a paragraphos, a rule, a coronis).
@@ -718,13 +736,40 @@ class Importer {
     // joined to the next, which the start is given to.
     if (attr(element, 'break') === 'no' && this.wordDepth === 0) {
       this.flush(true);
-      this.addPending(start);
+      this.begin(start);
       return;
     }
     // After a word that is closed but not yet made a token the start is the next token's: it would else
     // be given to the word, which is made when the next one begins.
-    if (this.afterWord && this.builder.length > 0) this.deferred.push(start);
+    this.begin(start, this.afterWord && this.builder.length > 0);
+  }
+
+  /**
+   * A numbered part begins, or goes on after unnumbered words: where these
+   * stood in it, naming it again begins nothing.
+   */
+  private begin(start: AddressPart[], deferred = false): void {
+    const goesOn = this.unnumbered && this.inForce !== null && sameParts(this.inForce, start);
+    this.unnumbered = false;
+    if (goesOn) return;
+    this.inForce = start;
+    this.unassignedFrom = false;
+    if (deferred) this.deferred.push(start);
     else this.addPending(start);
+  }
+
+  /**
+   * TEI's milestone of the unit `unnumbered`: what follows is in the text and
+   * not in its numbering. Its words are unassigned; typed `unassigned`, as
+   * Varians writes it, it says that no segment has been given them yet.
+   */
+  private leaveNumbering(notYet: boolean): void {
+    if (this.wordDepth === 0) this.flush(false);
+    this.unnumbered = !notYet;
+    if (!notYet || this.inForce === null) return;
+    this.inForce = null;
+    this.pending = [];
+    this.unassignedFrom = true;
   }
 
   private word(element: XmlElement): void {
@@ -974,6 +1019,15 @@ class Importer {
     const labelled = element.name === 'label' ? attr(element, 'type') : undefined;
     const kind = labelled !== undefined && LABELLED_PARATEXT.has(labelled) ? labelled : undefined;
     if (!INLINE_PARATEXT.has(kind ?? element.name)) this.lineBreak();
+    // In the transcript of a witness the name of a speaker is what the witness has there: words, and unassigned.
+    if (!this.keep && (kind ?? element.name) === 'speaker') {
+      const before = this.unnumbered;
+      this.unnumbered = true;
+      this.walk(element.children);
+      this.flush(false);
+      this.unnumbered = before;
+      return;
+    }
     const attrs: Attrs = { type: kind ?? element.name };
     for (const [key, value] of Object.entries(element.attrs)) {
       if (key === 'id' || (kind !== undefined && key === 'type')) continue;
@@ -993,6 +1047,8 @@ class Importer {
 
   private makeObject(type: ObjectType, attrs: Attrs | undefined, text?: string): Obj {
     const obj: Obj = { kind: 'object', id: this.ids(), type };
+    if (type === 'gap' && (this.builder.length > 0 ? this.builder.unassigned : this.unnumbered))
+      obj.unassigned = true;
     if (attrs && Object.keys(attrs).length > 0) obj.attrs = attrs;
     if (text !== undefined && text !== '') obj.text = text;
     return obj;
@@ -1127,6 +1183,7 @@ class Importer {
         token.unchecked = true;
     }
     if (join) token.joinNext = true;
+    if (builder.unassigned) token.unassigned = true;
     this.push(token);
     for (const obj of afterObjects) this.push(obj);
     for (const obj of builder.after) this.push(obj);
@@ -1175,6 +1232,8 @@ class Importer {
   private push(item: Item): void {
     this.items.push(item);
     if (item.kind === 'break') return;
+    if (this.unassignedFrom) item.segment = { segmentId: null };
+    this.unassignedFrom = false;
     const index = this.items.length - 1;
     for (const parts of this.pending) this.segmentStarts.push({ itemIndex: index, parts });
     this.pending = [];
@@ -1451,8 +1510,11 @@ function startingText(read: TeiImport): TeiImport {
   const items: Item[] = [];
   /** Where each item of the reading now stands; -1 for one left behind. */
   const now: number[] = [];
+  /** Text not yet assigned began with an item left behind or begins with this one. */
+  let unassignedFrom = false;
   for (const item of read.stream.items) {
     now.push(-1);
+    if (item.kind !== 'break' && item.segment?.segmentId === null) unassignedFrom = true;
     if (item.kind === 'object') continue;
     if (item.kind === 'break') {
       if (item.type === 'page' || item.type === 'column') continue;
@@ -1482,6 +1544,10 @@ function startingText(read: TeiImport): TeiImport {
       form: word,
     };
     if (item.joinNext) token.joinNext = true;
+    // Which words are in no segment is of the numbering.
+    if (item.unassigned) token.unassigned = true;
+    if (unassignedFrom) token.segment = { segmentId: null };
+    unassignedFrom = false;
     now[now.length - 1] = items.length;
     items.push(token);
   }
@@ -1524,7 +1590,8 @@ export function detectStructure(xml: string): DetectedStructure {
     } else if (element.name === 'lb') {
       if (n !== undefined) count('lb', n);
     } else if (element.name === 'milestone') {
-      if (n !== undefined) count(attr(element, 'unit') ?? 'milestone', n);
+      if (n !== undefined && attr(element, 'unit') !== 'unnumbered')
+        count(attr(element, 'unit') ?? 'milestone', n);
     } else if (element.name === 'pb') {
       found.pageBreaks++;
     } else if (element.name === 'w') {

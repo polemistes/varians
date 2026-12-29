@@ -9,11 +9,20 @@ import {
   randomStream,
   runProperty,
   shrinkList,
+  withUnassigned,
   assume,
   type Property,
   type Rng,
 } from '../testing/random.ts';
-import { isBreak, type Id, type Item, type Stream, type Token } from './items.ts';
+import {
+  isBreak,
+  isUnassigned,
+  type Id,
+  type Item,
+  type SegmentStart,
+  type Stream,
+  type Token,
+} from './items.ts';
 import {
   conformPages,
   insertIntoPage,
@@ -62,7 +71,8 @@ function members(stream: Stream): Record<string, string | null> {
 function membersByAt(stream: Stream): Record<string, string | null> {
   const out: Record<string, string | null> = {};
   stream.items.forEach((item, i) => {
-    if (!isBreak(item)) out[item.id] = segmentAt(stream, i)?.segmentId ?? null;
+    if (!isBreak(item))
+      out[item.id] = isUnassigned(item) ? null : (segmentAt(stream, i)?.segmentId ?? null);
   });
   return out;
 }
@@ -160,42 +170,85 @@ function* shrinkMove(c: MoveCase): Generator<MoveCase> {
   }
 }
 
+/** Where each segment begins: the first item of its own after its start, whichever unassigned word carries it. */
+function beginnings(stream: Stream): [Id, SegmentStart][] {
+  const out: [Id, SegmentStart][] = [];
+  let carried: SegmentStart | undefined;
+  for (const item of stream.items) {
+    if (isBreak(item)) continue;
+    if (item.segment) carried = item.segment;
+    if (isUnassigned(item) || !carried) continue;
+    out.push([item.id, carried]);
+    carried = undefined;
+  }
+  return out;
+}
+
 describe('moveRun (random)', () => {
   const generate = generateMove;
+  const keepsSegments: Property<MoveCase> = {
+    generate,
+    show: showMove,
+    shrink: shrinkMove,
+    check({ stream, ids, after }) {
+      const ops = moveRun(stream, ids, after);
+      const before = clone(stream);
+      const applied = applyOps(stream, ops);
+      expect(stream).toStrictEqual(before);
+      expect(sorted(idsIn(applied.stream))).toStrictEqual(sorted(idsIn(stream)));
+      expect(members(applied.stream)).toStrictEqual(members(stream));
+      expect(membersByAt(applied.stream)).toStrictEqual(membersByAt(stream));
+      // The run stands after the item it was moved after, in its order.
+      const at = applied.stream.items.findIndex((i) => i.id === ids[0]);
+      expect(applied.stream.items.slice(at, at + ids.length).map((i) => i.id)).toStrictEqual(ids);
+      const previous = at === 0 ? null : applied.stream.items[at - 1]!.id;
+      const wasPrevious = (() => {
+        const k = stream.items.findIndex((i) => i.id === ids[0]);
+        return k === 0 ? null : stream.items[k - 1]!.id;
+      })();
+      if (wasPrevious !== after) expect(previous).toBe(after);
+      // Only starts of segments changed: every field of every item is as it was.
+      const strip = (s: Stream) =>
+        s.items.map((item) => {
+          const { segment: _segment, ...rest } = item as Item & { segment?: unknown };
+          return rest;
+        });
+      expect([...strip(applied.stream)].sort((a, b) => a.id.localeCompare(b.id))).toStrictEqual(
+        [...strip(stream)].sort((a, b) => a.id.localeCompare(b.id)),
+      );
+      // The reverse undoes the whole.
+      expect(applyOps(applied.stream, clone(applied.reverse)).stream).toStrictEqual(before);
+    },
+  };
 
   it('loses and duplicates no item, keeps the segment of every token and object, and its operations apply cleanly', () => {
-    runProperty('moveRun: items kept, segment of every word kept', {
-      generate,
-      show: showMove,
-      shrink: shrinkMove,
-      check({ stream, ids, after }) {
-        const ops = moveRun(stream, ids, after);
-        const before = clone(stream);
-        const applied = applyOps(stream, ops);
-        expect(stream).toStrictEqual(before);
-        expect(sorted(idsIn(applied.stream))).toStrictEqual(sorted(idsIn(stream)));
-        expect(members(applied.stream)).toStrictEqual(members(stream));
-        expect(membersByAt(applied.stream)).toStrictEqual(membersByAt(stream));
-        // The run stands after the item it was moved after, in its order.
-        const at = applied.stream.items.findIndex((i) => i.id === ids[0]);
-        expect(applied.stream.items.slice(at, at + ids.length).map((i) => i.id)).toStrictEqual(ids);
-        const previous = at === 0 ? null : applied.stream.items[at - 1]!.id;
-        const wasPrevious = (() => {
-          const k = stream.items.findIndex((i) => i.id === ids[0]);
-          return k === 0 ? null : stream.items[k - 1]!.id;
-        })();
-        if (wasPrevious !== after) expect(previous).toBe(after);
-        // Only starts of segments changed: every field of every item is as it was.
-        const strip = (s: Stream) =>
-          s.items.map((item) => {
-            const { segment: _segment, ...rest } = item as Item & { segment?: unknown };
-            return rest;
-          });
-        expect([...strip(applied.stream)].sort((a, b) => a.id.localeCompare(b.id))).toStrictEqual(
-          [...strip(stream)].sort((a, b) => a.id.localeCompare(b.id)),
+    runProperty('moveRun: items kept, segment of every word kept', keepsSegments);
+  });
+
+  it('does so where some words are unassigned', () => {
+    runProperty('moveRun: items and segments kept among unassigned words', {
+      ...keepsSegments,
+      generate(rng, size) {
+        const c = generateMove(rng, size);
+        return { ...c, stream: withUnassigned(rng, c.stream) };
+      },
+    });
+  });
+
+  it('changes no beginning of a segment when only unassigned words move', () => {
+    runProperty('moveRun: unassigned words moved', {
+      ...keepsSegments,
+      generate(rng, size) {
+        const c = generateMove(rng, size);
+        const items = withUnassigned(rng, c.stream).items.map((item) =>
+          c.ids.includes(item.id) && !isBreak(item) ? { ...item, unassigned: true } : item,
         );
-        // The reverse undoes the whole.
-        expect(applyOps(applied.stream, clone(applied.reverse)).stream).toStrictEqual(before);
+        return { ...c, stream: { items } };
+      },
+      check({ stream, ids, after }) {
+        const applied = applyOps(stream, moveRun(stream, ids, after));
+        expect(beginnings(applied.stream)).toStrictEqual(beginnings(stream));
+        expect(applyOps(applied.stream, clone(applied.reverse)).stream).toStrictEqual(stream);
       },
     });
   });

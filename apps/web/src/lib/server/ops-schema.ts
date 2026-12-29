@@ -48,6 +48,7 @@ const token = z
     joinNext: z.boolean().optional(),
     sep: z.enum(['space', 'none', 'interpunct', 'other']).optional(),
     segment: segment.optional(),
+    unassigned: z.boolean().optional(),
     marks: z.array(mark).max(32).optional(),
     source: source.optional(),
   })
@@ -73,6 +74,7 @@ const obj = z
     attrs: attrs.optional(),
     text: z.string().max(20000).optional(),
     segment: segment.optional(),
+    unassigned: z.boolean().optional(),
   })
   .strict();
 
@@ -87,6 +89,7 @@ const settable: Record<string, z.ZodType> = {
   joinNext: z.boolean(),
   sep: z.enum(['space', 'none', 'interpunct', 'other']),
   segment,
+  unassigned: z.boolean(),
   marks: z.array(mark).max(32),
   source,
   type: z.string().max(32),

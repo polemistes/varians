@@ -6,7 +6,16 @@
  */
 
 import { rotatedCorners, type ZoneGeometry } from '../image/zones.ts';
-import type { Break, Item, Mark, Obj, Stream, Token } from '../stream/items.ts';
+import {
+  isUnassigned,
+  type Break,
+  type Id,
+  type Item,
+  type Mark,
+  type Obj,
+  type Stream,
+  type Token,
+} from '../stream/items.ts';
 import { variantGroup, variantMark } from '../stream/words.ts';
 import { languagesOf, ownLanguage } from '../stream/languages.ts';
 import {
@@ -70,7 +79,11 @@ export interface TranscriptionExport {
   witness?: ExportWitness;
   pages?: ExportPage[];
   zones?: ExportZone[];
-  /** Labels per segment id, written as `<milestone unit="segment" n="LABEL"/>`; starts of unlabelled segments are left out. */
+  /**
+   * Labels per segment id, written as `<milestone unit="segment" n="LABEL"/>`; starts of unlabelled segments
+   * are left out. Unassigned words stand after `<milestone unit="unnumbered"/>`, and the milestone of their
+   * segment is written again before the word it goes on with.
+   */
   segmentLabels?: Record<string, string>;
   /** Write every token as `<w xml:id>` (with `facs` to its zones) instead of space-separated text. */
   words?: boolean;
@@ -192,7 +205,7 @@ const SEG_KINDS = new Set(['crux', 'note']);
 /**
  * A complete TEI P5 document for a transcription. Breaks are `<lb/>`, `<cb/>`
  * and `<pb/>` (with `break="no"` after a token joined to the next), segment
- * starts are milestones, marks are their elements, objects their elements.
+ * starts and unassigned words are told by milestones, marks are their elements, objects their elements.
  */
 export function exportTranscriptionTei(input: TranscriptionExport): string {
   const languages = languagesOf(input.stream.items);
@@ -436,6 +449,48 @@ function body(input: TranscriptionExport, textLang: string | undefined): string 
   let separator = '';
   /** The last word written joins the next: a token that follows is a further part of it. */
   let open = false;
+  /** What the milestones written so far say of the text that comes: in a segment, unnumbered, or not assigned. */
+  let stated: 'segment' | 'unnumbered' | 'unassigned' = 'unassigned';
+  /** The segment in force (null: none), and whether it begins here and is not yet written. */
+  let inForce: Id | null = null;
+  let begins = false;
+  /** Whether a segment that begins with an unassigned word goes on with a word or object of its own. */
+  const goesOn = (from: number): boolean => {
+    for (const item of items.slice(from + 1)) {
+      if (item.kind === 'break') continue;
+      if (item.segment) return false;
+      if (!isUnassigned(item)) return true;
+    }
+    return false;
+  };
+  const milestones = (item: Token | Obj, index: number): string => {
+    if (item.segment) {
+      inForce = item.segment.segmentId;
+      begins = true;
+    }
+    const label = inForce === null ? undefined : labels[inForce];
+    const unnumbered = isUnassigned(item);
+    let written = '';
+    if (unnumbered ? begins && !goesOn(index) : begins || stated === 'unnumbered') {
+      // An object that is not lost text says nothing of where it belongs: it ends no unnumbered words.
+      if (!begins && item.kind === 'object' && item.type !== 'gap') return '';
+      if (label !== undefined) {
+        // A segment that begins inside a word does not end the word: `break="no"`, as on a line break there.
+        const inWord = open && item.kind === 'token' ? ' break="no"' : '';
+        written = `<milestone unit="segment" n="${escapeAttr(label)}"${inWord}/>`;
+        stated = 'segment';
+      } else if (stated === 'unnumbered' || (inForce === null && stated === 'segment')) {
+        written = '<milestone unit="unnumbered" type="unassigned"/>';
+        stated = 'unassigned';
+      }
+      begins = false;
+    }
+    if (unnumbered && stated !== 'unnumbered') {
+      written += '<milestone unit="unnumbered"/>';
+      stated = 'unnumbered';
+    }
+    return written;
+  };
   items.forEach((item, index) => {
     if (item.kind === 'break') {
       if (item.type === 'paragraph') {
@@ -448,12 +503,9 @@ function body(input: TranscriptionExport, textLang: string | undefined): string 
       separator = '';
       return;
     }
-    const segmentId = item.segment?.segmentId;
-    const label = segmentId === null || segmentId === undefined ? undefined : labels[segmentId];
-    if (label !== undefined) {
-      // A segment that begins inside a word does not end the word: `break="no"`, as on a line break there.
-      const inWord = open && item.kind === 'token' ? ' break="no"' : '';
-      out += `${separator}<milestone unit="segment" n="${escapeAttr(label)}"${inWord}/>`;
+    const milestone = milestones(item, index);
+    if (milestone !== '') {
+      out += separator + milestone;
       separator = '';
     }
     if (item.kind === 'token') {

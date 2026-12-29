@@ -12,7 +12,9 @@
  * preceded it. Moving text changes what precedes what, so every move here is
  * followed by a repair of segment starts that keeps the segment of every
  * word as it was. The repair is one function, `repairSegmentStarts`, which
- * compares the stream before with the stream after.
+ * compares the stream before with the stream after. An unassigned word
+ * belongs to no segment wherever it goes, and moving one changes no start but
+ * the one it may carry for the word after it.
  */
 
 import { newId } from '../ids.ts';
@@ -20,18 +22,22 @@ import {
   isBreak,
   isObj,
   isToken,
+  isUnassigned,
   StreamError,
   type Break,
   type Id,
   type Item,
+  type Obj,
+  type SegmentStart,
   type Stream,
+  type Token,
 } from './items.ts';
 import { applyOp, applyOps, type Op } from './ops.ts';
 import { segmentRuns, segmentStartOf } from './words.ts';
 
-/** Tokens and objects: the items that belong to segments. Breaks do not. */
-function isContent(item: Item | undefined): boolean {
-  return isToken(item) || isObj(item);
+/** Tokens and objects: the items that belong to segments. Breaks do not, nor do unassigned words. */
+function isContent(item: Item | undefined): item is Token | Obj {
+  return (isToken(item) || isObj(item)) && !isUnassigned(item);
 }
 
 function isPageBreakItem(item: Item | undefined): item is Break {
@@ -100,6 +106,37 @@ function predecessors(stream: Stream): Map<Id, Id | null> {
   return out;
 }
 
+/**
+ * The segment starts of a stream as its content has them: for each token or
+ * object that belongs to segments, the start it carries, or else the one that
+ * the last unassigned word directly before it carries for it (`carrier`).
+ * `next` gives for every unassigned item with a start the content after it,
+ * null at the end of the text.
+ */
+function contentStarts(stream: Stream): {
+  starts: Map<Id, { start: SegmentStart; carrier?: Id }>;
+  next: Map<Id, Id | null>;
+} {
+  const starts = new Map<Id, { start: SegmentStart; carrier?: Id }>();
+  const next = new Map<Id, Id | null>();
+  let waiting: { id: Id; start: SegmentStart }[] = [];
+  for (const item of stream.items) {
+    const start = segmentStartOf(item);
+    if (isUnassigned(item)) {
+      if (start) waiting.push({ id: item.id, start });
+      continue;
+    }
+    if (!isContent(item)) continue;
+    const carrier = waiting.at(-1);
+    if (start) starts.set(item.id, { start });
+    else if (carrier) starts.set(item.id, { start: carrier.start, carrier: carrier.id });
+    for (const { id } of waiting) next.set(id, item.id);
+    waiting = [];
+  }
+  for (const { id } of waiting) next.set(id, null);
+  return { starts, next };
+}
+
 function sameStart(a: unknown, b: unknown): boolean {
   return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 }
@@ -114,8 +151,12 @@ function sameStart(a: unknown, b: unknown): boolean {
  * for the segments the move concerns only their part numbers may change. For
  * each concerned segment, its runs after the move are its maximal stretches
  * (a kept start also begins one); one stretch carries no part, several are
- * numbered in the content order their first items had before. An unassigned
- * stretch that follows assigned text begins with `{ segmentId: null }`.
+ * numbered in the content order their first items had before. A stretch of
+ * no segment that follows assigned text begins with `{ segmentId: null }`.
+ *
+ * A start that an unassigned word carries for the word after it is that word's:
+ * it stays where it is while the two stand together, and goes to the word when
+ * they are parted.
  */
 export function repairSegmentStarts(before: Stream, after: Stream): Op[] {
   return repairSegmentStartsFrom([before], after);
@@ -132,6 +173,8 @@ export function repairSegmentStartsFrom(references: Stream[], after: Stream): Op
   const memberOf = new Map<Id, Id | null>();
   const rank = new Map<Id, number>();
   const previousBefore = new Map<Id, Id | null>();
+  const startBefore = new Map<Id, { start: SegmentStart; carrier?: Id }>();
+  const carriedBefore = new Map<Id, Id | null>();
   let offset = 0;
   for (const reference of references) {
     const found = membership(reference);
@@ -143,16 +186,37 @@ export function repairSegmentStartsFrom(references: Stream[], after: Stream): Op
     }
     offset += most;
     for (const [id, previous] of predecessors(reference)) previousBefore.set(id, previous);
+    const { starts, next } = contentStarts(reference);
+    for (const [id, start] of starts) startBefore.set(id, start);
+    for (const [id, following] of next) carriedBefore.set(id, following);
   }
+  // An unassigned word parted from the word it carried a start for carries it no longer: the word has it.
+  const ops: Op[] = [];
+  const carried = contentStarts(after);
+  const parted = new Set<Id>();
+  for (const [id, following] of carried.next)
+    if (carriedBefore.get(id) !== following) parted.add(id);
+  for (const [id, { start, carrier }] of startBefore) {
+    if (carrier === undefined || carried.starts.get(id)?.carrier === carrier) continue;
+    parted.add(carrier);
+    ops.push({ t: 'set', id, fields: { segment: start } });
+  }
+  for (const id of parted) ops.push({ t: 'set', id, fields: { segment: null } });
+  if (ops.length > 0) after = applyOps(after, ops).stream;
+  const startsAfter = contentStarts(after).starts;
   const previousAfter = predecessors(after);
   const touched = new Set<Id>();
   for (const [id, previous] of previousAfter) {
     if (!previousBefore.has(id)) {
       throw new StreamError(`item ${id} is not in the stream before the move`, 'invalid', [id]);
     }
-    if (previousBefore.get(id) !== previous) touched.add(id);
+    if (
+      previousBefore.get(id) !== previous ||
+      !sameStart(startBefore.get(id)?.start, startsAfter.get(id)?.start)
+    )
+      touched.add(id);
   }
-  if (touched.size === 0) return [];
+  if (touched.size === 0) return ops;
   const concerned = new Set<Id | null>();
   for (const id of touched) concerned.add(memberOf.get(id) ?? null);
 
@@ -160,20 +224,25 @@ export function repairSegmentStartsFrom(references: Stream[], after: Stream): Op
   interface Stretch {
     segmentId: Id | null;
     first: Item;
+    /** A start stands before it, of its own segment or another: it needs one of its own. */
     hasPredecessor: boolean;
   }
   const stretches: Stretch[] = [];
   const firsts = new Set<Id>();
   let current: Stretch | null = null;
+  // Unassigned words before the item that begin a segment: the item does not go on with the one before them.
+  let interrupted = false;
   for (const item of after.items) {
+    if (isUnassigned(item) && segmentStartOf(item)) interrupted = true;
     if (!isContent(item)) continue;
     const seg = memberOf.get(item.id) ?? null;
-    const keptStart = !touched.has(item.id) && segmentStartOf(item) !== undefined;
-    if (!current || current.segmentId !== seg || keptStart) {
-      current = { segmentId: seg, first: item, hasPredecessor: current !== null };
+    const keptStart = !touched.has(item.id) && startsAfter.has(item.id);
+    if (!current || current.segmentId !== seg || keptStart || interrupted) {
+      current = { segmentId: seg, first: item, hasPredecessor: current !== null || interrupted };
       stretches.push(current);
       firsts.add(item.id);
     }
+    interrupted = false;
   }
 
   // Part numbers of the concerned segments.
@@ -196,12 +265,11 @@ export function repairSegmentStartsFrom(references: Stream[], after: Stream): Op
     ordered.forEach((stretch, k) => partOf.set(stretch.first.id, k + 1));
   }
 
-  const ops: Op[] = [];
   const stretchOf = new Map(stretches.map((s) => [s.first.id, s] as const));
   for (const item of after.items) {
     if (!isContent(item)) continue;
-    const existing = segmentStartOf(item);
-    let wanted: unknown = existing;
+    const { start: existing, carrier } = startsAfter.get(item.id) ?? {};
+    let wanted: SegmentStart | undefined = existing;
     const stretch = stretchOf.get(item.id);
     if (stretch) {
       if (stretch.segmentId !== null && concerned.has(stretch.segmentId)) {
@@ -217,8 +285,14 @@ export function repairSegmentStartsFrom(references: Stream[], after: Stream): Op
     } else if (touched.has(item.id)) {
       wanted = undefined;
     }
-    if (!sameStart(existing, wanted))
-      ops.push({ t: 'set', id: item.id, fields: { segment: wanted ?? null } });
+    if (sameStart(existing, wanted)) continue;
+    // The word before that carries the start keeps it where only the part number is another.
+    const at =
+      carrier !== undefined && wanted?.segmentId === existing?.segmentId ? carrier : item.id;
+    if (carrier !== undefined && at !== carrier)
+      ops.push({ t: 'set', id: carrier, fields: { segment: null } });
+    if (at === carrier || wanted !== undefined || segmentStartOf(item) !== undefined)
+      ops.push({ t: 'set', id: at, fields: { segment: wanted ?? null } });
   }
   return ops;
 }

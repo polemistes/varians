@@ -72,6 +72,14 @@ export interface Token {
   sep?: Separator;
   /** This token begins a run of a segment. */
   segment?: SegmentStart;
+  /**
+   * The word belongs to no segment, although it stands within one, which runs
+   * on past it: the name of a speaker, a gloss, a title that the witness has
+   * beside the text. It is on the carrier and is not part of the text, so it is
+   * neither collated nor copied into an edition. The parts of a divided word
+   * have it alike. In a transcription only.
+   */
+  unassigned?: boolean;
   marks?: Mark[];
   /** Edition tokens only. */
   source?: TokenSource;
@@ -113,6 +121,8 @@ export interface Obj {
   text?: string;
   /** This object begins a run of a segment, like a token. */
   segment?: SegmentStart;
+  /** A gap in unassigned words (`Token.unassigned`): nothing of the text is lost there. */
+  unassigned?: boolean;
 }
 
 export type Item = Token | Break | Obj;
@@ -144,6 +154,11 @@ export function isBreak(item: Item | undefined): item is Break {
 
 export function isObj(item: Item | undefined): item is Obj {
   return item?.kind === 'object';
+}
+
+/** Whether an item belongs to no segment wherever it stands: a part of an unassigned word, or a gap in such words. */
+export function isUnassigned(item: Item | undefined): boolean {
+  return item !== undefined && item.kind !== 'break' && item.unassigned === true;
 }
 
 /** The read form of a token: the override where there is one, else the written form. */

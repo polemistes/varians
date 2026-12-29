@@ -80,6 +80,7 @@
 import {
   StreamError,
   isToken,
+  isUnassigned,
   type Id,
   type Item,
   type SegmentStart,
@@ -490,13 +491,14 @@ function missingAnchors(content: Stream, changesets: HistoryEntry[]): Id[] {
   return missing;
 }
 
-/** The segment every token and object of a stream belongs to; null for the unassigned. */
+/** The segment every token and object of a stream belongs to; null for the unassigned, wherever they stand. */
 function membership(stream: Stream): Map<Id, Id | null> {
   const out = new Map<Id, Id | null>();
   for (const run of segmentRuns(stream)) {
     for (let i = run.from; i < run.to; i++) {
       const item = stream.items[i]!;
-      if (item.kind !== 'break') out.set(item.id, run.segmentId);
+      if (item.kind === 'break') continue;
+      out.set(item.id, isUnassigned(item) ? null : run.segmentId);
     }
   }
   return out;

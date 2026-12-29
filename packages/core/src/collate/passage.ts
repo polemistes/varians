@@ -12,7 +12,7 @@
  * `collatePassages` takes them all at once, from the streams themselves.
  */
 
-import type { Id, Stream } from '../stream/items.ts';
+import { isUnassigned, type Id, type Stream } from '../stream/items.ts';
 import {
   runUnits,
   runsBySegment,
@@ -609,8 +609,10 @@ export function collatePassages(
   const printed = new Set(order);
   const hasWords = (text: StreamText, runs: SegmentRun[]) =>
     runs.some((run) => {
-      for (let i = run.from; i < run.to; i++)
-        if (text.stream.items[i]!.kind === 'token') return true;
+      for (let i = run.from; i < run.to; i++) {
+        const item = text.stream.items[i]!;
+        if (item.kind === 'token' && !isUnassigned(item)) return true;
+      }
       return false;
     });
 

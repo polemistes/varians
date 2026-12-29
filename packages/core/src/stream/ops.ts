@@ -265,6 +265,7 @@ function split(stream: Stream, id: Id, at: number, newId: Id, joinHalves: boolea
   };
   // The parts of a word have one language.
   if (token.lang !== undefined) second.lang = token.lang;
+  if (token.unassigned) second.unassigned = true;
   if (token.joinNext) second.joinNext = true;
   if (leftMarks) first.marks = leftMarks;
   else delete first.marks;
@@ -304,6 +305,8 @@ function join(stream: Stream, id: Id): Applied {
   const joined: Token = { ...first, form: first.form + second.form };
   delete joined.joinNext;
   if (second.joinNext) joined.joinNext = true;
+  // Letters of the text are not left out with an unassigned word they are joined to.
+  if (!second.unassigned) delete joined.unassigned;
   if (marks.length) joined.marks = marks;
   else delete joined.marks;
   if (first.norm !== undefined || second.norm !== undefined) {

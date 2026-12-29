@@ -81,6 +81,7 @@ export const historyStrings = {
     joinNext: 'Word division changed',
     source: 'Source changed',
   } as Record<string, string>,
+  unassigned: (now: boolean) => (now ? 'Unassigned' : 'Assigned to its segment again'),
   compareWith: 'Changes since',
   compareBeginning: 'The beginning',
   compareSession: (name: string, time: string) => `${name}, ${time}`,

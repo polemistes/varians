@@ -7,7 +7,7 @@
    * In the run of a prose paragraph the label of a segment stands before the
    * word it begins at.
    */
-  import type { Id } from '@varians/core';
+  import { isUnassigned, type Id } from '@varians/core';
   import type { Cell } from '$lib/history/types';
   import { cellText, spaceAfter } from '$lib/history/placement';
   import { historyStrings as t } from '$lib/strings/history';
@@ -37,6 +37,7 @@
     for (const field of cell.fields) {
       if (field === 'form' && cell.was) parts.push(t.was(cell.was.form));
       else if (field === 'norm' && cell.was) parts.push(t.wasRead(cell.was.norm ?? cell.was.form));
+      else if (field === 'unassigned') parts.push(t.unassigned(isUnassigned(cell.item)));
       else if (t.fieldChanged[field]) parts.push(t.fieldChanged[field]!);
     }
     parts.push(t.changedBy(who(cell)));
