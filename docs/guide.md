@@ -218,6 +218,12 @@ A **gap** says that the transcript has no text where the witness has some. **Ins
 
 Both mean that the witness is not there at that stretch when the transcript is collated: no variant says anything of the witness over the words the gap covers, and a gap alone makes no variant (see _Who is there_ under Diplomatic and normalized). So mark a gap where the text breaks off or is lost, and let the text run on without one where the scribe simply has no such words.
 
+### Notes, signs and other things that are no words
+
+**Insert**, **Note…** asks for your own remark on a place and puts it at the caret: doubtful letters, an erasure, another ink, "λυ in the margin". It shows as _note_ in the text, and pointing at it reads it. A note takes no part in the comparison, and is published with the transcript and written in its TEI.
+
+A click on anything in the text that is not a word opens it: a note with its text, a gap or a space with how many letters or lines it is, a drawing with a description, a sign that came in with a papyrus, such as a dicolon or a paragraphos, with its name. Change what it says and **Save**, or take it out of the text with **Remove**. Speakers, headings and notes in the edition editor open the same way.
+
 ### Segments
 
 The gutter at the left shows where segments begin: the work's labels, such as 1.5. Click a line's gutter, press Ctrl+Shift+L, or choose **Segment…** in the toolbar under a selection, to set the label of the segment that begins there; the next label is proposed. The window asks for the label and the **Work**, which lists every work of the registry by title and author: first the works the transcript's text is already assigned to, in the order they come in the text, with any you chose earlier in this visit, then the others. The work of the segment before is proposed, else the one you chose last; in a transcript with nothing assigned yet no work is proposed. **Set** needs a label and a work. Select several lines and choose **Segment…** to give each of them a segment at once: the label you give is the first line's, the others count on from it, and the window says which labels the lines will have. A segment can begin in the middle of a line, and a text can leave the work for a while: **Unassigned from Here**. When its first word is deleted, a segment begins with the next, and what is put in directly before its first word is in it. **Number Lines from Here…** labels every following line of the page at once, as verse needs, and has the same **Work** field.
@@ -358,7 +364,7 @@ With words selected, the small toolbar under the selection offers:
 - **Line ↑** and **Line ↓**, which move whole lines, for an edition that prints its segments in another order than a witness has them. The band lists the order of segments as a variant (see _Adopting readings_), and the reader marks segments in another order, with a bracket in the margin in verse and on their labels in prose (see _The reader_).
 - **Conjecture…** and **Note…**.
 
-**Insert** at the top right of the text puts things that are not words at the caret: a speaker, a heading, a stage direction, a marginal note or a lacuna mark. A note is free text on a segment or on some of its words, with references if you want them; readers find a note on words in the window of their variant and a note on a segment in the list of variants.
+**Insert** at the top right of the text puts things that are not words at the caret: a speaker, a heading, a stage direction, a marginal note or a lacuna mark. A note is free text on a segment or on some of its words, with references if you want them; readers find a note on words in the window of their variant and a note on a segment in the list of variants. A click on something that was put in opens it, to change what it says or to remove it.
 
 ### Publishing
 

@@ -28,7 +28,7 @@ export const markLabels: Record<string, string> = {
 export const objectLabels: Record<string, string> = {
   gap: 'gap',
   figure: 'figure',
-  mark: 'mark',
+  mark: 'sign',
   note: 'note',
   lacuna: 'lacuna',
   paratext: 'paratext',

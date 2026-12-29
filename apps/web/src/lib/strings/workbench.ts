@@ -141,7 +141,8 @@ export const workbench = {
     space: 'Space',
     spaceHint: 'Left blank by the scribe',
     figure: 'Figure',
-    note: 'Note',
+    note: 'Note…',
+    noteHint: 'Your own remark on the place',
     noCaret: 'Click in the text to choose where.',
   },
 
@@ -227,7 +228,6 @@ export const workbench = {
         ? `${what} ${are} unassigned.`
         : `${what} ${are} assigned to ${word !== null || n === 1 ? 'its' : 'their'} segment again.`;
     },
-  },
     /** Said after it, where one word was changed and others are written as it is. */
     alike: (n: number) =>
       n === 1 ? '1 more word is written alike.' : `${n} more words are written alike.`,
@@ -247,6 +247,7 @@ export const workbench = {
     cancel: 'Cancel',
     run: (n: number, unassign: boolean) =>
       `${unassign ? 'Unassign' : 'Assign'} ${plural(n, 'Word', 'Words')}`,
+  },
 
   /** The hand of a correction or a noted variant. */
   hands: {

@@ -17,6 +17,7 @@
     type Attachment,
     type Id,
     type Lineation,
+    type Obj,
     type Op,
     type Scheme,
     type Site,
@@ -25,6 +26,7 @@
   } from '@varians/core';
   import TextEditor from '$lib/components/editor/TextEditor.svelte';
   import LanguageDialog from '$lib/components/editor/LanguageDialog.svelte';
+  import ObjectWindow from '$lib/components/editor/ObjectWindow.svelte';
   import { EditorLanguage } from '$lib/components/editor/language.svelte';
   import type { EditorApi } from '$lib/editor/editor';
   import { DocumentSession, fetchTransport } from '$lib/editor/session';
@@ -1229,6 +1231,15 @@
     refocus();
   }
 
+  /** The speaker, heading, note or lacuna whose window is open. */
+  let objectAsked = $state.raw<Obj | null>(null);
+
+  /** Open the window of something in the text that is no word, to change what it says or to remove it. */
+  function openObject(id: string) {
+    const obj = stream.items.find((item) => item.id === id);
+    if (canEdit && obj?.kind === 'object') objectAsked = obj;
+  }
+
   // Copying text from a transcript of the conspectus
 
   let copyOpen = $state(false);
@@ -1494,6 +1505,7 @@
         onops={onEditorOps}
         onselection={onSelection}
         onrequestsegment={(id, current) => void requestSegment(id, current)}
+        onobject={openObject}
         bind:api
         class="min-h-0 flex-1 px-2"
       />
@@ -1722,6 +1734,15 @@
   confirmLabel={ra.note.deleteVerb}
   onconfirm={deleteNote}
   done={ra.note.deleted}
+/>
+<ObjectWindow
+  obj={objectAsked}
+  onsave={(obj, fields) => api?.setObject(obj.id, fields)}
+  onremove={(obj) => api?.removeObject(obj.id)}
+  onclose={() => {
+    objectAsked = null;
+    refocus();
+  }}
 />
 <NoteDialog
   bind:open={noteOpen}

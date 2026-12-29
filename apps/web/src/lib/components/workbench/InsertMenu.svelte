@@ -1,7 +1,8 @@
 <script lang="ts">
   /**
    * The workbench's Insert menu: column and paragraph breaks, which begin
-   * the caret's line, and the objects made at the caret. No selection is
+   * the caret's line, and the objects made at the caret, of which a note asks
+   * for its text first. No selection is
    * needed. While the menu is open the text shows where a break would go,
    * and each break says what it would do. Pages are not made in the text:
    * each page has its own text.
@@ -32,7 +33,6 @@
     { type: 'gap', label: t.notTranscribed, attrs: { ...NOT_TRANSCRIBED_ATTRS } },
     { type: 'space', label: t.space, hint: t.spaceHint },
     { type: 'figure', label: t.figure },
-    { type: 'note', label: t.note },
   ];
 
   function onOpenChange(open: boolean) {
@@ -110,6 +110,14 @@
               {#if item.hint}<span class="text-xs text-ink-muted">{item.hint}</span>{/if}
             </DropdownMenu.Item>
           {/each}
+          <DropdownMenu.Item
+            class={itemClass}
+            onfocus={() => wb.api?.previewBreak(null)}
+            onSelect={() => wb.askNote()}
+          >
+            <span>{t.note}</span>
+            <span class="text-xs text-ink-muted">{t.noteHint}</span>
+          </DropdownMenu.Item>
         </DropdownMenu.Group>
       {:else}
         <p class="px-2 py-1.5 text-ink-muted">{t.noCaret}</p>

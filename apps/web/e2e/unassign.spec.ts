@@ -4,7 +4,10 @@
  * grey with the number of the verse in the margin, are left out when the
  * lines are numbered, given back by the same button, and are shown in the
  * edition editor's witness pane and in the reader's witness panel without
- * making a variant.
+ * making a variant. Names already typed as words of the verses are put right
+ * together, from one of them, on every page. And what stands in a text and is
+ * no word: a note asks for its text, and a note, a gap, a sign and a speaker
+ * open on a click, to be changed or removed.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
@@ -30,7 +33,7 @@ import {
 } from '@varians/db';
 import { eq, inArray } from 'drizzle-orm';
 import { s } from '../src/lib/strings/en';
-import { editor as ed } from '../src/lib/strings/editor';
+import { editor as ed, objectStrings as obj } from '../src/lib/strings/editor';
 import { reader as rd } from '../src/lib/strings/reader';
 import { workbench as w } from '../src/lib/strings/workbench';
 import { DEFAULT_CONVENTIONS } from '../src/lib/server/seed/sample.ts';
@@ -182,6 +185,27 @@ async function fill(page: Page, id: string, lines: string[]) {
   expect(saving.ok(), await saving.text()).toBe(true);
 }
 
+async function signIn(page: Page) {
+  await page.goto('/login');
+  await page.getByLabel(s.auth.email).fill(email);
+  await page.getByLabel(s.auth.password).fill(password);
+  await page.getByRole('button', { name: s.auth.logInAction }).click();
+  await page.waitForURL((url) => !url.pathname.startsWith('/login'));
+}
+
+/** Another transcript of R. */
+async function another(name: string): Promise<string> {
+  const { db, pool } = createDatabase(DATABASE_URL);
+  const [witness] = await db.select().from(witnesses).where(eq(witnesses.slug, SLUGS[0]!));
+  const [user] = await db.select().from(users).where(eq(users.email, email));
+  const [row] = await db
+    .insert(transcriptions)
+    .values({ witnessId: witness!.id, ownerId: user!.id, name })
+    .returning();
+  await pool.end();
+  return row!.id;
+}
+
 async function shoot(page: Page, name: string) {
   mkdirSync(SHOTS, { recursive: true });
   await page.screenshot({ path: `${SHOTS}/${name}.png` });
@@ -200,6 +224,8 @@ async function numberLines(page: Page) {
   await dialog.getByRole('button', { name: w.numbering.run, exact: true }).click();
   await expect(dialog).toHaveCount(0);
 }
+
+test.describe.configure({ mode: 'serial' });
 
 test('names of speakers are unassigned, left out of the numbering, and make no variants', async ({
   page,
@@ -307,4 +333,131 @@ test('names of speakers are unassigned, left out of the numbering, and make no v
   await expect(panel.locator('.unassigned')).toHaveText(['λυ', 'κα']);
   await expect(page.locator('[data-variant]')).toHaveCount(0);
   await shoot(page, 'reader-panel');
+});
+
+test('the words written alike are unassigned together, and assigned again', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1500, height: 950 });
+  await signIn(page);
+
+  // The same verses with the names in them as words, and λυ once as a word of the text.
+  const id = await another('With the names as words');
+  await fill(page, id, ['λυ χαῖρʼ ὦ', 'κα καὶ σύ γʼ λυ: τί', 'κα οὐδὲν λυ', 'τὸ λυ ῥῆμα']);
+  await open(page, id);
+  const unassigned = page.locator('.cm-content .cm-unassigned');
+  const status = page.getByRole('status').first();
+
+  await page.locator('.cm-content .cm-token').first().dblclick();
+  await page.keyboard.press('Alt+l');
+  await expect(status).toContainText(`${w.unassign.done('λυ', 1, true)} ${w.unassign.alike(3)}`);
+  await status.getByRole('button', { name: w.unassign.show }).click();
+  let dialog = page.getByRole('dialog', { name: w.unassign.title });
+  await expect(dialog.getByRole('checkbox')).toHaveCount(3);
+  await expect(dialog.getByRole('checkbox', { checked: true })).toHaveCount(3);
+  await shoot(page, 'written-alike');
+  // The word of the text is left.
+  await dialog.getByRole('checkbox', { name: /ῥῆμα/ }).uncheck();
+  await dialog.getByRole('button', { name: w.unassign.run(2, true), exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(unassigned).toHaveText(['λυ', 'λυ:', 'λυ']);
+  await expect(status).toContainText(w.unassign.done(null, 2, true));
+  // One change: one undo takes both back.
+  await page.keyboard.press('Control+z');
+  await expect(unassigned).toHaveText(['λυ']);
+  await page.keyboard.press('Control+Shift+z');
+  await expect(unassigned).toHaveCount(3);
+
+  // The other way: one assigned again offers the others.
+  await page.locator('.cm-content .cm-unassigned').first().dblclick();
+  await page.getByRole('button', { name: w.toolbar.unassign, exact: true }).click();
+  await expect(status).toContainText(w.unassign.alike(2));
+  await status.getByRole('button', { name: w.unassign.show }).click();
+  dialog = page.getByRole('dialog', { name: w.unassign.title });
+  await dialog.getByRole('button', { name: w.unassign.run(2, false), exact: true }).click();
+  await expect(unassigned).toHaveCount(0);
+  await saved(page);
+});
+
+test('a note asks for its text, and what is no word opens on a click', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1500, height: 950 });
+  await signIn(page);
+  const id = await another('With notes');
+  await fill(page, id, LINES);
+  const signs = await page.request.post(`/api/documents/transcription/${id}/ops`, {
+    data: {
+      fromVersion: 1,
+      ops: [
+        {
+          t: 'insert',
+          after: null,
+          items: [{ kind: 'object', id: newId(), type: 'mark', attrs: { g: 'dipunct' } }],
+        },
+      ],
+    },
+  });
+  expect(signs.ok(), await signs.text()).toBe(true);
+  await open(page, id);
+  const objects = page.locator('.cm-content .cm-object');
+  await expect(objects).toHaveText(['\u2236']);
+  const window = (name: string) => page.getByRole('dialog', { name, exact: true });
+  const insert = async (item: string) => {
+    await page.getByRole('button', { name: w.insert.label, exact: true }).click();
+    await page.getByRole('menuitem', { name: item }).click();
+  };
+
+  // Note… asks before anything is put in, with the caret in its field.
+  await page.locator('.cm-content .cm-line').nth(1).click();
+  await page.keyboard.press('End');
+  await insert(w.insert.note);
+  const note = window(obj.kinds.note!);
+  await expect(note.getByLabel(obj.note)).toBeFocused();
+  await expect(note.getByRole('button', { name: obj.remove })).toHaveCount(0);
+  await expect(note.getByRole('button', { name: obj.save })).toBeDisabled();
+  await expect(objects).toHaveCount(1);
+  await page.keyboard.type('λυ in the margin');
+  await shoot(page, 'note');
+  await note.getByRole('button', { name: obj.save }).click();
+  await expect(objects).toHaveText(['\u2236', 'note']);
+
+  // On a click it is read, changed, and taken away.
+  await objects.last().click();
+  await expect(note.getByLabel(obj.note)).toHaveValue('λυ in the margin');
+  await note.getByLabel(obj.note).fill('λυ over the line');
+  await note.getByRole('button', { name: obj.save }).click();
+  await objects.last().click();
+  await expect(note.getByLabel(obj.note)).toHaveValue('λυ over the line');
+  await note.getByRole('button', { name: obj.remove }).click();
+  await expect(objects).toHaveCount(1);
+  await expect(page.locator('.cm-content .cm-line').nth(1)).toHaveText(LINES[1]!);
+
+  // A gap is given its extent.
+  await insert(w.insert.gapHint);
+  await objects.last().click();
+  const gap = window(obj.kinds.gap!);
+  await expect(gap.getByLabel(obj.quantity)).toBeFocused();
+  await page.keyboard.type('4');
+  await page.keyboard.press('Enter');
+  await expect(objects.last()).toHaveText('[ca. 4]');
+
+  // A sign says its name.
+  await objects.first().click();
+  await expect(window(obj.kinds.mark!)).toContainText('dipunct');
+  await window(obj.kinds.mark!).getByRole('button', { name: obj.remove }).click();
+  await expect(objects).toHaveCount(1);
+  await saved(page);
+
+  // In the edition, the speaker put in above.
+  await page.goto(`/editions/${EDITION}/edit`);
+  await page.waitForLoadState('networkidle');
+  const speaker = page.locator('.cm-object-paratext');
+  await speaker.click();
+  const said = window(obj.paratext.speaker!);
+  await said.getByLabel(obj.text, { exact: true }).fill('Κλεονίκη');
+  await said.getByRole('button', { name: obj.save }).click();
+  await expect(speaker).toHaveText('Κλεονίκη');
+  await speaker.click();
+  await said.getByRole('button', { name: obj.remove }).click();
+  await expect(speaker).toHaveCount(0);
+  await expect(page.locator('.cm-segment-label')).toHaveText(['6', '7', '8']);
 });

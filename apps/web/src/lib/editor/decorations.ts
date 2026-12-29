@@ -29,6 +29,7 @@ import { breakLabels, editorStrings, objectLabels } from './labels.ts';
 import { lineIndex, type LineInfo } from './lines.ts';
 import { isCorrection } from './marks.ts';
 import type { Model } from './model.ts';
+import { signOf } from './objects.ts';
 import { utf16Offset } from './unicode.ts';
 
 /** The event an inline segment label sends up the DOM when clicked; `detail` is the token id. */
@@ -112,6 +113,8 @@ export function objectLabel(obj: Obj): string {
       return gapLabel(obj);
     case 'paratext':
       return obj.text || objectLabels.paratext!;
+    case 'mark':
+      return signOf(obj);
     default:
       return objectLabels[obj.type] ?? obj.type;
   }

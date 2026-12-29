@@ -105,6 +105,7 @@ import {
 } from './margin.ts';
 import { buildModel, joinedAlike, type Model, type ModelOptions } from './model.ts';
 import { hiddenBreakAt, lineationIn, markLineation, paragraphAt } from './paragraphs.ts';
+import { signName } from './objects.ts';
 import { breakAt, breakPreview, setBreakPreview, type BreakPreview } from './preview.ts';
 import {
   insertionOps,
@@ -161,6 +162,8 @@ export interface EditorCallbacks {
   ontokenhover?: (tokenId: Id | null) => void;
   /** The user asked to set or change the segment that begins at this token; `current` is the label shown there. */
   onrequestsegment?: (tokenId: Id, current: string | null) => void;
+  /** Something that is no word was clicked, in a text that can be edited. */
+  onobject?: (id: Id) => void;
   /** Alt+L: the selected words are to be unassigned, or assigned again. Without it the key is not the parent's. */
   onunassign?: () => void;
   /** Text is about to be cut: what it takes. The cut itself goes on as usual. */
@@ -204,6 +207,10 @@ export interface EditorApi {
   setCorrection(attrs: CorrectionAttrs): boolean;
   /** Insert an object at the caret: after the word the caret stands in, or dividing it. */
   insertObject(type: ObjectType, attrs?: MarkAttrs, text?: string): boolean;
+  /** Change what is said of an object: its text, its attributes. */
+  setObject(id: Id, fields: Record<string, unknown>): boolean;
+  /** Take an object out of the text; a segment that began with it begins with what comes after it. */
+  removeObject(id: Id): boolean;
   /**
    * Begin a column or paragraph with the caret's line: the break goes
    * before the line, wherever in it the caret stands. A line break is Enter.
@@ -452,6 +459,8 @@ export function tooltipRows(
     void _reason;
     const shown = desc === NOT_TRANSCRIBED_ATTRS.desc ? rest : { ...rest, desc };
     rows.push([editorText.gapNotTranscribed, attrsText(shown)]);
+  } else if (item.kind === 'object' && item.type === 'mark') {
+    rows.push([objectLabels.mark!, signName(item) || (item.text ?? '')]);
   } else if (item.kind === 'object') {
     const detail = [attrsText(item.attrs), item.text ?? ''].filter((s) => s.length).join('; ');
     rows.push([objectLabels[item.type] ?? item.type, detail || objectLabel(item)]);
@@ -578,6 +587,14 @@ export class VariansEditor implements EditorApi {
             return true;
           }
           return false;
+        },
+        click: (event) => {
+          if (this.props.readonly || !this.callbacks.onobject) return false;
+          const target = event.target instanceof Element ? event.target : null;
+          const id = target?.closest<HTMLElement>('.cm-object')?.dataset.id;
+          if (!id) return false;
+          this.callbacks.onobject(id);
+          return true;
         },
         dblclick: (event, view) => {
           if (!this.props.readonly || !this.callbacks.onworddblclick) return false;
@@ -1098,6 +1115,25 @@ export class VariansEditor implements EditorApi {
     if (attrs && Object.keys(attrs).length) obj.attrs = attrs;
     if (text) obj.text = text;
     return this.edit(insertionOps(plan, obj, model.byId, this.ids), plan.change, plan.caret);
+  }
+
+  setObject(id: Id, fields: Record<string, unknown>): boolean {
+    return this.edit([{ t: 'set', id, fields }]);
+  }
+
+  removeObject(id: Id): boolean {
+    const span = spanOf(this.model.ledger, id);
+    if (this.props.readonly || span?.kind !== 'object') return false;
+    // One of the spaces around it goes with it.
+    const doc = this.view.state.doc;
+    const after = doc.sliceString(span.to, span.to + 1) === ' ';
+    const before = !after && doc.sliceString(span.from - 1, span.from) === ' ';
+    this.view.dispatch({
+      changes: { from: span.from - (before ? 1 : 0), to: span.to + (after ? 1 : 0) },
+      userEvent: 'delete',
+      annotations: isolateHistory.of('full'),
+    });
+    return true;
   }
 
   insertBreak(type: BreakType): boolean {

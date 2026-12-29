@@ -11,6 +11,7 @@ import {
 import { buildDecorations, gapLabel, objectLabel } from './decorations.ts';
 import { tooltipRows } from './editor.ts';
 import { buildModel } from './model.ts';
+import { objectAsks, objectChange, objectName, valuesOf } from './objects.ts';
 
 const gap = (attrs: NonNullable<Obj['attrs']>): Obj => ({
   kind: 'object',
@@ -77,5 +78,72 @@ describe('a gap in the text of the editor', () => {
       if (widget?.label !== undefined) labels.push(widget.label);
     }
     expect(labels).toEqual(['not transcribed']);
+  });
+});
+
+describe('a sign of the carrier', () => {
+  const sign = (attrs: Obj['attrs'], text?: string): Obj => ({
+    kind: 'object',
+    id: 'm',
+    type: 'mark',
+    ...(attrs ? { attrs } : {}),
+    ...(text ? { text } : {}),
+  });
+
+  it('is shown as the sign it is, else by its name, and never as the word mark', () => {
+    expect(objectLabel(sign({ g: 'dipunct' }))).toBe('\u2236');
+    expect(objectLabel(sign({ rend: 'paragraphos', unit: 'undefined' }))).toBe('\u2015');
+    expect(objectLabel(sign({ g: 'dipunct' }, ':'))).toBe(':');
+    expect(objectLabel(sign({ g: 'chi-periestigmenon' }))).toBe('chi periestigmenon');
+    expect(objectLabel(sign(undefined))).toBe('Sign');
+  });
+
+  it('is named by its tooltip', () => {
+    const model = buildModel(fromText('a', { ids: sequentialIds() }), { form: 'written' });
+    expect(tooltipRows(model, sign({ g: 'dipunct' }))).toEqual([['sign', 'dipunct']]);
+  });
+});
+
+describe('the window of what is no word', () => {
+  const note = (text?: string): Obj => ({
+    kind: 'object',
+    id: 'n',
+    type: 'note',
+    ...(text ? { text } : {}),
+  });
+
+  it('asks a note for its text, a gap for its extent, and a sign for nothing', () => {
+    expect(objectAsks(note())).toBe('text');
+    expect(objectAsks(gap({}))).toBe('extent');
+    expect(objectAsks({ type: 'mark' })).toBe('nothing');
+    expect(objectName(gap({ ...NOT_TRANSCRIBED_ATTRS }))).toBe('Not Transcribed');
+    expect(objectName({ type: 'paratext', attrs: { type: 'speaker' } })).toBe('Speaker');
+  });
+
+  it('changes the text, and nothing where it stands as it was', () => {
+    const values = (text: string) => ({ ...valuesOf(note()), text });
+    expect(objectChange(note(), values(' in the margin '))).toEqual({ text: 'in the margin' });
+    expect(objectChange(note('in the margin'), values('in the margin'))).toBeNull();
+    expect(objectChange(note('in the margin'), values(''))).toEqual({ text: null });
+  });
+
+  it('gives a gap its number of letters or lines, in place of an extent not known', () => {
+    const lost = gap({ reason: 'lost', extent: 'unknown', unit: 'character' });
+    expect(valuesOf(lost)).toEqual({ text: '', quantity: null, unit: 'character' });
+    expect(objectChange(lost, valuesOf(lost))).toBeNull();
+    expect(objectChange(lost, { text: '', quantity: 3, unit: 'line' })).toEqual({
+      attrs: { reason: 'lost', quantity: 3, unit: 'line' },
+    });
+    const counted = gap({ reason: 'illegible', quantity: 4, unit: 'character' });
+    expect(objectChange(counted, valuesOf(counted))).toBeNull();
+    expect(objectChange(counted, { ...valuesOf(counted), quantity: null })).toEqual({
+      attrs: { reason: 'illegible' },
+    });
+  });
+
+  it('gives a lacuna its extent in words', () => {
+    const lacuna: Obj = { kind: 'object', id: 'l', type: 'lacuna', attrs: { reason: 'lost' } };
+    const change = objectChange(lacuna, { ...valuesOf(lacuna), text: 'two verses' });
+    expect(change).toEqual({ attrs: { reason: 'lost', extent: 'two verses' } });
   });
 });

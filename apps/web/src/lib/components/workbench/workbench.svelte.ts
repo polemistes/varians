@@ -25,6 +25,7 @@ import {
   type Id,
   type Level,
   type MemoryEntry,
+  type Obj,
   type Op,
   type Scheme,
   type Stream,
@@ -177,8 +178,8 @@ export interface WorkbenchNotice {
   text: string;
   view: string | null;
 }
-
   alike?: AlikeWords;
+
 const sameText = (a: string, b: string) =>
   a.replace(/\r\n?/gu, '\n') === b.replace(/\r\n?/gu, '\n');
 
@@ -255,6 +256,8 @@ export class Workbench {
   /** The selection toolbar asked to map the selected words: the facsimile takes the request once. */
   mapRequested = $state(false);
   /**
+  /** The thing in the text, no word, whose window is open; `fresh` for a note to be put in at the caret. */
+  objectAsked = $state.raw<{ obj: Obj; fresh: boolean } | null>(null);
    * Language…: the selected words, else every word of the transcript, take
    * a language, as one change the editor's history takes back where the
    * text is edited (a page); in the whole text, which is read only, it is
@@ -820,6 +823,25 @@ export class Workbench {
 
   /** The words Unassign is for: those selected, else the one before the caret, whole. */
   unassignTargets(): Id[] {
+  // What is no word
+
+  /** Open the window of a note, a gap or a sign that was clicked. */
+  askObject(id: Id): void {
+    const obj = this.stream.items.find((item) => item.id === id);
+    if (this.canEdit && obj?.kind === 'object') this.objectAsked = { obj, fresh: false };
+  }
+
+  /** Ask for the text of a note, which is put in at the caret when it is saved. */
+  askNote(): void {
+    this.objectAsked = { obj: { kind: 'object', id: '', type: 'note' }, fresh: true };
+  }
+
+  saveObject(obj: Obj, fields: Record<string, unknown>): void {
+    if (!this.objectAsked?.fresh) this.api?.setObject(obj.id, fields);
+    else if (typeof fields.text === 'string')
+      this.api?.insertObject('note', undefined, fields.text);
+  }
+
     return wholeWords(this.stream, this.api?.selectedWords() ?? []);
   }
 
@@ -863,6 +885,11 @@ export class Workbench {
   private shownWord(word: Word): string {
     return this.editorForm === 'written' ? word.form : word.norm;
   }
+  /** The words written as one that was unassigned, or assigned again, that were not: on every page. */
+  placesAlike(alike: AlikeWords): WordPlace[] {
+    return writtenAlike(this.stream, alike.form, alike.unassign, alike.tokenIds, this.editorForm);
+  }
+
 
   // Moving text (C5, C6)
 
@@ -885,11 +912,6 @@ export class Workbench {
    * target was the proposed page, the proposal goes on to the next page
    * without text.
    */
-  /** The words written as one that was unassigned, or assigned again, that were not: on every page. */
-  placesAlike(alike: AlikeWords): WordPlace[] {
-    return writtenAlike(this.stream, alike.form, alike.unassign, alike.tokenIds, this.editorForm);
-  }
-
   moveSelection(target: string | null): boolean {
     const api = this.api;
     if (!api || !this.canEdit || this.view === WHOLE) return false;

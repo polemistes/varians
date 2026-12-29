@@ -210,3 +210,34 @@ export const editor = {
     history: 'History',
   },
 } as const;
+
+/** The window of a thing in the text that is no word: a note, a heading, a gap, a sign of the carrier. */
+export const objectStrings = {
+  kinds: {
+    gap: 'Gap',
+    figure: 'Figure',
+    mark: 'Sign',
+    note: 'Note',
+    lacuna: 'Lacuna',
+    paratext: 'Heading',
+    space: 'Space',
+  } as Record<string, string>,
+  notTranscribed: 'Not Transcribed',
+  /** What stands beside the words of the text, by its kind. */
+  paratext: {
+    speaker: 'Speaker',
+    head: 'Heading',
+    stage: 'Stage Direction',
+    margin: 'Marginal Note',
+  } as Record<string, string>,
+  note: 'Note',
+  text: 'Text',
+  description: 'Description',
+  extent: 'Extent (optional)',
+  quantity: 'How many',
+  unit: 'Of what',
+  units: { character: 'Letters', line: 'Lines' },
+  save: 'Save',
+  remove: 'Remove',
+  cancel: 'Cancel',
+};

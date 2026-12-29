@@ -40,6 +40,8 @@
     onselection?: (tokenIds: Id[], caretTokenId: Id | null) => void;
     ontokenhover?: (tokenId: Id | null) => void;
     onrequestsegment?: (tokenId: Id, current: string | null) => void;
+    /** Something that is no word was clicked, in a text that can be edited. */
+    onobject?: (id: Id) => void;
     /** Alt+L, for a transcript: the selected words are to be unassigned, or assigned again. */
     onunassign?: () => void;
     oncut?: (cut: CutRecord) => void;
@@ -72,6 +74,7 @@
     onselection,
     ontokenhover,
     onrequestsegment,
+    onobject,
     onunassign,
     oncut,
     oncopy,
@@ -109,6 +112,7 @@
         onselection: (ids, caret) => onselection?.(ids, caret),
         ontokenhover: (id) => ontokenhover?.(id),
         onrequestsegment: (id, current) => onrequestsegment?.(id, current),
+        ...(onobject ? { onobject: (id: Id) => onobject(id) } : {}),
         ...(onunassign ? { onunassign: () => onunassign() } : {}),
         oncut: (cut) => oncut?.(cut),
         oncopy: () => oncopy?.(),
@@ -441,6 +445,11 @@
     white-space: nowrap;
   }
 
+  .varians-editor:not(.readonly) :global(.cm-object) {
+    cursor: pointer;
+  }
+
+  .varians-editor :global(.cm-object-mark),
   .varians-editor :global(.cm-object-gap) {
     font-family: inherit;
     font-size: inherit;

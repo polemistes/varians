@@ -10,10 +10,11 @@
   import { beforeNavigate, replaceState } from '$app/navigation';
   import { startPlace, type Id, type Token } from '@varians/core';
   import TextEditor from '$lib/components/editor/TextEditor.svelte';
+  import ObjectWindow from '$lib/components/editor/ObjectWindow.svelte';
   import { Splitter } from '$lib/components/ui';
   import { PaneSize } from '$lib/layout/pane-size.svelte';
-  import ConflictNotice from '$lib/components/workbench/ConflictNotice.svelte';
   import AlikeDialog from '$lib/components/workbench/AlikeDialog.svelte';
+  import ConflictNotice from '$lib/components/workbench/ConflictNotice.svelte';
   import CopyDialog from '$lib/components/registry/CopyDialog.svelte';
   import { registry } from '$lib/strings/registry';
   import ImportDialog from '$lib/components/workbench/ImportDialog.svelte';
@@ -65,9 +66,9 @@
   let copyOpen = $state(false);
   let numberOpen = $state(false);
   let proposalsOpen = $state(false);
-  let segmentRequest = $state<{ tokenId: Id; current: string | null; lines?: Id[] } | null>(null);
   let alikeOpen = $state(false);
   let alike = $state.raw<AlikeWords | null>(null);
+  let segmentRequest = $state<{ tokenId: Id; current: string | null; lines?: Id[] } | null>(null);
   let variantOpen = $state(false);
   let variantWords = $state('');
   let variantInitial = $state<VariantAttrs | null>(null);
@@ -395,6 +396,7 @@
             onselection={selection}
             ontokenhover={(id) => (wb.hoveredToken = id)}
             onrequestsegment={requestSegment}
+            onobject={(id) => wb.askObject(id)}
             onunassign={() => wb.toggleUnassigned()}
             oncut={(cut) => wb.editorCut(cut)}
             oncopy={() => wb.editorCopy()}
@@ -457,6 +459,16 @@
   <SettingsDialog {wb} bind:open={settingsOpen} />
   <NumberLinesDialog {wb} bind:open={numberOpen} />
   <ProposalsDialog {wb} bind:open={proposalsOpen} />
+  <ObjectWindow
+    obj={wb.objectAsked?.obj ?? null}
+    fresh={wb.objectAsked?.fresh}
+    onsave={(obj, fields) => wb.saveObject(obj, fields)}
+    onremove={(obj) => wb.api?.removeObject(obj.id)}
+    onclose={() => {
+      wb.objectAsked = null;
+      queueMicrotask(() => wb.api?.focus());
+    }}
+  />
   <AlikeDialog {wb} {alike} bind:open={alikeOpen} />
   <VariantDialog
     bind:open={variantOpen}
