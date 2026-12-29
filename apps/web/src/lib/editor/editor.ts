@@ -106,6 +106,7 @@ import {
 import { buildModel, joinedAlike, type Model, type ModelOptions } from './model.ts';
 import { hiddenBreakAt, lineationIn, markLineation, paragraphAt } from './paragraphs.ts';
 import { signName } from './objects.ts';
+import type { Box } from './selection-bar.ts';
 import { breakAt, breakPreview, setBreakPreview, type BreakPreview } from './preview.ts';
 import {
   insertionOps,
@@ -258,8 +259,10 @@ export interface EditorApi {
   selectTokens(fromId: Id, toId: Id): void;
   /** Let go of the selection: the caret stays where it ends. */
   clearSelection(): void;
-  /** Where the selection stands on screen, for placing a toolbar under it; null without a selection. */
-  selectionRect(): { top: number; bottom: number; left: number; right: number } | null;
+  /** Where the selection stands on screen, for the row of commands over it (`selectionBarAt`); null without a selection. */
+  selectionRect(): Box | null;
+  /** The pane the text is seen in, on screen. */
+  paneRect(): Box;
   focus(): void;
   tokenAtCaret(): Id | null;
   selectedTokens(): Id[];
@@ -672,10 +675,15 @@ export class VariansEditor implements EditorApi {
       { key: 'Backspace', run: (view) => this.backspace(view) },
       { key: 'Delete', run: (view) => this.deleteForward(view) },
       bind('Mod-Shift-u', () => this.toggleMark('unclear')),
-      bind('Mod-Shift-s', () => this.toggleMark('supplied')),
+      // What an editor supplies is of an edition: a transcript holds what its witness has.
+      ...(this.isEdition
+        ? [
+            bind('Mod-Shift-s', () => this.toggleMark('supplied')),
+            bind('Mod-Shift-b', () => this.toggleMark('abbr')),
+          ]
+        : []),
       bind('Mod-Shift-d', () => this.toggleMark('del')),
       bind('Mod-Shift-a', () => this.toggleMark('add')),
-      bind('Mod-Shift-b', () => this.toggleMark('abbr')),
       bind('Mod-Shift-g', () => this.insertObject('gap', { reason: 'lost' })),
       bind('Mod-Shift-l', () => this.requestSegmentAtCaret()),
       ...(this.callbacks.onunassign
@@ -998,7 +1006,8 @@ export class VariansEditor implements EditorApi {
     return {
       pos: span.from,
       end: span.to,
-      above: true,
+      // The row over a selection stands above it.
+      above: view.state.selection.main.empty,
       create() {
         const dom = document.createElement('div');
         dom.className = 'cm-varians-tooltip';
@@ -1287,18 +1296,31 @@ export class VariansEditor implements EditorApi {
     if (!main.empty) this.view.dispatch({ selection: EditorSelection.cursor(main.head) });
   }
 
-  selectionRect(): { top: number; bottom: number; left: number; right: number } | null {
+  selectionRect(): Box | null {
     const range = this.view.state.selection.main;
     if (range.empty) return null;
-    const start = this.view.coordsAtPos(range.from, 1);
-    const end = this.view.coordsAtPos(range.to, -1);
-    if (!start || !end) return null;
+    const start = this.boxAt(range.from, 1);
+    const end = this.boxAt(range.to, -1);
     return {
       top: Math.min(start.top, end.top),
       bottom: Math.max(start.bottom, end.bottom),
       left: Math.min(start.left, end.left),
       right: Math.max(start.right, end.right),
     };
+  }
+
+  paneRect(): Box {
+    return this.view.scrollDOM.getBoundingClientRect();
+  }
+
+  /** The place of a position on screen: of its line where it is too far out of sight to be drawn. */
+  private boxAt(pos: number, side: -1 | 1): Box {
+    const drawn = this.view.coordsAtPos(pos, side);
+    if (drawn) return drawn;
+    const { left, right } = this.view.contentDOM.getBoundingClientRect();
+    const line = this.view.lineBlockAt(pos);
+    const top = this.view.documentTop + line.top;
+    return { top, bottom: top + line.height, left, right };
   }
 
   focus(): void {

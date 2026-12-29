@@ -72,6 +72,8 @@ export const workbench = {
     title: 'Import, number lines, language, normalize diacritics, remove marks, change case',
     import: 'Import…',
     numberLines: 'Number Lines from Here…',
+    join: 'Join with Next Line',
+    joinHint: 'The word at the end of the caret’s line continues on the next',
     scopeSelection: (n: number) => `For the ${n === 1 ? 'selected word' : `${n} selected words`}`,
     scopePage: 'For every word of the page shown (select words to act on fewer)',
     normalize: 'Normalize Diacritics',
@@ -208,20 +210,44 @@ export const workbench = {
     dismiss: 'Dismiss',
   },
 
+  /** The list of marks in the row over a selection, each with what it is for. */
+  marks: {
+    label: 'Mark',
+    title: 'Say how the selected words or letters stand in the witness',
+    kinds: [
+      { kind: 'unclear', label: 'Unclear', hint: 'Read with doubt', key: 'Ctrl+Shift+U' },
+      {
+        kind: 'damage',
+        label: 'Damaged',
+        hint: 'The carrier is damaged; the letters can be read',
+      },
+      { kind: 'hi', label: 'Highlighted', hint: 'Set off by size, colour or place' },
+      {
+        kind: 'del',
+        label: 'Deleted',
+        hint: 'Struck out or erased in the witness',
+        key: 'Ctrl+Shift+D',
+      },
+      {
+        kind: 'add',
+        label: 'Added',
+        hint: 'Written in afterwards, in the line, above it or in the margin',
+        key: 'Ctrl+Shift+A',
+      },
+      { kind: 'sic', label: 'Sic', hint: 'So in the witness' },
+    ] as { kind: string; label: string; hint: string; key?: string }[],
+  },
+
   toolbar: {
     label: 'Selection Tools',
-    actions: 'Map and Confirm',
     map: 'Map',
     mapTitle: 'Draw the selected words on the facsimile',
     confirm: 'Confirm',
     confirmTitle: 'Confirm the normalized forms of the selected words as they stand',
-    numberLines: 'Number Lines…',
+    nothingToConfirm: 'The normalized forms of the selected words are all confirmed',
     variant: 'Variant…',
     variantTitle:
       'Note a variant the manuscript gives for the selected words, in the margin or between the lines',
-    editVariant: 'Edit Variant…',
-    removeVariant: 'Remove Variant',
-    removeVariantTitle: 'Remove the variant noted on these words',
     correction: 'Correction…',
     correctionTitle: 'Say which hand made the selected deletion or addition, and at which stage',
     segment: 'Segment…',
@@ -296,6 +322,7 @@ export const workbench = {
     } as Record<string, string>,
     hand: 'Hand',
     save: 'Save',
+    remove: 'Remove Variant',
     cancel: 'Cancel',
   },
 

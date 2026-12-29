@@ -3,7 +3,7 @@
    * The transcription workbench: the text one page at
    * a time with its segment gutter and the bar above it, the facsimile or
    * the other form or the history or the pages beside it, on the side the
-   * editor chooses, the toolbar under a selection, and the status line.
+   * editor chooses, the row of commands over a selection, and the status line.
    * Edits are saved by the workbench's session as they are made.
    */
   import { onMount, tick as nextTick, untrack } from 'svelte';
@@ -90,6 +90,7 @@
   let variantOpen = $state(false);
   let variantWords = $state('');
   let variantInitial = $state<VariantAttrs | null>(null);
+  let variantNoted = $state(false);
   let correctionOpen = $state(false);
   let correctionInitial = $state<CorrectionFound | null>(null);
 
@@ -249,6 +250,7 @@
     variantInitial = found?.exact
       ? { reading: found.reading, place: found.place, ...(found.hand ? { hand: found.hand } : {}) }
       : null;
+    variantNoted = found !== null;
     variantOpen = true;
   }
 
@@ -279,7 +281,8 @@
   }
 
   function keydown(event: KeyboardEvent) {
-    if (event.key === 'Escape') dismissed = true;
+    // An Escape that closed a list or a window is not for the row over the selection.
+    if (event.key === 'Escape' && !event.defaultPrevented) dismissed = true;
     const mod = event.metaKey || event.ctrlKey;
     if (mod && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 's') {
       event.preventDefault();
@@ -491,7 +494,12 @@
     words={variantWords}
     hands={wb.witness.hands}
     initial={variantInitial}
+    noted={variantNoted}
     onsave={saveVariant}
+    onremove={() => {
+      wb.api?.removeVariant();
+      wb.api?.focus();
+    }}
     oncancel={() => wb.api?.focus()}
   />
   <CorrectionDialog

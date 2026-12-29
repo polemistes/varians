@@ -29,6 +29,7 @@
   import ObjectWindow from '$lib/components/editor/ObjectWindow.svelte';
   import { EditorLanguage } from '$lib/components/editor/language.svelte';
   import type { EditorApi } from '$lib/editor/editor';
+  import { selectionBarAt } from '$lib/editor/selection-bar';
   import { DocumentSession, fetchTransport } from '$lib/editor/session';
   import {
     Button,
@@ -1366,6 +1367,16 @@
   let editorColumn = $state<HTMLElement | null>(null);
   /** Bumped when a pointer or key is released over the text: the selection may have grown without a new word in it. */
   let selectionTick = $state(0);
+  /** The size of the row of marks, as it was last shown. */
+  let barWidth = $state(420);
+  let barHeight = $state(34);
+  // The row moves with the text.
+  $effect(() => {
+    const moved = () => selectionTick++;
+    const column = editorColumn;
+    column?.addEventListener('scroll', moved, { capture: true, passive: true });
+    return () => column?.removeEventListener('scroll', moved, { capture: true });
+  });
   const toolbarAt = $derived.by(() => {
     void selection;
     void selectionTick;
@@ -1381,12 +1392,11 @@
     )
       return null;
     const rect = api.selectionRect();
-    if (!rect) return null;
+    const size = { width: barWidth, height: barHeight };
+    const at = rect && selectionBarAt(rect, api.paneRect(), size);
+    if (!at) return null;
     const box = editorColumn.getBoundingClientRect();
-    return {
-      top: rect.bottom - box.top + 6,
-      left: Math.max(8, Math.min(rect.left - box.left, box.width - 360)),
-    };
+    return { top: at.top - box.top, left: at.left - box.left };
   });
 
   function mark(kind: string) {
@@ -1516,6 +1526,8 @@
         <div
           class="absolute z-20 flex items-center gap-1 rounded-md border border-line bg-surface px-1.5 py-1 font-sans text-xs shadow-pop"
           style={`top:${toolbarAt.top}px;left:${toolbarAt.left}px`}
+          bind:offsetWidth={barWidth}
+          bind:offsetHeight={barHeight}
           role="toolbar"
           aria-label={s.dialogs.insert.marks}
         >

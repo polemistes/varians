@@ -18,11 +18,23 @@
     hands: WitnessHand[];
     /** The variant being changed, when the words carry one already. */
     initial: VariantAttrs | null;
+    /** A variant is noted on some of the words, and can be removed. */
+    noted: boolean;
     onsave: (variant: VariantAttrs) => void;
+    onremove: () => void;
     oncancel: () => void;
   }
 
-  let { open = $bindable(false), words, hands, initial, onsave, oncancel }: Props = $props();
+  let {
+    open = $bindable(false),
+    words,
+    hands,
+    initial,
+    noted,
+    onsave,
+    onremove,
+    oncancel,
+  }: Props = $props();
 
   const options = $derived(handOptions(hands, t.hands, initial?.hand));
 
@@ -96,6 +108,15 @@
         open = false;
       }}>{t.variant.cancel}</Button
     >
+    {#if noted}
+      <Button
+        variant="danger"
+        onclick={() => {
+          onremove();
+          open = false;
+        }}>{t.variant.remove}</Button
+      >
+    {/if}
     <Button type="submit" form="wb-variant" variant="primary">{t.variant.save}</Button>
   {/snippet}
 </Dialog>

@@ -189,6 +189,17 @@ async function goTo(page: Page, label: string) {
   await page.getByRole('menuitem', { name: label }).click();
 }
 
+/** The words of a transcript as stored. */
+async function tokens(id: string): Promise<Token[]> {
+  const { db, pool } = createDatabase(DATABASE_URL);
+  const [found] = await db
+    .select({ content: transcriptions.content })
+    .from(transcriptions)
+    .where(eq(transcriptions.id, id));
+  await pool.end();
+  return found!.content.items.filter((item): item is Token => item.kind === 'token');
+}
+
 /** The words of a transcript as stored, a line on each row, in the diplomatic form and in the normalized. */
 async function stored(id: string): Promise<{ written: string; read: string }> {
   const { db, pool } = createDatabase(DATABASE_URL);
@@ -520,6 +531,112 @@ test.describe('bringing a text in', () => {
       'τί τὸ πρᾶγμα; πηλίκον τι; μέγα. μῶν καὶ παχύ;',
       'καὶ νὴ Δία παχύ. κᾆτα πῶς οὐχ ἥκομεν;',
     ]);
+  });
+});
+
+test.describe('the row over a selection', () => {
+  const row = (page: Page) => page.getByRole('toolbar', { name: w.toolbar.label });
+
+  async function shootThemes(page: Page, name: string) {
+    for (const theme of ['light', 'dark'] as const) {
+      await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
+      await page.waitForTimeout(250);
+      await shot(page, `${name}-${theme}`);
+    }
+    await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
+  }
+
+  test('stands above the words, moves with the text, and goes when they are out of sight', async ({
+    page,
+  }) => {
+    test.setTimeout(60_000);
+    const id = await transcript('Ordo', paged({ '1r': verses('α') }), true);
+    await open(page, id);
+    const lines = page.locator('.cm-content .cm-line');
+    const box = async (locator: Locator) => (await locator.boundingBox())!;
+
+    await lines.nth(6).getByText('στίχος').dblclick();
+    await expect(row(page)).toBeVisible();
+    const above = await box(row(page));
+    const word = await box(lines.nth(6).getByText('στίχος'));
+    expect(above.y + above.height).toBeLessThanOrEqual(word.y + 1);
+    expect(above.y + above.height).toBeGreaterThan(word.y - 12);
+    // One row, about a line high.
+    expect(above.height).toBeLessThan(40);
+    await shootThemes(page, 'row');
+
+    // It moves with the text, and is gone while the words are out of sight.
+    const scroller = page.locator('.cm-scroller');
+    await scroller.evaluate((el) => (el.scrollTop = 60));
+    await expect
+      .poll(async () => Math.round((await box(row(page))).y - above.y))
+      .toBeGreaterThanOrEqual(-61);
+    expect(Math.round((await box(row(page))).y - above.y)).toBeLessThanOrEqual(-59);
+    await scroller.evaluate((el) => (el.scrollTop = 900));
+    await expect(row(page)).toHaveCount(0);
+    await scroller.evaluate((el) => (el.scrollTop = 0));
+    await expect(row(page)).toBeVisible();
+
+    // In the first line there is no room above.
+    await lines.first().getByText('στίχος').dblclick();
+    const first = await box(lines.first().getByText('στίχος'));
+    await expect.poll(async () => (await box(row(page))).y).toBeGreaterThan(first.y);
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await lines.nth(6).getByText('στίχος').dblclick();
+    expect((await box(row(page))).height).toBeLessThan(40);
+    await shootThemes(page, 'row-1024');
+  });
+
+  test('has the marks in a list that says what each is for', async ({ page }) => {
+    test.setTimeout(60_000);
+    const id = await transcript('Notae', paged({ '1r': 'καὶ σύ γʼ\nὦ Λυσιστράτη τί' }), true);
+    await open(page, id);
+    const button = row(page).getByRole('button', { name: w.marks.label, exact: true });
+    const mark = (label: string) =>
+      page.getByRole('menuitemcheckbox', { name: new RegExp(`^${label}`) });
+    await word(page, 'Λυσιστράτη').dblclick();
+    await button.click();
+    // Neither what an editor supplies nor what he would leave out.
+    await expect(page.getByRole('menuitemcheckbox')).toHaveCount(w.marks.kinds.length);
+    await expect(mark('Unclear')).toContainText('Ctrl+Shift+U');
+    await mark('Unclear').click();
+    await expect(page.locator('.cm-content')).toBeFocused();
+    await page.keyboard.press('ControlOrMeta+Shift+d');
+    await button.click();
+    await expect(mark('Unclear')).toHaveAttribute('aria-checked', 'true');
+    await expect(mark('Deleted')).toHaveAttribute('aria-checked', 'true');
+    await expect(mark('Added')).toHaveAttribute('aria-checked', 'false');
+    await shootThemes(page, 'marks');
+    // The Escape that closes the list leaves the row; ticked again, a mark is taken away.
+    await page.keyboard.press('Escape');
+    await expect(mark('Unclear')).toHaveCount(0);
+    await expect(row(page)).toBeVisible();
+    await button.click();
+    await mark('Unclear').click();
+    await page.keyboard.press('ControlOrMeta+Shift+s');
+    await saved(page);
+    const marks = async () =>
+      (await tokens(id)).flatMap((t) => (t.marks ?? []).map((m) => `${t.form} ${m.kind}`));
+    expect(await marks()).toEqual(['Λυσιστράτη del']);
+
+    // Joining the line with the next is among the tools; the variant is removed in its window.
+    await word(page, 'γʼ').click();
+    await page.getByRole('button', { name: w.tools.label, exact: true }).click();
+    await page.getByRole('menuitem', { name: w.tools.join }).click();
+    await word(page, 'σύ').dblclick();
+    const variant = row(page).getByRole('button', { name: w.toolbar.variant, exact: true });
+    await variant.click();
+    const dialog = page.getByRole('dialog', { name: w.variant.title });
+    await dialog.getByLabel(w.variant.reading).fill('σοί');
+    await dialog.getByRole('button', { name: w.variant.save, exact: true }).click();
+    await saved(page);
+    expect(await marks()).toEqual(['σύ variant', 'Λυσιστράτη del']);
+    expect((await tokens(id)).find((t) => t.joinNext)?.form).toBe('γʼ');
+    await variant.click();
+    await dialog.getByRole('button', { name: w.variant.remove }).click();
+    await expect(dialog).toHaveCount(0);
+    await saved(page);
+    expect(await marks()).toEqual(['Λυσιστράτη del']);
   });
 });
 

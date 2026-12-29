@@ -144,7 +144,7 @@ When you delete a word, the space it leaves stays while the caret stands there, 
 
 **Insert** puts a column break or a paragraph break before the caret's line, wherever in the line the caret stands, and at the caret a **Gap**, **Not Transcribed**, a **Space** (left blank by the scribe), a **Figure** or a **Note**. While the menu is open, a dashed rule shows where a break would go. A roll's columns can also be registered as its pages. The two gaps are described under [Gaps](#gaps).
 
-A word divided at the end of a line is joined across the line break: type a hyphen and Enter where the scribe divided it, and Varians keeps the two parts as one word, compared whole. The hyphen is not kept as a character: Varians draws one where a line ends inside the word, and nowhere else.
+A word divided at the end of a line is joined across the line break: type a hyphen and Enter where the scribe divided it, and Varians keeps the two parts as one word, compared whole. The hyphen is not kept as a character: Varians draws one where a line ends inside the word, and nowhere else. **Join with Next Line** under **Tools** does the same to the last word of the caret's line, or takes the join back.
 
 **Pages** in the page list, or the **Pages** tab of the side pane, shows every page of the witness as a card with its image and, for this transcript, how many lines of text it has; the page shown is marked, and a click on a card goes to that page. If you maintain the witness, this is also where its pages are managed while you transcribe: add images and pages, import a manifest, and use each card's menu, as described under [Pages and images](#pages-and-images). When the page shown has no image yet, the **Facsimile** pane offers **Add an Image…**, and an image file can be dropped there.
 
@@ -154,7 +154,7 @@ Each page of the witness has its own text in a transcript, and you type a page's
 
 Text that stands on no page has a place of its own, **Staging**, first in the page list. It is where imported text arrives when the file does not say its pages, where the text of a removed page goes, and where you can type what you cannot yet place. It is the transcript's text like any other: it is segmented, collated, exported and published. The text of a transcript reads in the order of the pages, Staging first; reordering the pages reorders the text, so misbound leaves are listed in the order the text reads.
 
-Text is put on its page by moving it. Select it, and the toolbar under the selection offers **Move to 12r**, proposing a page, with a list beside it of the other pages and Staging. The words go to the end of that page's text, on a line of their own, with their features, their segment and their place in the history; Ctrl+Z takes the move back. The page shown stays, and the status line says where the words went, with **Show** to go there. Words that leave a page leave their boxes on its image behind.
+Text is put on its page by moving it. Select it, and the row of commands over the selection offers **Move to 12r**, proposing a page, with a list beside it of the other pages and Staging. The words go to the end of that page's text, on a line of their own, with their features, their segment and their place in the history; Ctrl+Z takes the move back. The page shown stays, and the status line says where the words went, with **Show** to go there. Words that leave a page leave their boxes on its image behind.
 
 In Staging, the **Facsimile** pane shows a page chosen above the image, by default the first page without text, and **Move to…** proposes that page. So the work goes: look at the image, select the passage that stands on it, move it, and the facsimile goes on to the next page without text. Choose another page above the image when the text runs otherwise. On a page, **Move to…** proposes the next page without text, for lines that belong overleaf.
 
@@ -208,11 +208,13 @@ Text without word division, as in many manuscripts and inscriptions, is typed wi
 
 ### Features
 
-Select some words or letters and the small toolbar under the selection offers the features of the text, named as TEI names them: unclear, supplied, deleted, added, abbreviation, and others. Each also has a shortcut (see below). Features are kept exactly, and come out in the TEI export.
+Select some words or letters, and the commands for them stand in one row over the selection: **Move to…** a page, **Mark**, **Correction…**, **Variant…**, **Segment…**, **Unassign**, **Map** and, where the transcript keeps a diplomatic form, **Confirm**. The row stands above the words, over what you have dealt with already, and below them in the first line of the pane; it goes when you type, and Escape sends it away.
+
+**Mark** lists what you can say of how the words or letters stand in the witness, named as TEI names it: unclear, damaged, highlighted, deleted, added, sic. Each says what it is for, and the key that does the same (see below). A tick stands by those the selected words have already, and choosing one with a tick takes it away. The marks are kept exactly, and come out in the TEI export. A transcript has no mark for what its editor supplies or would leave out: it holds what its witness has, and such judgements belong to the edition.
 
 A deletion or an addition is a correction, and **Correction…** in the same toolbar says who made it and when: the **hand**, chosen from the hands registered on the witness, or the scribe, or another hand, or not known; and the **stage**, a number for the layer of correction (1 for the first, 2 for the next), when the stages can be told apart. Both may stay unknown. A word is struck out or added where the mark is on all its letters; the punctuation after it need not be selected. What is recorded here is what an edition can collate: the witness as first written, after all corrections, after a given stage, or with the corrections of one hand (see _Making one_ under The edition). A correction that changes only the spelling shows in the diplomatic text and in the TEI but makes no variant, since variants are found in the normalized forms.
 
-A reading the manuscript itself offers as an alternative, written in the margin or between the lines (often introduced by γρ.), is entered on the words it concerns: select them and choose **Variant…**, type the variant's words (nothing, if the manuscript's alternative is to have none), and say where it stands and, if you know it, in which hand. The words are underlined faintly with a small "v.l." after them. **Edit Variant…** and **Remove Variant** change or take it off again. Such variants stay part of the same witness; an edition can compare them as a text of their own (see below).
+A reading the manuscript itself offers as an alternative, written in the margin or between the lines (often introduced by γρ.), is entered on the words it concerns: select them and choose **Variant…**, type the variant's words (nothing, if the manuscript's alternative is to have none), and say where it stands and, if you know it, in which hand. The words are underlined faintly with a small "v.l." after them. **Variant…** on the same words opens it again, to be changed or taken off with **Remove Variant**. Such variants stay part of the same witness; an edition can compare them as a text of their own (see below).
 
 ### Gaps
 
@@ -231,7 +233,7 @@ A click on anything in the text that is not a word opens it: a note with its tex
 
 ### Segments
 
-The gutter at the left shows where segments begin: the work's labels, such as 1.5. Click a line's gutter, press Ctrl+Shift+L, or choose **Segment…** in the toolbar under a selection, to set the label of the segment that begins there; the next label is proposed. The window asks for the label and the **Work**, which lists every work of the registry by title and author: first the works the transcript's text is already assigned to, in the order they come in the text, with any you chose earlier in this visit, then the others. The work of the segment before is proposed, else the one you chose last; in a transcript with nothing assigned yet no work is proposed. **Set** needs a label and a work. Select several lines and choose **Segment…** to give each of them a segment at once: the label you give is the first line's, the others count on from it, and the window says which labels the lines will have. A segment can begin in the middle of a line, and a text can leave the work for a while: **Unassigned from Here**. When its first word is deleted, a segment begins with the next, and what is put in directly before its first word is in it. **Number Lines from Here…** labels every following line of the page at once, as verse needs, and has the same **Work** field.
+The gutter at the left shows where segments begin: the work's labels, such as 1.5. Click a line's gutter, press Ctrl+Shift+L, or choose **Segment…** in the row over a selection, to set the label of the segment that begins there; the next label is proposed. The window asks for the label and the **Work**, which lists every work of the registry by title and author: first the works the transcript's text is already assigned to, in the order they come in the text, with any you chose earlier in this visit, then the others. The work of the segment before is proposed, else the one you chose last; in a transcript with nothing assigned yet no work is proposed. **Set** needs a label and a work. Select several lines and choose **Segment…** to give each of them a segment at once: the label you give is the first line's, the others count on from it, and the window says which labels the lines will have. A segment can begin in the middle of a line, and a text can leave the work for a while: **Unassigned from Here**. When its first word is deleted, a segment begins with the next, and what is put in directly before its first word is in it. **Number Lines from Here…** labels every following line of the page at once, as verse needs, and has the same **Work** field.
 
 Segments are independent of pages. A segment runs on wherever its text runs: from one page to the next, or from Staging into a page. Moving text never changes the segment its words belong to, so a text can be segmented while it is all on no page and placed page by page afterwards: a line that ends one page and goes on overleaf is one segment in two parts, which come into their order as the pages fill. Where a page's first line continues the segment of the page before, the gutter shows that segment's label in grey; click it to give the line a segment of its own.
 
@@ -239,7 +241,7 @@ A segment is an address and not a unit of the text. It may begin or end inside a
 
 ### Words beside the text
 
-A segment runs from where it begins to where the next one begins, so a name written within a verse is in that verse until it is unassigned. **Unassign**, beside **Segment…** in the toolbar under a selection, or Alt+L, takes the selected words out of their segment, and the segment runs on past them.
+A segment runs from where it begins to where the next one begins, so a name written within a verse is in that verse until it is unassigned. **Unassign**, beside **Segment…** in the row over a selection, or Alt+L, takes the selected words out of their segment, and the segment runs on past them.
 
 It is for what a manuscript has beside the text it carries: the names of speakers in a play, a gloss over a word, a title or a hypothesis within the text, scholia that you do not give to a work of their own. All are written where they stand in the manuscript and unassigned, and Varians does not say which of them they are. Unassigned words are grey. They stay in the transcript, with their features and their boxes on the image, and in its TEI; but they are not compared, no edition has a variant from them, and they stay behind when text is copied into an edition.
 
@@ -356,7 +358,7 @@ Every word remembers the witness it was taken from. When that witness's transcri
 
 A conjecture belongs to the work, not to your edition: once registered, every edition of the work can show it and adopt it, and the work's page lists it in the conjecture catalogue.
 
-- Select the words the conjecture concerns and choose **Conjecture…** in the small toolbar that appears under the selection, or press Alt+C. The conjecture is on the words selected, also where they are only some of the words of a variant; it then has an entry of its own in the band.
+- Select the words the conjecture concerns and choose **Conjecture…** in the small toolbar that appears over the selection, or press Alt+C. The conjecture is on the words selected, also where they are only some of the words of a variant; it then has an entry of its own in the band.
 - Choose the kind: substitution, deletion, addition or lacuna. Type the reading, the scholar who proposed it, and, under **References**, the works where it was proposed or discussed, with pages. **Proposed by** has your own name to begin with, for a conjecture of yours; where you do not know who proposed it, empty the field, and the apparatus says _proposer not named_. References come from the shared bibliography.
 - **Save** records the conjecture; **Save and Adopt** also puts it into your text. A conjecture registered in an edition belongs to the edition's owner, like the edition's text, so that every collaborator sees it.
 - The apparatus band shows the work's conjectures, whoever entered them, and any of them can be adopted. Which conjectures a draft edition has adopted stays private with the draft.
@@ -364,7 +366,7 @@ A conjecture belongs to the work, not to your edition: once registered, every ed
 
 ### Marks, objects and notes
 
-With words selected, the small toolbar under the selection offers:
+With words selected, the small toolbar over the selection offers:
 
 - **Supplied ⟨ ⟩**, **Deleted [ ]** and **Crux †**, printed with the brackets set in the edition's conventions.
 - **Line ↑** and **Line ↓**, which move whole lines, for an edition that prints its segments in another order than a witness has them. The band lists the order of segments as a variant (see _Adopting readings_), and the reader marks segments in another order, with a bracket in the margin in verse and on their labels in prose (see _The reader_).
@@ -522,10 +524,8 @@ In the workbench:
 | Keys                       | Action                               |
 | -------------------------- | ------------------------------------ |
 | Ctrl+Shift+U               | unclear                              |
-| Ctrl+Shift+S               | supplied                             |
 | Ctrl+Shift+D               | deleted                              |
 | Ctrl+Shift+A               | added                                |
-| Ctrl+Shift+B               | abbreviation                         |
 | Ctrl+Shift+G               | gap (text lost or illegible)         |
 | Ctrl+Shift+L               | segment label at the caret           |
 | Alt+L                      | unassign the words, or assign again  |

@@ -560,6 +560,9 @@ test('the bar over a selection goes when the word selected is typed over without
   await text.getByText('πάρεστιν').dblclick();
   const marks = page.getByRole('toolbar', { name: ed.dialogs.insert.marks });
   await expect(marks).toBeVisible();
+  // It stands above the words, over the line that has been dealt with.
+  const [row, word] = [await marks.boundingBox(), await text.getByText('πάρεστιν').boundingBox()];
+  expect(row!.y + row!.height).toBeLessThanOrEqual(word!.y + 2);
   await typeOver('παρέσται');
   await expect(text).toContainText('παρέσται');
   await expect(marks).toHaveCount(0);

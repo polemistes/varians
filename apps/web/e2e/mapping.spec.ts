@@ -139,7 +139,7 @@ test('selected words are mapped to a box drawn on the facsimile', async ({ page 
   await page.keyboard.press('Home');
   await page.keyboard.press('Shift+End');
   await page
-    .getByRole('toolbar', { name: w.toolbar.actions })
+    .getByRole('toolbar', { name: w.toolbar.label })
     .getByRole('button', { name: w.toolbar.map, exact: true })
     .click();
   await expect(pane.getByText(w.facsimile.drawPrompt.selection(3))).toBeVisible();
