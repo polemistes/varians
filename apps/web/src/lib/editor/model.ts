@@ -26,7 +26,16 @@ import {
   type Token,
 } from '@varians/core';
 import { alignLedger } from './align.ts';
-import { reconcile, render, setJoin, type Form, type Ledger } from './bridge.ts';
+import {
+  OBJECT_CHAR,
+  reconcile,
+  render,
+  setJoin,
+  spanOf,
+  tokenText,
+  type Form,
+  type Ledger,
+} from './bridge.ts';
 import { liftToWhole, pageView, UNPLACED, type PageView } from './page.ts';
 
 export interface Model {
@@ -52,6 +61,12 @@ export interface Model {
    * began with are deleted at the end of the page, it begins there.
    */
   following: { id: Id; begins: boolean } | null;
+  /**
+   * The word letters are being typed directly before, as it was before them,
+   * with those letters: when a space is typed after them they are a word of
+   * their own, and it is the word it was. Null after every other edit.
+   */
+  typedBefore: { word: Token; letters: string } | null;
   /** Where each shown item stands in the document text. */
   ledger: Ledger;
   byId: Map<Id, Item>;
@@ -139,6 +154,7 @@ export function buildModel(whole: Stream, options: ModelOptions, docText?: strin
     inherited: inheritedSegment(whole, view, page),
     outside: outsideLanguages(whole, view, page),
     following: followingItem(whole, view, page),
+    typedBefore: null,
     segmentLabels: options.segmentLabels ?? {},
     pageLabels: options.pageLabels ?? {},
     lineation: options.lineation ?? null,
@@ -304,8 +320,85 @@ function commit(
     missing: lifted.missing,
     trailingBreak: model.view.trailingBreak,
   };
-  const next = finish({ ...model, view }, canonical ?? render(sub, model.form), docText);
+  const next = finish(
+    { ...model, view, typedBefore: null },
+    canonical ?? render(sub, model.form),
+    docText,
+  );
   return { model: next, ops: lifted.ops };
+}
+
+/** The one replacement a change set makes; null when it makes several. */
+function oneChange(changes: ChangeSet): { from: number; to: number; insert: string } | null {
+  const found: { from: number; to: number; insert: string }[] = [];
+  changes.iterChanges((from, to, _fromB, _toB, inserted) =>
+    found.push({ from, to, insert: inserted.toString() }),
+  );
+  return found.length === 1 ? found[0]! : null;
+}
+
+/** The letters typed directly before a word after a change, where that is what the change goes on with. */
+function lettersBefore(model: Model, changes: ChangeSet): Model['typedBefore'] {
+  const change = oneChange(changes);
+  if (!change || /\s/u.test(change.insert) || change.insert.includes(OBJECT_CHAR)) return null;
+  const known = model.typedBefore;
+  const span = known
+    ? spanOf(model.ledger, known.word.id)
+    : model.ledger.spans.find((s) => s.kind === 'token' && s.from === change.from);
+  if (!span) return null;
+  const letters = known?.letters ?? '';
+  const [from, to] = [change.from - span.from, change.to - span.from];
+  // Beside the letters typed: the word itself is changed, or another one is typed before.
+  if (from < 0 || to > letters.length)
+    return known ? lettersBefore({ ...model, typedBefore: null }, changes) : null;
+  const next = letters.slice(0, from) + change.insert + letters.slice(to);
+  const word = known?.word ?? model.byId.get(span.id);
+  return next !== '' && isToken(word) ? { word, letters: next } : null;
+}
+
+/**
+ * The operations of a space or a line break typed after letters that were
+ * typed directly before a word: the letters are a new word, which the segment
+ * the other began now begins with, and the other is the word it was, with its
+ * id, its forms and its features.
+ */
+function wordBefore(model: Model, changes: ChangeSet, ids: () => Id): Op[] | null {
+  const change = oneChange(changes);
+  const typed = model.typedBefore;
+  if (!change || !typed || change.from !== change.to || !/^\s$/u.test(change.insert)) return null;
+  const { word, letters } = typed;
+  const span = spanOf(model.ledger, word.id);
+  const now = model.byId.get(word.id);
+  if (!span || !isToken(now) || change.from !== span.from + letters.length) return null;
+  if (tokenText(now, model.form) !== letters + tokenText(word, model.form)) return null;
+  const items = model.view.stream.items;
+  const index = items.indexOf(now);
+  const before = items.slice(0, index);
+  const lang =
+    before.findLast((item): item is Token => isToken(item) && item.lang !== undefined)?.lang ??
+    model.outside.before ??
+    word.lang;
+  const made: Item[] = [
+    {
+      kind: 'token',
+      id: ids(),
+      ...(lang !== undefined ? { lang } : {}),
+      form: letters,
+      ...(now.segment ? { segment: now.segment } : {}),
+    },
+  ];
+  if (change.insert === '\n') made.push({ kind: 'break', id: ids(), type: 'line' });
+  const fields: Record<string, unknown> = {
+    form: word.form,
+    norm: word.norm ?? null,
+    unchecked: word.unchecked ?? null,
+    marks: word.marks ?? null,
+  };
+  if (now.segment) fields.segment = null;
+  return [
+    { t: 'set', id: word.id, fields },
+    { t: 'insert', after: index > 0 ? items[index - 1]!.id : null, items: made },
+  ];
 }
 
 /**
@@ -320,6 +413,13 @@ export function reconcileModel(
   intent?: Intent,
   ids: () => Id = newId,
 ): ModelChange {
+  const apart = intent ? null : wordBefore(model, changes, ids);
+  if (apart) {
+    const applied = applyOps(model.view.stream, apart);
+    const done = commit(model, applied.stream, apart, docText, ids);
+    const typed = { ops: apart, reverse: applied.reverse };
+    return { ...done, reverse: applied.reverse, typed };
+  }
   const r = reconcile(model.view.stream, model.ledger, changes, model.form, {
     ids,
     outside: model.outside,
@@ -361,6 +461,7 @@ export function reconcileModel(
         }
       : undefined;
   const done = commit(model, sub, ops, docText, ids, canonical);
+  done.model.typedBefore = lettersBefore(model, changes);
   return {
     model: beyond ? afterBeyond(done.model, beyond.ops) : done.model,
     ops: beyond ? [...done.ops, ...beyond.ops] : done.ops,

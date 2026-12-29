@@ -143,6 +143,7 @@ describe('planInsertion', () => {
     const plan = planInsertion(ledger, new Map(), 'written', 0, 'object');
     expect(plan).toEqual({
       after: null,
+      before: null,
       split: null,
       change: { from: 0, to: 0, insert: '￼' },
       caret: 1,

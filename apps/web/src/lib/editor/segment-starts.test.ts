@@ -4,7 +4,7 @@
  * text changes segment.
  */
 import { describe, expect, it } from 'vitest';
-import { ChangeSet, EditorState, type Transaction } from '@codemirror/state';
+import { ChangeSet, EditorState, Text, type Transaction } from '@codemirror/state';
 import { history, redo, undo } from '@codemirror/commands';
 import {
   applyOps,
@@ -15,9 +15,11 @@ import {
   type Item,
   type Op,
   type Stream,
+  type Token,
 } from '@varians/core';
 import { reconcile, render } from './bridge.ts';
-import { buildModel } from './model.ts';
+import { buildModel, reconcileModel } from './model.ts';
+import { insertionOps, planInsertion } from './selection.ts';
 import { modelExtensions, modelField } from './state.ts';
 
 /** A text from a picture: `|2` begins segment 2 with the next word, `/` breaks the line, `//p` begins page p. */
@@ -151,6 +153,126 @@ describe('the beginning of a segment', () => {
       expected.splice(first, last - first + 1);
       expect(segments(r.stream), `${picture} without words ${first} to ${last}`).toEqual(expected);
     }
+  });
+});
+
+describe('what is put in before the first word of a segment', () => {
+  /** The picture after `text` is typed at the place marked by `^` in the picture's own text. */
+  function typed(picture: string, before: string, text: string): string {
+    const stream = textOf(picture);
+    const ledger = render(stream, 'written');
+    const at = ledger.text.indexOf(before.replace('^', '')) + before.indexOf('^');
+    const changes = ChangeSet.of({ from: at, insert: text }, ledger.text.length);
+    const r = reconcile(stream, ledger, changes, 'written', { ids: sequentialIds('n') });
+    expect(applyOps(stream, r.ops).stream).toEqual(r.stream);
+    // Undone, the segment begins where it did.
+    expect(applyOps(r.stream, applyOps(stream, r.ops).reverse).stream).toEqual(stream);
+    return pictureOf(r.stream);
+  }
+
+  it('is in the segment, when words are put in', () => {
+    expect(typed('|1 alpha / |2 beta', '^beta', 'name ')).toBe('|1 alpha / |2 name beta');
+    expect(typed('|1 alpha |2 beta', '^beta', 'a name ')).toBe('|1 alpha |2 a name beta');
+    expect(typed('|2 beta', '^beta', 'name ')).toBe('|2 name beta');
+  });
+
+  it('is in the segment before, when it is put in after the last word of that one', () => {
+    expect(typed('|1 alpha |2 beta', 'alpha^', ' omega')).toBe('|1 alpha omega |2 beta');
+    expect(typed('|1 alpha / |2 beta', 'alpha^', ' omega')).toBe('|1 alpha omega / |2 beta');
+  });
+
+  it('leaves the beginning where it is, when it goes on lines of its own above', () => {
+    expect(typed('|1 alpha / |2 beta', '^beta', 'omega\n')).toBe('|1 alpha / omega / |2 beta');
+  });
+
+  /** The picture after an object is put in at the place marked by `^`. */
+  function noted(picture: string, before: string): string {
+    const stream = textOf(picture);
+    const ledger = render(stream, 'written');
+    const at = ledger.text.indexOf(before.replace('^', '')) + before.indexOf('^');
+    const byId = new Map(stream.items.map((item) => [item.id, item] as const));
+    const plan = planInsertion(ledger, byId, 'written', at, 'object');
+    const note = { kind: 'object', id: 'o', type: 'note' } as const;
+    const ops = insertionOps(plan, note, byId, sequentialIds('n'));
+    const applied = applyOps(stream, ops);
+    expect(applyOps(applied.stream, applied.reverse).stream).toEqual(stream);
+    return pictureOf(applied.stream);
+  }
+
+  it('is in the segment, when an object is put in', () => {
+    expect(noted('|1 alpha / |2 beta', '^beta')).toBe('|1 alpha / |2 note beta');
+    expect(noted('|1 alpha |2 beta', '^beta')).toBe('|1 alpha |2 note beta');
+    expect(noted('|1 alpha |2 beta', 'alpha^')).toBe('|1 alpha note |2 beta');
+    expect(noted('|1 alpha / |2 beta', 'alpha^')).toBe('|1 alpha note / |2 beta');
+    expect(noted('|1 alpha / |2 beta', 'be^ta')).toBe('|1 alpha / |2 be note ta');
+  });
+
+  it('gives the beginning back when it is deleted', () => {
+    const stream = textOf('|1 alpha / |2 beta');
+    const byId = new Map(stream.items.map((item) => [item.id, item] as const));
+    const plan = planInsertion(render(stream, 'written'), byId, 'written', 6, 'object');
+    const note = { kind: 'object', id: 'o', type: 'note' } as const;
+    const noted = applyOps(stream, insertionOps(plan, note, byId, sequentialIds('n'))).stream;
+    const ledger = render(noted, 'written');
+    const changes = ChangeSet.of({ from: 6, to: 8 }, ledger.text.length);
+    expect(pictureOf(reconcile(noted, ledger, changes, 'written').stream)).toBe(
+      '|1 alpha / |2 beta',
+    );
+  });
+});
+
+describe('letters typed directly before a word', () => {
+  const word: Token = {
+    kind: 'token',
+    id: 'b',
+    form: 'χαιρ',
+    norm: 'χαῖρʼ',
+    marks: [{ kind: 'unclear', from: 0, to: 1 }],
+    segment: { segmentId: '6' },
+  };
+  const { segment: _segment, ...bare } = word;
+  const before: Item[] = [
+    { kind: 'token', id: 'a', form: 'αβ', lang: 'grc' },
+    { kind: 'break', id: 'l', type: 'line' },
+  ];
+
+  /** The items after characters are typed one by one at a place, `<` taking the one before away. */
+  function type(form: 'written' | 'read', at: number, keys: string): Item[] {
+    let model = buildModel({ items: [...before, word] }, { form });
+    let doc = model.ledger.text;
+    const ids = sequentialIds('n');
+    for (const key of keys) {
+      const back = key === '<';
+      const change = back ? { from: at - 1, to: at } : { from: at, insert: key };
+      const changes = ChangeSet.of(change, doc.length);
+      doc = changes.apply(Text.of(doc.split('\n'))).toString();
+      at += back ? -1 : 1;
+      const r = reconcileModel(model, changes, doc, undefined, ids);
+      expect(applyOps(r.model.view.stream, r.reverse).stream).toEqual(model.view.stream);
+      model = r.model;
+      expect(model.misaligned).toBe(false);
+    }
+    return model.view.stream.items;
+  }
+
+  it('are a word of their own after a space, and the word keeps its forms and features', () => {
+    const name = { kind: 'token', id: 'n1', lang: 'grc', form: 'λυ', segment: word.segment };
+    expect(type('written', 3, 'λυ ')).toEqual([...before, name, bare]);
+    expect(type('read', 3, 'λυ ')).toEqual([...before, name, bare]);
+    expect(type('written', 3, 'λο<υ ')).toEqual([...before, name, bare]);
+    expect(type('written', 3, 'λυ\n')).toEqual([
+      ...before,
+      name,
+      { kind: 'break', id: 'n2', type: 'line' },
+      bare,
+    ]);
+  });
+
+  it('are letters of the word without one', () => {
+    expect(type('written', 3, 'λυ').at(-1)).toMatchObject({ id: 'b', form: 'λυχαιρ' });
+    // Taken away again, or followed by a change of the word itself.
+    expect(type('written', 3, 'λ<').at(-1)).toMatchObject({ id: 'b', form: 'χαιρ' });
+    expect(type('written', 7, 'ε ').at(-1)).toMatchObject({ id: 'b', form: 'χαιρε' });
   });
 });
 

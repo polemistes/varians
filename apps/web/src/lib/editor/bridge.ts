@@ -311,12 +311,34 @@ export function reconcile(
     const segment = givenStart.get(item.id);
     if (segment) newItems[k] = { ...item, segment } as Item;
   });
+  // What is put in directly before the first item of a segment takes over the beginning of the segment.
+  const gaveStart = new Set<Id>();
+  const cameFrom = new Map(mapped.map((m) => [m.span.id, m.from] as const));
+  newItems.forEach((item, k) => {
+    const from = cameFrom.get(item.id);
+    if (item.kind === 'break' || !item.segment || from === undefined) return;
+    let first = k;
+    while (
+      first > 0 &&
+      newItems[first - 1]!.kind !== 'break' &&
+      !byId.has(newItems[first - 1]!.id) &&
+      beginsAt[first - 1]! >= from
+    )
+      first--;
+    if (first === k) return;
+    const { segment, ...rest } = item;
+    newItems[first] = { ...newItems[first]!, segment } as Item;
+    newItems[k] = rest as Item;
+    givenStart.delete(item.id);
+    gaveStart.add(item.id);
+  });
 
   giveLanguages(ledger, oldFrom, oldTo, newItems, byId, options);
   const ops = structuralOps(stream, oldIds, newItems, byId);
   for (const op of setOps) if (op.t === 'set' && newItems.some((n) => n.id === op.id)) ops.push(op);
   for (const [id, segment] of givenStart)
     if (byId.has(id)) ops.push({ t: 'set', id, fields: { segment } });
+  for (const id of gaveStart) ops.push({ t: 'set', id, fields: { segment: null } });
   const applied = applyOps(stream, ops);
   return {
     ops,

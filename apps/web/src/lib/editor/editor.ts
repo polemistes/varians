@@ -106,7 +106,7 @@ import {
 import { buildModel, type Model, type ModelOptions } from './model.ts';
 import { hiddenBreakAt, lineationIn, markLineation, paragraphAt } from './paragraphs.ts';
 import { breakAt, breakPreview, setBreakPreview, type BreakPreview } from './preview.ts';
-import { planInsertion, selectionTokens, tokenAt, tokenSpanAt } from './selection.ts';
+import { insertionOps, planInsertion, selectionTokens, tokenAt, tokenSpanAt } from './selection.ts';
 import {
   editIntent,
   modelEdit,
@@ -1069,11 +1069,7 @@ export class VariansEditor implements EditorApi {
     const obj: Obj = { kind: 'object', id: this.ids(), type };
     if (attrs && Object.keys(attrs).length) obj.attrs = attrs;
     if (text) obj.text = text;
-    const ops: Op[] = [];
-    if (plan.split)
-      ops.push({ t: 'split', id: plan.split.id, at: plan.split.at, newId: this.ids() });
-    ops.push({ t: 'insert', after: plan.after, items: [obj] });
-    return this.edit(ops, plan.change, plan.caret);
+    return this.edit(insertionOps(plan, obj, model.byId, this.ids), plan.change, plan.caret);
   }
 
   insertBreak(type: BreakType): boolean {

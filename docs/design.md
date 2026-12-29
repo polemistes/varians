@@ -103,6 +103,8 @@ A token belongs to the segment whose start last preceded it in the stream, acros
 
 **Nor does a deletion.** When the word a segment begins with is deleted, or joined to the word before it, the segment begins with the next word or object, on the next line or the next page if it goes on there, and never with one before it. Where the next word begins a segment of its own, nothing is left of the segment and it is gone from the text, as it is when all its words are deleted; undoing the deletion brings it back.
 
+**What is put in directly before the first word of a segment is in the segment.** A word, a speaker label, a heading, a note or a gap put in at the beginning of that word takes over the beginning of the segment; put in after the last word of the segment before, it is in that one. So the label stands once, and a segment copied again takes with it what stands before its first word. Letters typed directly before a word are a word of their own once a space follows them, and the word they were typed before is the word it was, with its forms, features and boxes.
+
 ### 3.6 Diplomatic form, normalized form, fold
 
 - The **diplomatic form** is the record of what is written. Normalization never alters it.

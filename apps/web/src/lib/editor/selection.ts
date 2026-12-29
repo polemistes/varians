@@ -3,7 +3,7 @@
  * token at the caret, and where an item inserted at the caret goes.
  */
 
-import { isToken, type Id, type Item, type Token } from '@varians/core';
+import { isToken, type Id, type Item, type Obj, type Op, type Token } from '@varians/core';
 import { OBJECT_CHAR, spansIn, tokenText, type Form, type Ledger, type Span } from './bridge.ts';
 import { codePointIndex } from './unicode.ts';
 
@@ -50,6 +50,12 @@ export function selectionTokens(
 export interface Insertion {
   /** The shown item the new item follows; null when it comes first. */
   after: Id | null;
+  /**
+   * The word or object the new item goes directly before: the caret stands at
+   * its beginning, and not at the end of the word before it. Null where there
+   * is none.
+   */
+  before: Id | null;
   /** The token to divide first, at this code point of its written form, when the caret stands inside a word. */
   split: { id: Id; at: number } | null;
   /** The text change that shows the item. */
@@ -82,6 +88,7 @@ export function planInsertion(
         const insert = kind === 'object' ? `${left} ${shown} ${right}` : `${left}\n${right}`;
         return {
           after: span.id,
+          before: null,
           split: { id: span.id, at: codePointIndex(tokenText(item, form), pos - span.from) },
           change: { from: span.from, to: span.to, insert },
           caret: span.from + left.length + (kind === 'object' ? 2 : 1),
@@ -102,9 +109,15 @@ export function planInsertion(
   if (!next) next = ledger.spans.find((s) => s.from >= pos);
   const from = prev ? prev.to : 0;
   const to = next ? next.from : ledger.text.length;
+  const directly =
+    next && next.kind !== 'break' && (!prev || prev.kind === 'break' || pos === next.from);
+  const beside = {
+    after: prev ? prev.id : null,
+    before: directly ? next!.id : null,
+  };
   if (kind === 'break') {
     return {
-      after: prev ? prev.id : null,
+      ...beside,
       split: null,
       change: { from, to, insert: '\n' },
       caret: from + 1,
@@ -113,9 +126,27 @@ export function planInsertion(
   const before = prev && prev.kind !== 'break' ? ' ' : '';
   const afterward = next && next.kind !== 'break' ? ' ' : '';
   return {
-    after: prev ? prev.id : null,
+    ...beside,
     split: null,
     change: { from, to, insert: `${before}${shown}${afterward}` },
     caret: from + before.length + shown.length,
   };
+}
+
+/**
+ * The operations that put an object where `plan` says. Put in directly before
+ * the first item of a segment, it is what the segment begins with, so that it
+ * stands in the segment it was put before and not at the end of the one above.
+ */
+export function insertionOps(plan: Insertion, obj: Obj, byId: Map<Id, Item>, ids: () => Id): Op[] {
+  const ops: Op[] = [];
+  if (plan.split) ops.push({ t: 'split', id: plan.split.id, at: plan.split.at, newId: ids() });
+  const next = plan.before ? byId.get(plan.before) : undefined;
+  if (!next || next.kind === 'break' || !next.segment)
+    return [...ops, { t: 'insert', after: plan.after, items: [obj] }];
+  return [
+    ...ops,
+    { t: 'set', id: next.id, fields: { segment: null } },
+    { t: 'insert', after: plan.after, items: [{ ...obj, segment: next.segment }] },
+  ];
 }
