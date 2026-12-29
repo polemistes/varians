@@ -311,6 +311,13 @@ describe('a step of the whole text', () => {
       const pick = (n: number) => Math.floor(next() * n);
       const e = new Edition(verses());
       const ids = sequentialIds(`n${seed}-`);
+      /** The text at each depth of the history. */
+      const past = [e.whole];
+      /** Letters typed one after the other are one step, and what a deleted word leaves goes with it. */
+      const note = () => {
+        past.length = undoDepth(e.state);
+        past.push(e.whole);
+      };
       const acts: (() => void)[] = [
         () => e.typeAt(wordAt(e.whole, pick(20)).id, 'ν'),
         () => e.typeAt(wordAt(e.whole, pick(20)).id, 'καί τι', true),
@@ -324,6 +331,7 @@ describe('a step of the whole text', () => {
         () => e.remove(wordAt(e.whole, pick(20)).id),
         () => {
           e.remove(wordAt(e.whole, pick(20)).id);
+          note();
           e.caret(pick(e.state.doc.length));
         },
         () => e.caret(pick(e.state.doc.length)),
@@ -360,8 +368,6 @@ describe('a step of the whole text', () => {
           e.applyWhole(speakerOps(e.whole, { kind: 'before', id }, 'Λυσιστράτη', ids));
         },
       ];
-      /** The text at each depth of the history. */
-      const past = [e.whole];
       const check = () => {
         const depth = undoDepth(e.state);
         expect(e.whole, `seed ${seed}, depth ${depth}`).toEqual(past[depth]);
@@ -379,12 +385,9 @@ describe('a step of the whole text', () => {
           if (!e.whole.items.some((item) => item.kind === 'token')) break;
           const before = [e.whole, undoDepth(e.state)];
           acts[pick(acts.length)]!();
-          const depth = undoDepth(e.state);
-          if (e.whole === before[0] && depth === before[1]) continue;
+          if (e.whole === before[0] && undoDepth(e.state) === before[1]) continue;
           made++;
-          // Letters typed one after the other are one step.
-          past.length = depth;
-          past.push(e.whole);
+          note();
         }
       }
       while (e.undo()) check();
