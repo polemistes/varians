@@ -1,0 +1,90 @@
+/**
+ * The form of a witness and the page made from it: the catalogue number
+ * beside the shelfmark, the schemes of the identifiers in a witness's order,
+ * what the label of a hand is for, and the diplomatic form explained where it
+ * is asked for. Screenshots go to SHOTS_DIR (or E2E_SHOTS) when one is set.
+ */
+import { expect, test, type Page } from '@playwright/test';
+import { createDatabase, users, witnesses } from '@varians/db';
+import { eq } from 'drizzle-orm';
+import { s } from '../src/lib/strings/en';
+import { registry as r } from '../src/lib/strings/registry';
+
+const DATABASE_URL = 'postgres://varians@127.0.0.1:54329/varians_test';
+const stamp = Date.now().toString(36);
+const email = `witness-page-${stamp}@example.org`;
+const password = 'a long enough password';
+const witnessName = `Codex Descriptus ${stamp}`;
+const shots = process.env.SHOTS_DIR ?? process.env.E2E_SHOTS;
+
+async function shot(page: Page, name: string) {
+  if (shots) await page.screenshot({ path: `${shots}/${name}.png` });
+}
+
+test.afterAll(async () => {
+  const { db, pool } = createDatabase(DATABASE_URL);
+  await db.delete(witnesses).where(eq(witnesses.name, witnessName));
+  await db.delete(users).where(eq(users.email, email));
+  await pool.end();
+});
+
+test('a witness is described on its form and shown so on its page', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto('/register');
+  await page.getByLabel(s.auth.name).fill('Witness Tester');
+  await page.getByLabel(s.auth.email).fill(email);
+  await page.getByLabel(s.auth.password, { exact: true }).fill(password);
+  await page.getByRole('button', { name: s.auth.registerAction }).click();
+  await page.waitForURL((url) => !url.pathname.startsWith('/register'));
+
+  await page.goto('/witnesses/new');
+  await page.waitForLoadState('networkidle');
+  await page.locator('input[name=name]').fill(witnessName);
+  await page.locator('input[name=siglum]').fill('D');
+
+  // The catalogue number stands on one line with the shelfmark, right of it.
+  const shelfmark = page.getByLabel(r.witness.shelfmark, { exact: true });
+  const number = page.getByLabel(r.witness.catalogueNumber, { exact: true });
+  await shelfmark.fill('Pal. gr. 67');
+  await number.fill('32448');
+  const [left, right] = [await shelfmark.boundingBox(), await number.boundingBox()];
+  expect(right!.y).toBe(left!.y);
+  expect(right!.x).toBeGreaterThan(left!.x);
+
+  // A witness's identifiers begin with Diktyon and have the CTS URN last before Other.
+  await page.getByRole('button', { name: r.identifiers.add }).click();
+  const scheme = page.getByLabel(r.identifiers.schemeOf(''), { exact: true });
+  await expect(scheme).toHaveValue('diktyon');
+  await expect(scheme.locator('option')).toHaveText(
+    ['diktyon', 'trismegistos', 'wikidata', 'viaf', 'url', 'cts', 'other'].map(
+      (key) => r.identifiers.schemes[key]!,
+    ),
+  );
+
+  // The hands say what a label is for before there is any.
+  await expect(page.getByText(r.witness.handsHint)).toBeVisible();
+  await page.getByRole('button', { name: r.witness.addHand }).click();
+  await page.getByLabel(r.witness.handLabel, { exact: true }).fill('m1');
+  await shot(page, 'witness-form');
+  await page.getByRole('button', { name: r.witness.create, exact: true }).click();
+  await page.waitForURL(
+    (url) => /^\/witnesses\/[^/]+$/.test(url.pathname) && url.pathname !== '/witnesses/new',
+  );
+  await page.waitForLoadState('networkidle');
+
+  // On the page: the catalogue number under its name, and the hand with a space before what it is.
+  const description = page.locator('dl').first();
+  await expect(description).toContainText(r.witness.catalogueNumber);
+  await expect(description).toContainText('32448');
+  expect(await description.getByRole('listitem').innerText()).toBe(
+    `m1 (${r.witness.handMainShort})`,
+  );
+  await shot(page, 'witness-page');
+
+  // The box for the diplomatic form says what it is, and that nothing is decided for good.
+  await page.getByRole('button', { name: r.witness.newTranscription }).first().click();
+  const dialog = page.getByRole('dialog', { name: r.witness.newTranscriptionTitle });
+  await expect(dialog.getByRole('checkbox', { name: r.transcription.keepsWritten })).toBeVisible();
+  await expect(dialog.getByText(r.transcription.keepsWrittenHint)).toBeVisible();
+  await shot(page, 'new-transcript');
+});

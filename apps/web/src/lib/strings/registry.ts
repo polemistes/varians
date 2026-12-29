@@ -197,7 +197,8 @@ export const registry = {
     repository: 'Repository',
     settlement: 'Place',
     shelfmark: 'Shelfmark',
-    identifier: 'Identifier',
+    /** The number of the witness in a catalogue, the stored field `identifier`. */
+    catalogueNumber: 'Catalogue Number',
     date: 'Date',
     material: 'Material',
     materials: {
@@ -222,6 +223,8 @@ export const registry = {
     materialInvalid: 'Choose a material from the list.',
     extent: 'Extent',
     hands: 'Hands',
+    handsHint:
+      'The label is how the hand is cited, such as m1, m2 or A². Corrections in the transcripts name their hand by it.',
     handLabel: 'Label',
     handDescription: 'Description',
     handMain: 'Scribe',
@@ -293,6 +296,8 @@ export const registry = {
     defaultName: (witness: string) => `Transcript of ${witness}`,
     nameRequired: 'Give the transcript a name.',
     keepsWritten: 'Keep a diplomatic form beside the normalized',
+    keepsWrittenHint:
+      'Every word as the witness writes it, beside the word as it is read. Editions compare the second. It can be turned on later, under Settings…',
     startFrom: 'Start from another transcript',
     /** The name, for a screen reader, of the list shown when that is ticked. */
     startFromWhich: 'Transcript to Start From',
