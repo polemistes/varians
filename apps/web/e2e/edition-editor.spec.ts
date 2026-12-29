@@ -15,7 +15,8 @@
  * follows the caret, and so it stands in the reader's panel. Ctrl+Z takes
  * back whatever was done last, an adoption and a moved line as well as what is
  * typed, wherever the focus is, and the edition's list of adopted conjectures
- * follows; another's work it leaves alone.
+ * follows; another's work it leaves alone. A note says on which words it
+ * stands, and is opened again to be changed.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
@@ -46,6 +47,7 @@ import { eq, inArray } from 'drizzle-orm';
 import { s } from '../src/lib/strings/en';
 import { editor as ed } from '../src/lib/strings/editor';
 import { reader as rd } from '../src/lib/strings/reader';
+import { recordActions as ra } from '../src/lib/strings/record-actions';
 import { replaceContent } from '../src/lib/server/documents/service.ts';
 import { DEFAULT_CONVENTIONS } from '../src/lib/server/seed/sample.ts';
 import { resolveLabels, schemeOfWork } from '../src/lib/server/segments.ts';
@@ -733,4 +735,45 @@ test('another’s change comes in, and Ctrl+Z leaves it alone', async ({ page })
   expect(text[0]).toContain('γυναῖκες σοφώτερον');
   expect(text[4]).toContain('σῶσαι');
   expect(text[2]).toBe(`42: ${LINES[2]}`);
+});
+
+test('a note says on which words it stands, and can be edited', async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const edition = await makeEdition('notes');
+  await openEditor(page, edition);
+  const section = band(page).locator('section', {
+    has: page.getByRole('heading', { name: '46', exact: true }),
+  });
+  const asks = (words: string) => page.getByRole('dialog', { name: ed.noteTitle('46', words) });
+
+  // On a word selected, from the toolbar.
+  await word(page, 'χἤγχουσα').dblclick();
+  await page.getByRole('toolbar').getByRole('button', { name: ed.note, exact: true }).click();
+  await expect(asks('χἤγχουσα').getByRole('textbox').first()).toBeFocused();
+  await page.keyboard.type('R has this verse afer 47.');
+  await asks('χἤγχουσα').getByRole('button', { name: ed.noteSave }).click();
+  await expect(asks('χἤγχουσα')).toHaveCount(0);
+  await expect(section).toContainText('χἤγχουσα: R has this verse afer 47.');
+  // A misprint is put right in the same window.
+  await section.getByRole('button', { name: ra.note.editOf('46') }).click();
+  await expect(asks('χἤγχουσα').getByRole('textbox').first()).toHaveValue(
+    'R has this verse afer 47.',
+  );
+  await asks('χἤγχουσα').getByRole('textbox').first().fill('R has this verse after 48.');
+  await shoot(page, 'note-edit');
+  await asks('χἤγχουσα').getByRole('button', { name: ed.dialogs.save, exact: true }).click();
+  await expect(section).toContainText('χἤγχουσα: R has this verse after 48.');
+
+  // On the verse, from the band, with only the caret in it: no words are named.
+  await word(page, 'διαφανῆ').click();
+  await section.getByRole('button', { name: ed.note, exact: true }).click();
+  await asks('').getByRole('textbox').first().fill('The whole verse.');
+  await asks('').getByRole('button', { name: ed.noteSave }).click();
+  await expect(section).toContainText('The whole verse.');
+  await expect(section).not.toContainText(': The whole verse.');
+  await word(page, 'χἤγχουσα').click();
+  await shoot(page, 'notes-in-the-band');
+  await page.reload();
+  await expect(section).toContainText('χἤγχουσα: R has this verse after 48.');
 });

@@ -1,8 +1,9 @@
 /**
  * Notes of an edition.
- *   GET                                   every note
- *   POST   { segmentId, tokenIds?, text } a new note
- *   PATCH  { id, text }
+ *   GET                                               every note
+ *   GET    ?id=                                       one note, with what it cites
+ *   POST   { segmentId, tokenIds?, text, citations? } a new note
+ *   PATCH  { id, text, citations? }                   citations left out stay as they are
  *   DELETE { id }
  */
 import { error, json } from '@sveltejs/kit';
@@ -11,11 +12,9 @@ import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import type { RequestHandler } from './$types';
 import { loadEditionAccess } from '$lib/server/edition-access';
-import { addNote, deleteNote, notesOf, updateNote } from '$lib/server/notes';
+import { addNote, deleteNote, noteToEdit, notesOf, updateNote } from '$lib/server/notes';
 
-const create = z.object({
-  segmentId: z.string().min(1).max(64),
-  tokenIds: z.array(z.string().max(64)).max(500).optional(),
+const said = {
   text: z.string().trim().min(1).max(10000),
   citations: z
     .array(
@@ -27,8 +26,13 @@ const create = z.object({
     )
     .max(20)
     .optional(),
+};
+const create = z.object({
+  segmentId: z.string().min(1).max(64),
+  tokenIds: z.array(z.string().max(64)).max(500).optional(),
+  ...said,
 });
-const patch = z.object({ id: z.string().min(1), text: z.string().trim().min(1).max(10000) });
+const patch = z.object({ id: z.string().min(1), ...said });
 const remove = z.object({ id: z.string().min(1) });
 
 async function access(locals: App.Locals, id: string, edit: boolean) {
@@ -38,9 +42,15 @@ async function access(locals: App.Locals, id: string, edit: boolean) {
   return result;
 }
 
-export const GET: RequestHandler = async ({ locals, params }) => {
+export const GET: RequestHandler = async ({ locals, params, url }) => {
   // The notes as they stand now are the editors'; readers get those of the published version through the reader.
   const { edition } = await access(locals, params.id, true);
+  const id = url.searchParams.get('id');
+  if (id) {
+    const note = await noteToEdit(locals.db, edition.id, id);
+    if (!note) throw error(404, 'No such note');
+    return json({ note });
+  }
   return json({ notes: await notesOf(locals.db, edition.id) });
 };
 
@@ -69,8 +79,9 @@ export const PATCH: RequestHandler = async ({ locals, params, request }) => {
   const { edition } = await access(locals, params.id, true);
   const parsed = patch.safeParse(await request.json().catch(() => null));
   if (!parsed.success) throw error(400, 'id and text are required');
-  if (!(await updateNote(locals.db, edition.id, parsed.data.id, parsed.data.text)))
-    throw error(404, 'No such note');
+  const { id, text, citations } = parsed.data;
+  const change = { text, ...(citations ? { citations } : {}) };
+  if (!(await updateNote(locals.db, edition.id, id, change))) throw error(404, 'No such note');
   return json({ ok: true });
 };
 

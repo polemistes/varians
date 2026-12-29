@@ -30,7 +30,9 @@ export const editor = {
   variantAt: (labels: string) => `See ${labels}`,
   saving: 'saving…',
   note: 'Note…',
-  noteTitle: 'Note on',
+  /** The window of a note: on a segment, or on some of its words. */
+  noteTitle: (segment: string, words: string) =>
+    words ? `Note on ${segment}, ${words}` : `Note on ${segment}`,
   noteSave: 'Add Note',
   noSegments: 'Nothing on screen yet.',
   drift: (form: string, siglum: string, now: string) =>

@@ -5,7 +5,12 @@
 import { newId } from '@varians/core';
 import { notes, users, type Database } from '@varians/db';
 import { and, eq } from 'drizzle-orm';
-import { setCitations, type CitationInput } from './bibliography.ts';
+import {
+  citationsByRecord,
+  setCitations,
+  type CitationInput,
+  type CitationView,
+} from './bibliography.ts';
 
 export interface NoteView {
   id: string;
@@ -14,6 +19,24 @@ export interface NoteView {
   text: string;
   author: string | null;
   authorId: string | null;
+}
+
+/** A note as the window that changes it takes it: with what it cites. */
+export interface NoteToEdit extends NoteView {
+  citations: CitationView[];
+}
+
+export async function noteToEdit(
+  db: Database,
+  editionId: string,
+  noteId: string,
+): Promise<NoteToEdit | null> {
+  const note = (await notesOf(db, editionId)).find((n) => n.id === noteId);
+  if (!note) return null;
+  return {
+    ...note,
+    citations: (await citationsByRecord(db, 'note', [noteId])).get(noteId) ?? [],
+  };
 }
 
 export async function notesOf(db: Database, editionId: string): Promise<NoteView[]> {
@@ -52,18 +75,21 @@ export async function addNote(
   return row!;
 }
 
+/** Change what a note says and, where they are given, what it cites; its words and its author stay. */
 export async function updateNote(
   db: Database,
   editionId: string,
   noteId: string,
-  text: string,
+  change: { text: string; citations?: CitationInput[] },
 ): Promise<boolean> {
   const rows = await db
     .update(notes)
-    .set({ text: text.trim() })
+    .set({ text: change.text.trim() })
     .where(and(eq(notes.id, noteId), eq(notes.editionId, editionId)))
     .returning({ id: notes.id });
-  return rows.length > 0;
+  if (rows.length === 0) return false;
+  if (change.citations) await setCitations(db, { noteId, editionId }, change.citations);
+  return true;
 }
 
 export async function deleteNote(

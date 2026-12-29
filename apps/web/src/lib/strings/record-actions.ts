@@ -95,6 +95,8 @@ export const recordActions = {
 
   /** What is taken out of a list or ended, and asks first. */
   note: {
+    edit: 'Edit…',
+    editOf: (segment: string) => `Edit the Note on ${segment}`,
     delete: 'Delete…',
     deleteOf: (segment: string) => `Delete the Note on ${segment}`,
     deleteTitle: 'Delete Note',

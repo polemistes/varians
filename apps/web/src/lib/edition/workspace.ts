@@ -13,6 +13,7 @@ import {
   segmentIds as segmentIdsOf,
   siteTokenIds,
   touchedIds,
+  trimPunctuation,
   type Id,
   type Item,
   type Lineation,
@@ -21,6 +22,7 @@ import {
   type Site,
   type Stream,
   type Token,
+  type Unit,
   newId,
 } from '@varians/core';
 import { isReviewedIn, type SegmentOutline, type SiteOutline } from './outline.ts';
@@ -495,6 +497,13 @@ export function stepSite(
     if (!ref.site.minor && (!unreviewedOnly || !isDone(ref))) return ref;
   }
   return null;
+}
+
+/** The edition's words that some tokens are, as a sentence quotes them: without the punctuation at the ends. Empty where none of them is in the text any more. */
+export function wordsOf(baseUnits: readonly Unit[], tokenIds: readonly Id[]): string {
+  const wanted = new Set(tokenIds);
+  const units = baseUnits.filter((unit) => unit.tokenIds.some((id) => wanted.has(id)));
+  return trimPunctuation(units.map((unit) => unit.text).join(' '));
 }
 
 /** Ids of the items an operation list brings in (inserted or replacing). */

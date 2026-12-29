@@ -17,6 +17,7 @@
   import VariantThere from '$lib/components/variant/VariantThere.svelte';
   import { keyOfSite, needsReview, type SegmentForAdoption } from '$lib/edition/adopt-client';
   import type { ActiveSite, SegmentViewClient } from '$lib/edition/types';
+  import { wordsOf } from '$lib/edition/workspace';
   import { passageIndex } from '$lib/reader/passages';
   import { orderOfSiteIndex, siteKey } from '$lib/reader/sites';
   import {
@@ -63,6 +64,7 @@
     onwitness?: (siglum: string) => void;
     /** A note on a segment. */
     onnote?: (segmentId: string) => void;
+    oneditnote?: (segmentId: string, noteId: string) => void;
     ondeletenote?: (segmentId: string, noteId: string) => void;
     /** Take a witness's current reading for words taken from it that it now reads otherwise. */
     ontakecurrent?: (segmentId: string, drift: Drift[]) => void;
@@ -87,6 +89,7 @@
     onfocus,
     onwitness,
     onnote,
+    oneditnote,
     ondeletenote,
     ontakecurrent,
   }: Props = $props();
@@ -428,14 +431,25 @@
           {/if}
           {#each segment.notes.filter((n) => (n.segmentId ?? segment.segmentId) === section.segmentId) as note (note.id)}
             <div class="mt-1 flex items-baseline gap-2 pl-5 sm:pl-14 text-xs text-ink-soft">
-              <span class="font-serif text-sm text-ink">{note.text}</span>
+              <!-- What it says, after the words it stands on; a note on the segment has none. -->
+              <span class="font-serif text-sm text-ink"
+                >{#if wordsOf(segment.baseUnits, note.tokenIds)}<span class="font-semibold"
+                    >{wordsOf(segment.baseUnits, note.tokenIds)}:</span
+                  >{' '}{/if}{note.text}</span
+              >
               {#if note.cites?.length}<span class="text-ink-soft">({note.cites.join('; ')})</span
                 >{/if}
               {#if note.author}<span class="text-ink-muted">{note.author}</span>{/if}
               {#if canEdit}
                 <button
                   type="button"
-                  class="ml-auto text-ink-muted hover:text-danger"
+                  class="ml-auto shrink-0 text-ink-muted hover:text-ink"
+                  aria-label={ra.note.editOf(section.label)}
+                  onclick={() => oneditnote?.(section.segmentId, note.id)}>{ra.note.edit}</button
+                >
+                <button
+                  type="button"
+                  class="shrink-0 text-ink-muted hover:text-danger"
                   aria-label={ra.note.deleteOf(section.label)}
                   onclick={() => ondeletenote?.(section.segmentId, note.id)}
                   >{ra.note.delete}</button

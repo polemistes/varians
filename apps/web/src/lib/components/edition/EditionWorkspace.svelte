@@ -49,7 +49,7 @@
   import ApparatusBand, { type Choice } from './ApparatusBand.svelte';
   import ConjectureDialog, { type ConjectureDraft } from './ConjectureDialog.svelte';
   import CopyTextDialog, { type CopyRange } from './CopyTextDialog.svelte';
-  import NoteDialog from './NoteDialog.svelte';
+  import NoteDialog, { type NoteDraft } from './NoteDialog.svelte';
   import { PaneSize } from '$lib/layout/pane-size.svelte';
   import { formatCitation } from '$lib/bibliography/format';
   import type { CitationDraft } from '$lib/bibliography/types';
@@ -110,6 +110,7 @@
     windowAround,
     witnessIndex,
     witnessTokensAt,
+    wordsOf,
   } from '$lib/edition/workspace';
   import type { ActiveSite, EditionViewClient, SegmentViewClient } from '$lib/edition/types';
   import { editor as s } from '$lib/strings/editor';
@@ -1288,44 +1289,101 @@
 
   // Notes
 
-  let noteOpen = $state(false);
-  let noteSegment = $state<Id | null>(null);
+  /** The note the window writes or changes; null when it is closed. */
+  let noteDraft = $state.raw<NoteDraft | null>(null);
+  const noteOpen = $derived(noteDraft !== null);
   let noteBusy = $state(false);
 
-  async function submitNote(text: string, citations: CitationDraft[]) {
-    const segmentId = noteSegment;
-    if (!segmentId) return;
+  /** Note…: on the words selected in a segment, or on the segment where none are. */
+  function openNote(segmentId: Id) {
+    const tokenIds = api?.hasRange()
+      ? selection.ids.filter((id) => segmentOfItem(stream, id) === segmentId)
+      : [];
+    noteDraft = noteOn(segmentId, tokenIds, { id: null, text: '', citations: [] });
+  }
+
+  function noteOn(
+    segmentId: Id,
+    tokenIds: Id[],
+    said: Pick<NoteDraft, 'id' | 'text' | 'citations'>,
+  ): NoteDraft {
+    const units = viewOf(segmentId)?.baseUnits ?? [];
+    const words = wordsOf(units, tokenIds);
+    return { ...said, segmentId, tokenIds, segmentLabel: labelOf[segmentId] ?? '', words };
+  }
+
+  /** Edit… beside a note: the same window, with what the note says and cites. */
+  async function editNote(segmentId: Id, noteId: Id) {
+    const response = await fetch(`/api/editions/${editionId}/notes?id=${noteId}`);
+    if (!response.ok) {
+      toasts.error(ra.failed);
+      return;
+    }
+    const { note } = (await response.json()) as {
+      note: {
+        text: string;
+        tokenIds: Id[];
+        citations: {
+          itemId: Id;
+          label: string;
+          prenote: string | null;
+          postnote: string | null;
+        }[];
+      };
+    };
+    const citations = note.citations.map((c) => ({
+      itemId: c.itemId,
+      label: c.label,
+      prenote: c.prenote ?? '',
+      postnote: c.postnote ?? '',
+    }));
+    noteDraft = noteOn(segmentId, note.tokenIds, { id: noteId, text: note.text, citations });
+  }
+
+  async function submitNote(draft: NoteDraft, text: string, citations: CitationDraft[]) {
+    const { id, segmentId, tokenIds } = draft;
     noteBusy = true;
     try {
-      const tokenIds = selection.ids.filter((id) => segmentOfItem(stream, id) === segmentId);
       const cited = citations.map((c) => ({
         itemId: c.itemId,
         prenote: c.prenote || null,
         postnote: c.postnote || null,
       }));
       const response = await fetch(`/api/editions/${editionId}/notes`, {
-        method: 'POST',
+        method: id ? 'PATCH' : 'POST',
         headers: json,
-        body: JSON.stringify({ segmentId, tokenIds, text, citations: cited }),
+        body: JSON.stringify({
+          ...(id ? { id } : { segmentId, tokenIds }),
+          text,
+          citations: cited,
+        }),
       });
       if (!response.ok) throw new Error(response.statusText);
-      const { note } = (await response.json()) as { note: SegmentViewClient['notes'][number] };
       const cites = citations.map((c) => formatCitation(c.label, c.prenote, c.postnote));
-      const segment = viewOf(segmentId);
-      if (segment)
-        views = {
-          ...views,
-          [segment.segmentId]: {
-            ...segment,
-            notes: [...segment.notes, { ...note, segmentId, cites }],
-          },
-        };
-      noteOpen = false;
+      if (id)
+        changeNotes(segmentId, (notes) =>
+          notes.map((n) => (n.id === id ? { ...n, text, cites } : n)),
+        );
+      else {
+        const { note } = (await response.json()) as { note: SegmentViewClient['notes'][number] };
+        changeNotes(segmentId, (notes) => [...notes, { ...note, segmentId, cites }]);
+      }
+      noteDraft = null;
     } catch {
       toasts.error(s.workspace.saveError(''));
     } finally {
       noteBusy = false;
     }
+  }
+
+  /** The notes of the passage that holds a segment, changed on show without asking for the passage again. */
+  function changeNotes(
+    segmentId: Id,
+    change: (notes: SegmentViewClient['notes']) => SegmentViewClient['notes'],
+  ) {
+    const segment = viewOf(segmentId);
+    if (segment)
+      views = { ...views, [segment.segmentId]: { ...segment, notes: change(segment.notes) } };
   }
 
   /** The note the window asks about: it is deleted only when the window is confirmed. */
@@ -1347,12 +1405,7 @@
       body: JSON.stringify({ id: noteId }),
     });
     if (!response.ok) return ra.failed;
-    const segment = viewOf(segmentId);
-    if (segment)
-      views = {
-        ...views,
-        [segment.segmentId]: { ...segment, notes: segment.notes.filter((n) => n.id !== noteId) },
-      };
+    changeNotes(segmentId, (notes) => notes.filter((n) => n.id !== noteId));
     return null;
   }
 
@@ -1842,10 +1895,7 @@
             onpointerdown={(e) => e.preventDefault()}
             onclick={() => {
               const id = selection.ids[0] ? segmentOfItem(stream, selection.ids[0]) : null;
-              if (id) {
-                noteSegment = id;
-                noteOpen = true;
-              }
+              if (id) openNote(id);
             }}>{s.note}</button
           >
         </div>
@@ -1961,10 +2011,8 @@
         onregister={(segmentId, site) => openConjecture(segmentId, site)}
         onfocus={(at, site) => (site ? focusSite(at.segmentId, site) : focusOrder(at))}
         onwitness={showWitness}
-        onnote={(segmentId) => {
-          noteSegment = segmentId;
-          noteOpen = true;
-        }}
+        onnote={openNote}
+        oneditnote={(segmentId, noteId) => void editNote(segmentId, noteId)}
         ondeletenote={askDeleteNote}
         ontakecurrent={takeCurrent}
       />
@@ -2037,11 +2085,10 @@
   }}
 />
 <NoteDialog
-  bind:open={noteOpen}
-  segmentLabel={noteSegment ? (labelOf[noteSegment] ?? '') : ''}
+  draft={noteDraft}
   busy={noteBusy}
-  onsubmit={(text, citations) => void submitNote(text, citations)}
-  oncancel={() => (noteOpen = false)}
+  onsubmit={(draft, text, citations) => void submitNote(draft, text, citations)}
+  oncancel={() => (noteDraft = null)}
 />
 
 <style>
