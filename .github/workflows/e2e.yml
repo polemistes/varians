@@ -49,6 +49,9 @@ jobs:
           } > apps/web/.env.test
       - name: Migrations
         run: pnpm db:migrate
+      # The first account of an empty installation is its administrator: without one, it would be a test's own user.
+      - name: An administrator
+        run: pnpm --filter @varians/web seed
       - name: Browser
         run: pnpm --filter @varians/web exec playwright install --with-deps chromium
       - name: Browser tests
