@@ -689,7 +689,24 @@
   // The caret and the site
 
   /** The words selected are those a step or a move went to, and not a word the editor chose. */
-  let selectedByStep = false;
+  let selectedByStep = $state(false);
+  /** The keyboard is in the text, or on the row of commands over it. */
+  let inText = $state(false);
+  /**
+   * Words that a step went to while the keyboard stayed where it was, on an
+   * entry of the list or a button of the band: what is typed does not come to
+   * them, so they are lit as the variant one is at and do not look selected.
+   */
+  const onlyLit = $derived(selectedByStep && !inText);
+
+  function onFocusLeaves(event: FocusEvent) {
+    // Where the whole window loses the focus, the text keeps it in the window.
+    const to = event.relatedTarget ?? document.activeElement;
+    inText = to instanceof Node && !!editorColumn?.contains(to);
+  }
+
+  /** Whether a button was pressed with the pointer: one pressed from the keyboard keeps the focus, to be pressed again. */
+  const byPointer = (event: MouseEvent) => event.detail > 0;
 
   function onSelection(ids: Id[], caret: Id | null) {
     selection = { ids, caret };
@@ -714,20 +731,28 @@
   }
 
   /**
-   * Open a variant of the order of segments: the text is brought to the first
-   * of its lines, which are lit. Words selected elsewhere are let go, the
-   * caret staying where it is.
+   * Go to a variant that has no words in the edition: the caret goes with the
+   * step, to what stands at the place, so that nothing is typed over words
+   * selected elsewhere, and the variant is the active one.
    */
-  function focusOrder(at: ActiveSite) {
-    if (!placeOf(orders, at)) return;
-    api?.clearSelection();
+  function placeAt(at: ActiveSite, segmentId: Id | null, item: Id | null, side: 'start' | 'end') {
+    if (item) {
+      api?.placeCaret(item, side);
+      api?.scrollToToken(item);
+    } else api?.clearSelection();
     selectionTick++;
     active = { ...at };
-    caretSegment = at.segmentId;
+    if (segmentId) caretSegment = segmentId;
+    selectionWaiting = false;
+  }
+
+  /** Open a variant of the order of segments: the text is brought to the first of its lines, which are lit. */
+  function focusOrder(at: ActiveSite) {
+    if (!placeOf(orders, at)) return;
     const first = stream.items.find(
       (item) => item.kind !== 'break' && item.segment?.segmentId === at.segmentId,
     );
-    if (first) api?.scrollToToken(first.id);
+    placeAt(at, at.segmentId, first?.id ?? null, 'start');
   }
 
   /** Show a witness beside the text: the chosen one in the witness pane. */
@@ -741,16 +766,11 @@
     const segment = views[segmentId];
     caretSegment = segment ? standsIn(segment, site.index) : segmentId;
     if (!segment || !api) return;
+    const at = { segmentId, siteIndex: site.index };
     const unprinted = unprintedAt(segment, site.index);
     if (unprinted) {
-      // A segment the edition does not print: the text is brought to where it would stand. A selection
-      // of other words is let go, the caret staying where it is, and the variant stays the active one.
-      api.clearSelection();
-      selectionTick++;
-      active = { segmentId, siteIndex: site.index };
-      caretSegment = unprinted.segmentId;
-      const place = printPlace(stream, unprinted.after);
-      if (place) api.scrollToToken(place);
+      // A segment the edition does not print: the text is brought to where it would stand.
+      placeAt(at, unprinted.segmentId, printPlace(stream, unprinted.after), 'end');
       return;
     }
     const ids = siteTokenIds(site, segment.baseUnits);
@@ -758,10 +778,9 @@
       api.selectTokens(ids[0]!, ids[ids.length - 1]!);
       selectedByStep = true;
     } else {
-      const before = segment.baseUnits[site.baseFrom - 1]?.tokenIds;
-      const near = before?.[before.length - 1] ?? segment.baseUnits[site.baseFrom]?.tokenIds[0];
-      if (near) api.scrollToToken(near);
-      active = { segmentId, siteIndex: site.index };
+      const before = segment.baseUnits[site.baseFrom - 1]?.tokenIds.at(-1);
+      const after = segment.baseUnits[site.baseFrom]?.tokenIds[0];
+      placeAt(at, null, before ?? after ?? null, before ? 'end' : 'start');
     }
   }
 
@@ -777,7 +796,8 @@
     if (site) focusSite(ref.segmentId, site);
   }
 
-  async function step(direction: 1 | -1, unreviewedOnly: boolean) {
+  /** Go to the next variant, or the one before. A step gives the keyboard to the text, unless a button is pressed with it. */
+  async function step(direction: 1 | -1, unreviewedOnly: boolean, intoText = true) {
     const ref = stepSite(
       sequence,
       outlines,
@@ -788,11 +808,16 @@
       caretSegment,
       orders,
     );
-    if (ref) await goTo(ref);
+    if (ref) await goTo(ref, intoText);
   }
 
-  /** Come to a variant, by a step or from the list of all variants. */
-  async function goTo(ref: SiteRef) {
+  /** Come to a variant, by a step or from the list of all variants, with the keyboard or without. */
+  async function goTo(ref: SiteRef, intoText: boolean) {
+    await comeTo(ref);
+    if (intoText) api?.focus();
+  }
+
+  async function comeTo(ref: SiteRef) {
     if (orderOfSiteIndex(ref.site.index) !== null) {
       focusOrder({ segmentId: ref.segmentId, siteIndex: ref.site.index });
       return;
@@ -1580,6 +1605,7 @@
 
   let speakerAsked = $state.raw<SpeakerRequest | null>(null);
   let speakerKeepOpen = $state(false);
+  let speakerField = $state<SpeakerField | null>(null);
 
   /** Speaker…: at the caret, or in place of the one word selected. */
   function openSpeaker() {
@@ -1614,6 +1640,36 @@
   function speakerRect() {
     const place = speakerAsked?.place;
     return place ? (api?.itemRect(place.kind === 'after' ? null : place.id) ?? null) : null;
+  }
+
+  /** The place the field stands at is in view, which it leaves when the text is scrolled. */
+  const speakerSeen = $derived.by(() => {
+    void speakerAsked;
+    void selectionTick;
+    const rect = speakerRect();
+    const pane = api?.paneRect();
+    return !!rect && !!pane && rect.bottom > pane.top && rect.top < pane.bottom;
+  });
+
+  /**
+   * A key while the field is open is the field's, also where the text has the
+   * focus: none comes to the text unseen. Where the field is out of sight with
+   * its word, the first key brings both into view and does nothing else.
+   */
+  function onSpeakerKey(event: KeyboardEvent): boolean {
+    if (!speakerAsked || !(event.target instanceof Element)) return false;
+    if (/^(Escape|Shift|Control|Alt|AltGraph|Meta|CapsLock)$/u.test(event.key)) return false;
+    const inField = event.target.closest('.speaker-field') !== null;
+    if (!inField && !event.target.closest('.cm-content')) return false;
+    if (!speakerSeen) {
+      event.preventDefault();
+      event.stopPropagation();
+      const at = speakerAsked.place.id ?? stream.items[0]?.id;
+      if (at) api?.scrollToToken(at);
+      speakerField?.focus();
+    } else if (inField) return false;
+    else speakerField?.takeKey(event);
+    return true;
   }
 
   function putSpeaker(name: string, everywhere: boolean) {
@@ -1654,11 +1710,41 @@
     openSpeaker();
   }
 
-  /** With the field kept open, a click on a word takes it there. */
-  function onTextClick(event: MouseEvent) {
-    if (!speakerAsked || !speakerKeepOpen || !(event.target instanceof Element)) return;
-    // A click on a speaker has taken it there already.
-    if (event.target.closest('.cm-content') && !event.target.closest('.cm-object')) openSpeaker();
+  /** The pointer went down on the text, and not on something that is no word, whose click opens what it is. */
+  let textPressed = false;
+
+  function onTextPress(event: MouseEvent) {
+    const on = event.target instanceof Element ? event.target : null;
+    textPressed =
+      event.button === 0 &&
+      !!on?.closest('.cm-content') &&
+      !on.closest('.cm-object, .cm-point-mark');
+  }
+
+  /**
+   * With the field kept open, a click on a word takes it there; else it closes
+   * the field. It is done when the pointer is released and does not wait for
+   * the click, which the browser leaves out where the word has been drawn anew
+   * under the pointer, as the words of a variant are when it becomes the
+   * active one.
+   */
+  function onPointerReleased() {
+    const pressed = textPressed;
+    textPressed = false;
+    if (!pressed) return;
+    // A click where the caret stands already is a click on that word as well: a step may have left another variant the active one.
+    if (!speakerAsked) onSelection(selection.ids, selection.caret);
+    else if (speakerKeepOpen) openSpeaker();
+    else closeSpeaker();
+  }
+
+  /** What is put in without a key, by dictation or a paste, does not come to the text either while the field is open. */
+  function onTextInput(event: InputEvent) {
+    if (!speakerAsked || !(event.target instanceof Element)) return;
+    if (!event.target.closest('.cm-content')) return;
+    event.preventDefault();
+    event.stopPropagation();
+    speakerField?.takeText(event.data ?? '');
   }
 
   // Copying text from a transcript of the conspectus
@@ -1734,6 +1820,7 @@
   }
 
   function onKey(event: KeyboardEvent) {
+    if (onSpeakerKey(event)) return;
     if (onUndoKey(event)) {
       event.preventDefault();
       event.stopPropagation();
@@ -1774,9 +1861,11 @@
 
   onMount(() => {
     window.addEventListener('keydown', onKey, true);
+    window.addEventListener('mouseup', onPointerReleased);
     window.addEventListener('beforeunload', onBeforeUnload);
     return () => {
       window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('mouseup', onPointerReleased);
       window.removeEventListener('beforeunload', onBeforeUnload);
       void session.flush().finally(() => session.close());
     };
@@ -1819,6 +1908,7 @@
       !canEdit ||
       !api ||
       selection.ids.length === 0 ||
+      onlyLit ||
       !editorColumn ||
       conjectureOpen ||
       noteOpen ||
@@ -1885,7 +1975,10 @@
       bind:this={editorColumn}
       onpointerup={() => setTimeout(() => selectionTick++, 0)}
       onkeyup={() => selectionTick++}
-      onclick={onTextClick}
+      onmousedowncapture={onTextPress}
+      onbeforeinputcapture={onTextInput}
+      onfocusin={() => (inText = true)}
+      onfocusout={onFocusLeaves}
       role="presentation"
     >
       {#if canEdit}
@@ -1974,7 +2067,7 @@
         onrequestsegment={(id, current) => void requestSegment(id, current)}
         onobject={openObject}
         bind:api
-        class="min-h-0 flex-1 px-2"
+        class="min-h-0 flex-1 px-2 {onlyLit ? 'only-lit' : ''}"
       />
       {#if toolbarAt && !speakerAsked}
         <div
@@ -2073,7 +2166,7 @@
             active={activeEntry}
             {canEdit}
             lang={view.languages[0] ?? ''}
-            ongo={(ref) => void goTo(ref)}
+            ongo={(ref, event) => void goTo(ref, event instanceof MouseEvent && byPointer(event))}
             onkeep={(ticked) => judgeTicked(ticked, (x) => list.keep(x))}
             onminor={(ticked) => judgeTicked(ticked, (x) => list.minor(x))}
           />
@@ -2118,20 +2211,21 @@
         <Button
           size="sm"
           variant="ghost"
-          onclick={() => step(-1, false)}
+          onclick={(event: MouseEvent) => step(-1, false, byPointer(event))}
           title={s.workspace.previousSite}>‹</Button
         >
         <Button
           size="sm"
           variant="ghost"
-          onclick={() => step(1, false)}
+          onclick={(event: MouseEvent) => step(1, false, byPointer(event))}
           title={s.workspace.nextSite}>›</Button
         >
         <Button
           size="sm"
           variant="secondary"
           disabled={!outlineReady || unreviewed === 0}
-          onclick={() => step(1, true)}>{s.workspace.nextUnreviewed}</Button
+          onclick={(event: MouseEvent) => step(1, true, byPointer(event))}
+          >{s.workspace.nextUnreviewed}</Button
         >
       </span>
       {#if lastAdoption}
@@ -2158,7 +2252,11 @@
         onkind={(segmentId, site) => void setKind(segmentId, site)}
         onminor={(at) => void judge(at)}
         onregister={(segmentId, site) => openConjecture(segmentId, site)}
-        onfocus={(at, site) => (site ? focusSite(at.segmentId, site) : focusOrder(at))}
+        onfocus={(at, site, event) => {
+          if (site) focusSite(at.segmentId, site);
+          else focusOrder(at);
+          if (byPointer(event)) api?.focus();
+        }}
         onwitness={showWitness}
         onnote={openNote}
         oneditnote={(segmentId, noteId) => void editNote(segmentId, noteId)}
@@ -2207,10 +2305,12 @@
   oncancel={() => (objectOpen = false)}
 />
 <SpeakerField
+  bind:this={speakerField}
   request={speakerAsked}
   bind:keepOpen={speakerKeepOpen}
   root={editorColumn}
   placeRect={speakerRect}
+  seen={speakerSeen}
   onput={putSpeaker}
   onremove={removeSpeaker}
   onundo={undoFromSpeaker}
@@ -2251,6 +2351,11 @@
   .workspace :global(.vs-active) {
     background: var(--color-accent-soft);
     border-radius: 2px;
+  }
+  /* Lit as the variant one is at, and not as words that what is typed would replace. */
+  .workspace
+    :global(.only-lit .cm-editor > .cm-scroller > .cm-selectionLayer .cm-selectionBackground) {
+    background: transparent;
   }
   .workspace :global(.vs-conjecture) {
     color: var(--color-accent);

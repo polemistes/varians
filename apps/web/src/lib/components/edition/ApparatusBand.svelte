@@ -59,7 +59,7 @@
     onminor?: (at: ActiveSite) => void;
     onregister?: (passageId: string, site: Site) => void;
     /** Bring the text to a variant: to its words, or, for one of the order of segments (no site), to the lines it concerns. */
-    onfocus?: (at: ActiveSite, site: Site | null) => void;
+    onfocus?: (at: ActiveSite, site: Site | null, event: MouseEvent) => void;
     /** A siglum was activated: the siglum of the conspectus. */
     onwitness?: (siglum: string) => void;
     /** A note on a segment. */
@@ -330,7 +330,7 @@
               <button
                 type="button"
                 class="rounded text-left text-base text-ink hover:underline"
-                onclick={() => onfocus?.(at, site)}
+                onclick={(event) => onfocus?.(at, site, event)}
               >
                 {#if whereText(place)}
                   <PlaceWords variant={place} {lang} kinds={!canEdit} />
