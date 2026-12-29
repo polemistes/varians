@@ -722,6 +722,9 @@ test.describe('a correction', () => {
     await row(page).getByRole('button', { name: w.toolbar.correction }).click();
     await expect(dialog.getByLabel(w.correction.hand)).toHaveValue(hand);
     await dialog.getByRole('button', { name: w.correction.cancel, exact: true }).click();
+    // The row stands over the line above until it is sent away.
+    await expect(row(page)).toBeVisible();
+    await page.keyboard.press('Escape');
     await word(page, 'ἐνθεῖν').dblclick();
     await row(page).getByRole('button', { name: w.toolbar.correction }).click();
     await expect(first).toHaveValue('ἐνθεῖν');
