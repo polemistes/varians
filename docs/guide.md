@@ -370,7 +370,7 @@ The tab **Variants** of the side pane has every variant of the edition in the or
 
 To keep the text at every interpretative variant, however long the text is: choose **Interpretative**, tick the box above the list, and press **Keep the Text**.
 
-The line at the foot then says what was done, _14 variants marked minor_, with **Undo**, which stands there until you mark others together. Undo takes back that act, whole, and nothing else: neither what you have done to the text since nor what you marked before. A variant that you or another editor has marked again since is left as it is, and the line says how many. Ctrl+Z does not do this, wherever you press it: it takes back the last change of the text.
+The line at the foot then says what was done, _14 variants marked minor_, with **Undo**, which stands there until you mark others together or leave the editor. Undo takes back that act, whole, and nothing else: neither what you have done to the text since nor what you marked before. A variant that you or another editor has marked again since is left as it is, and the line says how many. Ctrl+Z does not do this, wherever you press it: it takes back the last change of the text.
 
 ### Conjectures
 

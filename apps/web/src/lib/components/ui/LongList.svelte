@@ -71,15 +71,13 @@
 
   const keys = $derived(items.map(keyOf));
   const indexOf = $derived(new Map(keys.map((key, i) => [key, i] as const)));
+  const estimates = $derived(items.map((item) => estimate(item, width)));
   const offsets = $derived.by(() => {
     void measured;
-    return offsetsOf(
-      items.length,
-      (i) => place.heights.get(keys[i]!) ?? estimate(items[i]!, width),
-    );
+    return offsetsOf(items.length, (i) => place.heights.get(keys[i]!) ?? estimates[i]!);
   });
   /** The row Tab comes to: the one the keyboard was at, or the first. */
-  const at = $derived(Math.max(0, place.current === null ? 0 : (indexOf.get(place.current) ?? 0)));
+  const at = $derived(place.current === null ? 0 : (indexOf.get(place.current) ?? 0));
   /** The rows drawn, in order: those in view and near it, and the one Tab comes to, wherever it is. */
   const drawn = $derived.by(() => {
     const [from, to] = rowsInView(offsets, top, height, MARGIN);
@@ -161,19 +159,17 @@
     return () => observer!.disconnect();
   });
 
-  // Rows that go or come leave the view where it was, and the focus in the list.
+  // Rows that go or come leave the view where it was, and the keyboard and the focus in the list.
 
   let before: { keys: string[]; offsets: Float64Array } = {
     keys: [],
     offsets: new Float64Array(1),
   };
-  let lost: { index: number } | null = null;
+  let hadFocus = false;
   $effect.pre(() => {
     void items;
-    untrack(() => {
-      const on = document.activeElement;
-      lost = scroller && on !== scroller && scroller.contains(on) ? { index: at } : null;
-    });
+    const on = document.activeElement;
+    hadFocus = !!scroller && on !== scroller && scroller.contains(on);
   });
   $effect(() => {
     const [nowKeys, now, places] = [keys, indexOf, offsets];
@@ -182,8 +178,13 @@
         const held = heldRow(before.keys, before.offsets, top, now);
         if (held) scrollTo(places[held.index]! - held.below);
         else top = scroller.scrollTop;
-        if (lost && !scroller.contains(document.activeElement)) {
-          if (nowKeys.length) void focusRow(Math.min(lost.index, nowKeys.length - 1));
+        // The row the keyboard was at has gone: it is at the next that is still there, or at the last.
+        if (place.current !== null && !now.has(place.current)) {
+          const after = before.keys.slice(before.keys.indexOf(place.current) + 1);
+          place.current = after.find((key) => now.has(key)) ?? nowKeys.at(-1) ?? null;
+        }
+        if (hadFocus && !scroller.contains(document.activeElement)) {
+          if (nowKeys.length) void focusRow();
           else onempty?.();
         }
       }

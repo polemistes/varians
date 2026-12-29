@@ -5,13 +5,14 @@
  *   pnpm --filter @varians/web exec tsx scripts/stress.ts --slug stress [--json FILE] [--keep-cache] [--seed N]
  *
  * Reads DATABASE_URL, as the other scripts do, and refuses varians_dev. It
- * changes nothing lasting. Two things are written, both undone:
+ * changes nothing lasting. Three things are written, all undone:
  *   - the collation cache of the edition is emptied, so that the first view
  *     is cold, and refills as the run goes (it is derived data; --keep-cache
  *     leaves it and says so);
  *   - saves of a one-word change to two transcripts: the transcripts are put
  *     back as they were (content, version, changesets and checkpoints), and
- *     the archive queue is left with the marks those saves made.
+ *     the archive queue is left with the marks those saves made;
+ *   - five hundred variants are marked minor, and the marks taken back.
  * Archives and packages are written to a temporary directory and removed.
  */
 
@@ -72,11 +73,13 @@ const { collateEdition, forgetCollations } = await import('../src/lib/server/pas
 const { documentAt, loadDocument, rebuildSegmentIndex, saveOps } = await import(
   '../src/lib/server/documents/service.ts'
 );
+const { judgeVariants, takeBackJudgement } = await import('../src/lib/server/judgements.ts');
 const { pageViewsOf } = await import('../src/lib/server/pages.ts');
 const { loadReader, readerDetail, readerSites } = await import('../src/lib/server/reader-pages.ts');
 const { apparatusConventionsOf, editionOutline, editionView, refreshView } = await import(
   '../src/lib/server/reader.ts'
 );
+const { judgedVariant } = await import('../src/lib/edition/variant-list.ts');
 const { OPENING_SEGMENTS } = await import('../src/lib/edition/workspace.ts');
 const { resolveId } = await import('../src/lib/server/resolver.ts');
 const { refuseDevelopmentDatabase } = await import('../src/lib/server/seed/stress.ts');
@@ -515,6 +518,28 @@ async function sent(c: Context, view: EditionView): Promise<void> {
     'MB',
     `${Object.values(outline.outline).reduce((n, o) => n + o.sites.length, 0)} places`,
   );
+  const listMs = await medianOf(3, () => editionOutline(c.db, c.editionId, { readings: true }));
+  const listed = await editionOutline(c.db, c.editionId, { readings: true });
+  report(
+    'editor, the list of all variants: time',
+    listMs,
+    'ms',
+    'the outline with what each variant reads, asked for when the list is first opened',
+  );
+  report('editor, the list of all variants: JSON', mb(bytesOf(listed)), 'MB', 'as above');
+  // Many variants judged at once, and the act taken back: nothing of it stays.
+  const judged = Object.values(listed.outline)
+    .flatMap((o) => o.sites.filter((x) => !x.minor).map((x) => judgedVariant(o, x)))
+    .slice(0, 500);
+  const act = await timed(() => judgeVariants(c.db, c.editionId, judged, 'minor', c.owner.id));
+  report(
+    `editor, ${act.result.changed.length} variants marked minor: time`,
+    act.ms,
+    'ms',
+    'judgeVariants, in one transaction',
+  );
+  const back = await timed(() => takeBackJudgement(c.db, c.editionId, act.result, c.owner.id));
+  report('editor, that taken back: time', back.ms, 'ms', 'takeBackJudgement');
   const parts: Record<string, number> = {};
   for (const v of Object.values(view.segments))
     for (const [k, x] of Object.entries(lighten({ a: v }).a!))

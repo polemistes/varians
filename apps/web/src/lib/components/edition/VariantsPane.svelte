@@ -176,7 +176,9 @@
           indeterminate={ticked.length > 0 && ticked.length < listed.length}
           onchange={(event) => list.tickAll(listed, event.currentTarget.checked)}
         />
-        <span class="tabular-nums">{loading ? s.loading : s.tickAll(listed.length)}</span>
+        <span class="tabular-nums"
+          >{loading ? editor.workspace.counting : s.tickAll(listed.length)}</span
+        >
       </label>
       <span class="text-xs text-ink-soft tabular-nums"
         >{ticked.length ? s.ticked(ticked.length) : ''}</span

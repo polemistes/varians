@@ -180,7 +180,6 @@ export const editor = {
     /** Beside the box that ticks all that are listed. */
     tickAll: (n: number) => `All ${n}`,
     ticked: (n: number) => `${n} ticked`,
-    loading: 'Counting variants…',
     failed: 'The variants could not be loaded.',
     /** Beside an entry that is reviewed. */
     reviewed: 'Reviewed',

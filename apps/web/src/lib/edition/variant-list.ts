@@ -101,7 +101,7 @@ export function ordersWithReadings(
 // The list
 
 export interface VariantEntry {
-  /** What the variant is known by while the passages are drawn as they may be. */
+  /** What the variant is known by, however the passages are drawn: no two entries have the same. */
   id: string;
   ref: SiteRef;
   /** The label of the segments its words lie in. */
@@ -124,13 +124,17 @@ export function variantEntries(
   reviewed: ReadonlyMap<Id, ReadonlySet<string>>,
   labelOf: Readonly<Record<Id, string>>,
 ): VariantEntry[] {
+  const taken = new Set<string>();
   return sitesInOrder(order, outlines, { minor: true, orders }).flatMap((ref) => {
     const { site, outline } = ref;
     if (!site.readings) return [];
+    let id = nameOfVariant(judgedVariant(outline, site));
+    if (taken.has(id)) id = `${id} ${site.index}`;
+    taken.add(id);
     // A variant of the order stands with the first segment it concerns, which is all its label says: its readings name the others.
     const segments = orderOfSiteIndex(site.index) === null ? site.segments : [ref.segmentId];
     return {
-      id: nameOfVariant(judgedVariant(outline, site)),
+      id,
       ref,
       label: labelOfSegments(segments, labelOf),
       readings: site.readings,
