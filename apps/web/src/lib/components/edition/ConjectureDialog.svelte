@@ -8,6 +8,7 @@
   import { Button, Dialog, Field, Input, Select, Textarea } from '$lib/components/ui';
   import type { CitationDraft } from '$lib/bibliography/types';
   import { editor as s } from '$lib/strings/editor';
+  import { registry } from '$lib/strings/registry';
 
   export type ConjectureKind = 'substitution' | 'deletion' | 'addition' | 'lacuna';
 
@@ -97,6 +98,8 @@
       submit(true);
     }}
   >
+    <!-- The window is opened from within a draft, which nobody else sees. -->
+    <p class="text-ink-soft">{registry.conjecture.publicNote}</p>
     <Field label={s.conjecture.kind}>
       {#snippet children(control)}
         <Select {...control} bind:value={kind} options={kinds} />

@@ -340,6 +340,8 @@ export const registry = {
   conjecture: {
     add: 'Add New Conjecture…',
     addTitle: 'Add New Conjecture',
+    /** In the window, here and in the edition editor, whose draft is not public. */
+    publicNote: 'A conjecture is public as soon as it is saved.',
     editTitle: 'Edit the Conjecture',
     segment: 'Segment',
     segmentHint: (example: string) => `A label of this work, such as ${example}.`,
@@ -374,6 +376,7 @@ export const registry = {
   reading: {
     add: 'Add New Reported Reading…',
     addTitle: 'Add New Reported Reading',
+    publicNote: 'A reported reading is public as soon as it is saved.',
     editTitle: 'Edit the Reported Reading',
     witness: 'Witness',
     witnessRequired: 'Choose a witness.',

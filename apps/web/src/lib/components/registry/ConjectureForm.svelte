@@ -89,7 +89,12 @@
   };
 </script>
 
-<Dialog bind:open title={editing ? s.editTitle : s.addTitle} size="lg">
+<Dialog
+  bind:open
+  title={editing ? s.editTitle : s.addTitle}
+  description={editing ? undefined : s.publicNote}
+  size="lg"
+>
   <form
     id={formId}
     method="post"

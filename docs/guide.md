@@ -353,7 +353,7 @@ A conjecture belongs to the work, not to your edition: once registered, every ed
 
 - Select the words the conjecture concerns and choose **Conjecture…** in the small toolbar that appears under the selection, or press Alt+C. The conjecture is on the words selected, also where they are only some of the words of a variant; it then has an entry of its own in the band.
 - Choose the kind: substitution, deletion, addition or lacuna. Type the reading, the scholar who proposed it, and, under **References**, the works where it was proposed or discussed, with pages. **Proposed by** has your own name to begin with, for a conjecture of yours; where you do not know who proposed it, empty the field, and the apparatus says _proposer not named_. References come from the shared bibliography.
-- **Save** records the conjecture; **Save and Adopt** also puts it into your text. A conjecture registered in an edition belongs to the edition's owner, like the edition's text, so that every collaborator sees it.
+- **Save** records the conjecture; **Save and Adopt** also puts it into your text. A conjecture is public as soon as it is saved, also while your edition is a draft; the window says so. A conjecture registered in an edition belongs to the edition's owner, like the edition's text, so that every collaborator sees it.
 - The apparatus band shows the work's conjectures, whoever entered them, and any of them can be adopted. Which conjectures a draft edition has adopted stays private with the draft.
 - A conjecture registered on the work's page that concerns words of your text appears in the apparatus band at its variant, with its proposer, and can be adopted from there.
 
