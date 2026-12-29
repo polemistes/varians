@@ -693,6 +693,8 @@ export class VariansEditor implements EditorApi {
     if (this.destroyed) return;
     const previous = this.props;
     const next = settle(props);
+    const paged = next.page !== previous.page;
+    const viewChanged = next.form !== previous.form || paged;
     this.props = next;
     const effects = [];
     if (previous.readonly !== next.readonly)
@@ -719,10 +721,18 @@ export class VariansEditor implements EditorApi {
       next.pageLabels !== previous.pageLabels ||
       next.lineation !== previous.lineation;
     if (streamChanged) this.whole = next.stream;
-    const viewChanged = next.form !== previous.form || next.page !== previous.page;
     const caret = viewChanged ? this.tokenAtCaret() : null;
+    const top = viewChanged && !paged ? this.topLine() : null;
     if (modelChanged) this.resync();
-    if (viewChanged) this.settleView(caret);
+    if (viewChanged) this.settleView(caret, top);
+  }
+
+  /** The line at the top of the pane, and how far above the top it begins. */
+  private topLine(): { number: number; above: number } {
+    const { scrollDOM, state } = this.view;
+    const at = scrollDOM.scrollTop - this.view.documentPadding.top;
+    const block = this.view.lineBlockAtHeight(at);
+    return { number: state.doc.lineAt(block.from).number, above: at - block.top };
   }
 
   /**
@@ -730,11 +740,23 @@ export class VariansEditor implements EditorApi {
    * that was shown is dropped (its positions mean nothing in the new text,
    * and an undo would edit other words, or the other form), and the caret
    * goes to the word it stood on when that word is shown, else to the start.
+   * Another page is shown from its first line, or where the caret's word is;
+   * in the other form of the same text the pane stays on the line it was at
+   * (`top`).
    */
-  private settleView(caretToken: Id | null): void {
+  private settleView(caretToken: Id | null, top: { number: number; above: number } | null): void {
     for (const effects of resetHistory(this.undoHistory)) this.view.dispatch({ effects });
     const anchor = caretAfterViewChange(this.model, caretToken);
-    this.view.dispatch({ selection: { anchor }, scrollIntoView: anchor > 0 });
+    const { doc } = this.view.state;
+    const line = doc.line(Math.min(top?.number ?? 1, doc.lines));
+    const scroll =
+      top || anchor === 0
+        ? EditorView.scrollIntoView(line.from, {
+            y: 'start',
+            yMargin: top ? -top.above : this.view.documentPadding.top,
+          })
+        : EditorView.scrollIntoView(anchor);
+    this.view.dispatch({ selection: { anchor }, effects: scroll });
   }
 
   destroy(): void {

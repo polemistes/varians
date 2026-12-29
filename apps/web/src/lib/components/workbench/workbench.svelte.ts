@@ -55,6 +55,7 @@ import {
 } from '$lib/workbench/diacritics';
 import { DocumentSession, fetchTransport } from '$lib/editor/session';
 import type { FacsimileSource } from '$lib/facsimile/types';
+import { viewKey } from '$lib/workbench/keys';
 import { unmappedTokens, type ZoneLike } from '$lib/workbench/mapping';
 import {
   autoConfirmOps,
@@ -156,9 +157,6 @@ export type Form = 'written' | 'read';
 
 /** How long after the last keystroke the workbench does its own follow-up (memory, check marks). */
 const IDLE_MS = 1500;
-
-/** Where the browser remembers the view last shown of a transcript (C2). */
-export const viewKey = (id: string) => `varians.workbench.view.${id}`;
 
 /** What a cut took, kept so that pasting it again moves the words instead of making new ones (C6). */
 interface CutWords {

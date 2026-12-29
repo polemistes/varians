@@ -33,6 +33,8 @@
   import { pageOf, UNPLACED, WHOLE } from '$lib/workbench/pages';
   import { selectedLines } from '$lib/workbench/numbering';
   import { Workbench, type AlikeWords } from '$lib/components/workbench/workbench.svelte';
+  import { keepImagePlace } from '$lib/facsimile/place';
+  import { imageKey } from '$lib/workbench/keys';
   import { uncheckedIn } from '$lib/workbench/normalization';
   import type { CorrectionAttrs, CorrectionFound, VariantAttrs } from '$lib/editor/marks';
   import { handLabel } from '$lib/workbench/hands';
@@ -43,6 +45,7 @@
 
   // One workbench for the page's life: later loads (none are asked for) would not replace the text being edited.
   const wb = untrack(() => new Workbench(data));
+  keepImagePlace(imageKey(wb.id));
 
   // An address of a word (/id/<token>) arrives with ?word=<id>: once the editor is there, the word is selected and in view.
   let wordShown = false;

@@ -107,6 +107,8 @@ Above the text is the bar you work with: the page shown, with arrows to the page
 
 A transcript opens on the page you last had open in this browser. The first time, it opens on the first page that has text; when no page has text yet, on Staging; and when there is no text at all, on the first page, empty, with its facsimile beside it, ready to be typed. A transcript of a witness without pages, such as a printed edition, opens on its text; one whose witness has neither pages nor text opens with the **Pages** tab showing, since a manuscript's transcription begins with its pages.
 
+The image keeps its magnification from page to page: go to another page, and it stands as large as the one before and as far from the left, from the top of the page, as the text beside it is shown from its first line. When you come back to a page from another tab of the side pane, or the next day, the image stands as you left it. **Fit the Page**, under the magnifying glasses, shows the whole page, and the pages after it then come whole.
+
 The status line at the foot says whether your work is saved, which page is shown and how many lines it has, how many words are in Staging, how many words are not yet mapped to the image, and how many words have a normalized form still to check.
 
 ### Bringing a text in
