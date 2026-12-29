@@ -158,7 +158,7 @@
         value={siglum ?? undefined}
         onchange={(event) => onselect((event.currentTarget as HTMLSelectElement).value)}
         aria-label={r.panels.chooseWitness}
-        class="w-40"
+        class="max-w-80 min-w-40 flex-1"
         options={sigla.map((x) => ({ value: x.siglum, label: `${x.siglum}  ${x.witnessName}` }))}
       />
       {#if writtenAvailable}

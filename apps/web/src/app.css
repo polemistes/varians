@@ -271,6 +271,9 @@
   --color-accent-hover: #24407a;
   --color-accent-ink: #ffffff;
   --color-accent-soft: #e6ecf7;
+  /* The frame around a word on the image of a page, and the light line it stands on: the same in both themes, since the parchment is. */
+  --color-frame: #1f3f8c;
+  --color-frame-ground: #ffffff;
   --color-selection: #d6e0f4;
   --color-danger: #9f3a2b;
   --color-danger-soft: #f8e9e5;
