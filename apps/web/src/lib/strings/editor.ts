@@ -165,7 +165,43 @@ export const editor = {
     pick: 'Adopt This Witness Here',
     unassigned: 'Unassigned: in no segment, and not compared',
   },
+  /** The tab Variants: every variant of the edition, to be found and to be judged together. */
+  variants: {
+    title: 'Variants',
+    search: 'Search the variants',
+    show: 'Show',
+    toReview: 'To Review',
+    all: 'All',
+    minor: 'Minor',
+    kind: 'Kind',
+    everyKind: 'Every Kind',
+    witness: 'Witness',
+    anyWitness: 'Any Witness',
+    /** Beside the box that ticks all that are listed. */
+    tickAll: (n: number) => `All ${n}`,
+    ticked: (n: number) => `${n} ticked`,
+    loading: 'Counting variants…',
+    failed: 'The variants could not be loaded.',
+    /** Beside an entry that is reviewed. */
+    reviewed: 'Reviewed',
+    noneTicked: 'No variant is ticked.',
+    kept: (n: number) => (n === 1 ? 'Text kept at 1 variant' : `Text kept at ${n} variants`),
+    markedMinor: (n: number) => (n === 1 ? '1 variant marked minor' : `${n} variants marked minor`),
+    notMinor: (n: number) =>
+      n === 1 ? '1 variant no longer minor' : `${n} variants no longer minor`,
+    /** Said after what was done, of variants over more words than a judgement can name. */
+    tooLong: (n: number) => `${n} too long to be judged`,
+    /** Of the variants ticked nothing was left to change. */
+    already: 'Judged so already.',
+    undo: 'Undo',
+    undone: (n: number) => (n === 1 ? '1 variant as it was' : `${n} variants as they were`),
+    /** After an undo, of variants another editor has judged since. */
+    left: (n: number) => (n === 1 ? '1 judged since, left alone' : `${n} judged since, left alone`),
+    notJudged: 'Not saved: the variants are as they were.',
+    notUndone: 'Not undone: the variants are as they were judged.',
+  },
   workspace: {
+    sidePane: 'Side Pane',
     witnesses: 'Witnesses',
     history: 'History',
     resizeSide: 'Resize the Side Pane',

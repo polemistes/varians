@@ -324,9 +324,9 @@ Copy as often as you like, from one transcript for some segments and from anothe
 
 The editor has three parts. Drag the lines between them to give one more room; the editor remembers the sizes. Double-click a line to put it back as it was.
 
-- **The text** in the middle. Type in it as in any editor; your changes are saved by themselves a moment after you stop. Words you type take their language as in the workbench, and **Language…**, at the foot of the **Insert** menu, gives the selected words, or every word of the text, a language or takes it away (see _Languages_ under Transcribing); words copied from a transcript or adopted from a witness keep theirs. The status beside the title says **Saved**, **Saving…** or how many changes are waiting. Ctrl+Z takes back the last thing you did to the text, whatever it was: letters typed, a reading adopted, a line moved, a speaker, a segment or a language set. Pressed again it takes back the one before, and Ctrl+Shift+Z brings it back. It goes back to when you opened the editor, also past what has been saved, and leaves alone a word that someone else has changed since; further back leads **History**.
+- **The text** in the middle. Type in it as in any editor; your changes are saved by themselves a moment after you stop. Words you type take their language as in the workbench, and **Language…**, at the foot of the **Insert** menu, gives the selected words, or every word of the text, a language or takes it away (see _Languages_ under Transcribing); words copied from a transcript or adopted from a witness keep theirs. The status beside the title says **Saved**, **Saving…** or how many changes are waiting. Ctrl+Z takes back the last thing you did to the text, whatever it was: letters typed, a reading adopted, a line moved, a speaker, a segment or a language set. Pressed again it takes back the one before, and Ctrl+Shift+Z brings it back. It goes back to when you opened the editor, also past what has been saved, and leaves alone a word that someone else has changed since; further back leads **History**. It is for the text: marking variants reviewed or minor is not among what it takes back (see _The list of variants_).
 - **The apparatus band** at the foot. It shows the variants where the witnesses differ from your text, segment by segment, for the part of the text around the caret. The words of such a variant are dotted in the text, and a segment that witnesses have and your text does not print is marked: between two lines in verse, by a small point in the text in prose (see _Adopting readings_). A variant stands under the segment it begins in. A minor variant stays in the band, set apart, and its words are not dotted.
-- **The side pane** on the right, with two tabs. **Witnesses** shows one witness at a time, as text (normalized, or diplomatic where the transcript has it) or as the image of the page where its words stand, following the caret, whether the words are mapped to the image or not; the mapped words of the variant are lit. The text stands in the witness's own order, which need not be yours: the numbers beside it say what each line is, and _…_ stands where the witness has other text between two of them. It is scrolled so that the words of the variant you are at, or else the segment of the caret, are in view. The arrows under the image browse the witness's pages, and moving to another variant returns to following the words. **History** shows the history of the edition.
+- **The side pane** on the right, with three tabs. **Variants** lists every variant of the edition (see _The list of variants_). **Witnesses** shows one witness at a time, as text (normalized, or diplomatic where the transcript has it) or as the image of the page where its words stand, following the caret, whether the words are mapped to the image or not; the mapped words of the variant are lit. The text stands in the witness's own order, which need not be yours: the numbers beside it say what each line is, and _…_ stands where the witness has other text between two of them. It is scrolled so that the words of the variant you are at, or else the segment of the caret, are in view. The arrows under the image browse the witness's pages, and moving to another variant returns to following the words. **History** shows the history of the edition.
 
 ### Verse and prose
 
@@ -357,6 +357,20 @@ In the band a variant stands under the segment it begins in, whichever passage i
 - **Minor** marks a variant as minor. It is separate from the kind: a textual variant can be minor, and so can an interpretative one. The button stays pressed while the mark holds; click it again to take the mark back. Alt+M does the same for the variant you are at. A minor variant stays in the band, set apart by a dashed line. Your text no longer dots its words, and it is no longer counted among the variants to review. The TEI marks it `subtype="minor"`. Readers are sent it and see it only where they choose **Minor Variants: Shown** in the reading settings (see _The reader_). A variant that only a conjecture opens can be marked minor too. A published version keeps the kinds and the minor variants as they were when it was published.
 
 Every word remembers the witness it was taken from. When that witness's transcript is corrected later, the word is underlined with a wavy line and the band says, for instance, "ἄειδε: taken from A, which now reads ἄειδεν", with **Take A's reading** to follow the correction. A word you typed over is yours, and is never reported this way. **Colour words by source** tints the words that come from conjectures and from your own hand.
+
+### The list of variants
+
+The tab **Variants** of the side pane has every variant of the edition in the order of the text: its number, your reading in bold with its sigla, and the others with theirs. Use it to read the apparatus through, to find the variants that are alike, and to treat them together: every comma that differs, ἐς and εἰς, ξυν- and συν-.
+
+- A click on an entry goes to its variant in the text and in the band, as a step to it does, and there everything is done to it as described above. The variant you are at is lit in the list, which follows you as you step. What is adopted, typed or marked is in the list at once; a word you type, when it has been saved and compared.
+- **Search the variants** finds letters in any reading, whatever their accents, breathings, capitals and punctuation: _εισ_ finds εἰς and Εἷς, and ἐλπίσας hold it too.
+- **Show** has the variants **To Review**, **All** of them, or the **Minor** ones. **Kind** has **Textual** or **Interpretative** variants, or **Every Kind**; the order of segments has no kind and is in the last only. **Witness** has those at which the witness you choose departs from your text; a further state of a witness and the variants it notes are chosen by their own sigla.
+- The box above the list ticks all that are listed, and says how many they are; each entry has a box of its own. A tick goes when its entry is no longer listed, so that nothing out of sight is marked.
+- **Keep the Text** marks the variants ticked as reviewed, and **Minor** marks them minor. Where all those ticked are minor already, **Minor** takes the mark back, as it does in the band.
+
+To keep the text at every interpretative variant, however long the text is: choose **Interpretative**, tick the box above the list, and press **Keep the Text**.
+
+The line at the foot then says what was done, _14 variants marked minor_, with **Undo**, which stands there until you mark others together. Undo takes back that act, whole, and nothing else: neither what you have done to the text since nor what you marked before. A variant that you or another editor has marked again since is left as it is, and the line says how many. Ctrl+Z does not do this, wherever you press it: it takes back the last change of the text.
 
 ### Conjectures
 
@@ -524,7 +538,17 @@ In the edition editor:
 | Alt+C                    | register a conjecture on the selected words                            |
 | Alt+I                    | put in a speaker before the word at the caret, or change the one there |
 | Alt+Shift+↑, Alt+Shift+↓ | move the selected lines up or down                                     |
-| Ctrl+Z, Ctrl+Shift+Z     | undo and redo (Cmd on a Mac)                                           |
+| Ctrl+Z, Ctrl+Shift+Z     | undo and redo what was done to the text (Cmd on a Mac)                 |
+
+In the list of the tab **Variants**, which Tab comes to as a whole:
+
+| Keys                     | Action                                          |
+| ------------------------ | ----------------------------------------------- |
+| ↑, ↓, Page Up, Page Down | from entry to entry, or by as many as show      |
+| Home, End                | the first entry, the last                       |
+| ←, →                     | from the box of an entry to its words, and back |
+| Space                    | tick the box                                    |
+| Enter                    | go to the variant                               |
 
 Everywhere a pane can be resized, the line between the panes takes the keyboard too: reach it with Tab, move it with the arrow keys (with Shift in larger steps), and press Enter to put it back as it was.
 

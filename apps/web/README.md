@@ -99,7 +99,10 @@ src/
     components/<feature>/   ui, shell, library, registry, pages, editor, workbench, edition, reader, history, bibliography, facsimile; variant (what the reader's window and the editor's band share: sigla, the rows of a variant, who is there)
     editor/                 the CodeMirror bridge between text and token streams
     edition/, work/, witness/, transcription/, workbench/, reader/, history/, bibliography/, registry/
-                            pure helpers of each screen, with tests
+                            pure helpers of each screen, with tests (edition/outline.ts: where every variant of the text stands;
+                            edition/variant-list.ts: what each reads, for the list of them all, its search and its choices)
+    layout/                 sizes: the panes that can be resized, and the rows of a long list of which only those in view are drawn
+                            (ui/LongList)
     record/                 the shape of a record's buttons and ⋯ menu, which each kind fills: edition/, work/, witness/ and
                             transcription/actions.ts, record/row-actions.ts for a conjecture, a reported reading and a
                             bibliography entry, components/pages/actions.ts for a page of a witness; the components that draw

@@ -14,6 +14,7 @@ export { default as IconButton } from './IconButton.svelte';
 export { default as Input, controlClasses } from './Input.svelte';
 export { default as Kbd } from './Kbd.svelte';
 export { default as LocalDate } from './LocalDate.svelte';
+export { default as LongList, LongListPlace } from './LongList.svelte';
 export { default as Menu } from './Menu.svelte';
 export { default as MenuItem } from './MenuItem.svelte';
 export { default as MenuLabel } from './MenuLabel.svelte';

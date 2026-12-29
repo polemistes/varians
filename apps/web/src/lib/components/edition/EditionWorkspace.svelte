@@ -57,8 +57,11 @@
   import ObjectDialog, { type InsertKind } from './ObjectDialog.svelte';
   import SegmentDialog from './SegmentDialog.svelte';
   import SpeakerField, { type SpeakerRequest } from './SpeakerField.svelte';
+  import VariantsPane from './VariantsPane.svelte';
+  import { VariantsList, type Judged } from './variants-list.svelte';
   import WitnessPane from './WitnessPane.svelte';
   import { keyOfSite, opsForAttachment, opsForReading } from '$lib/edition/adopt-client';
+  import { nameOfVariant, type JudgedVariant } from '$lib/edition/judgements';
   import {
     isSpeaker,
     personsOf,
@@ -82,6 +85,7 @@
   import {
     orderOfSiteIndex,
     parseSiteKey,
+    siglaOrderOf,
     siteKey as keyOfVariant,
     siteLabel,
   } from '$lib/reader/sites';
@@ -91,6 +95,14 @@
     outlineOf,
     type SegmentOutline,
   } from '$lib/edition/outline';
+  import {
+    judgedVariant,
+    ordersWithReadings,
+    variantEntries,
+    withGrades,
+    withReadings,
+    type VariantEntry,
+  } from '$lib/edition/variant-list';
   import {
     activeSiteFor,
     insertedIds,
@@ -112,6 +124,7 @@
     witnessIndex,
     witnessTokensAt,
     wordsOf,
+    type SiteRef,
   } from '$lib/edition/workspace';
   import type { ActiveSite, EditionViewClient, SegmentViewClient } from '$lib/edition/types';
   import { editor as s } from '$lib/strings/editor';
@@ -165,6 +178,8 @@
   );
   /** The outline of the whole text has come: until then the marks, the count and the steps cover what has been given. */
   let outlineReady = $state(false);
+  /** What each variant reads is in the outline: asked for when the tab Variants is first opened, and from then on kept with it. */
+  let readings = $state<'none' | 'asked' | 'there' | 'failed'>('none');
   let labelOf = $state.raw<Record<Id, string>>(untrack(() => view.labelOf));
   let reviewed = $state.raw<Record<Id, string[]>>(untrack(() => initialReviewed));
   let active = $state.raw<ActiveSite | null>(null);
@@ -399,12 +414,32 @@
     const nextOutlines: Record<Id, SegmentOutline> = {};
     for (const [id, outline] of Object.entries(outlines))
       if (!outline.segments.some((x) => taken.has(x.segmentId))) nextOutlines[id] = outline;
-    for (const [id, segment] of Object.entries(incoming)) nextOutlines[id] = outlineOf(segment);
-    outlines = nextOutlines;
     const nextLabels = { ...labelOf };
     for (const segment of Object.values(incoming))
       for (const part of segment.segments) nextLabels[part.segmentId] = part.label;
     labelOf = nextLabels;
+    outlines = { ...nextOutlines, ...outlinesOf(incoming) };
+  }
+
+  /** The outlines of passages the editor has in full, with what their variants read once the list of all variants has been asked for. */
+  function outlinesOf(given: Record<Id, SegmentViewClient>): Record<Id, SegmentOutline> {
+    const made = Object.values(given);
+    const context =
+      readings === 'there' ? { ...listContext, edition: textOf(made), passages: views } : null;
+    return Object.fromEntries(
+      Object.entries(given).map(([id, segment]) => {
+        const outline = outlineOf(segment);
+        return [id, context ? withReadings(outline, segment, context) : outline] as const;
+      }),
+    );
+  }
+
+  /** The edition's words as it prints them, in some passages and between them. */
+  function textOf(segments: readonly SegmentViewClient[]): EditionText {
+    return new EditionText(
+      itemsAround(stream, segments),
+      view.edition.conventions.sigla ?? DEFAULT_SIGLA,
+    );
   }
 
   /** Start again from what the server has: the segments on show are asked for anew, and the outline. */
@@ -476,15 +511,22 @@
     }
   }
 
-  /** The outline of the whole text, asked for once the editor is open. */
+  /** The outline of the whole text, asked for once the editor is open, and again with what the variants read when the list of them is first opened. */
   async function loadOutline(): Promise<void> {
+    const listed = readings !== 'none';
+    if (listed) readings = 'asked';
     try {
-      const response = await fetch(`/api/editions/${editionId}/outline`);
+      const response = await fetch(
+        `/api/editions/${editionId}/outline${listed ? '?readings' : ''}`,
+      );
       if (!response.ok) throw new Error(response.statusText);
       const data = (await response.json()) as {
         outline: Record<Id, SegmentOutline>;
         labelOf: Record<Id, string>;
       };
+      // The one with the readings has come before this one, which was asked for first.
+      if (!listed && readings === 'there') return;
+      if (listed) readings = 'there';
       // What the editor has in full is at least as new as the outline.
       const given = new Set(
         Object.values(views).flatMap((p) => p.segments.map((x) => x.segmentId)),
@@ -492,12 +534,12 @@
       const next: Record<Id, SegmentOutline> = {};
       for (const [id, outline] of Object.entries(data.outline))
         if (!outline.segments.some((x) => given.has(x.segmentId))) next[id] = outline;
-      for (const [id, segment] of Object.entries(views)) next[id] = outlineOf(segment);
-      outlines = next;
       labelOf = { ...data.labelOf, ...labelOf };
+      outlines = { ...next, ...outlinesOf(views) };
       outlineReady = true;
     } catch {
-      // The marks of the segments given so far stay; the next change of the text asks again.
+      // The marks of the segments given so far stay; the next change of the text asks again, and the list when it is opened again.
+      if (listed) readings = 'failed';
     }
   }
 
@@ -549,7 +591,13 @@
 
   // What is on show
 
-  const sequence = $derived(segmentOrder(stream));
+  /** The segments of the text in order: the same list while an edit leaves them as they are, so that typing asks nothing anew of the whole text. */
+  let lastSequence: Id[] = [];
+  const sequence = $derived.by(() => {
+    const now = segmentOrder(stream);
+    const same = now.length === lastSequence.length && now.every((id, k) => id === lastSequence[k]);
+    return same ? lastSequence : (lastSequence = now);
+  });
   /** The passage that holds each segment the editor has in full, by its first segment. */
   const passageOf = $derived(passageIndex(Object.values(views)));
   /** The passage the editor has in full that holds a segment. */
@@ -590,12 +638,7 @@
     ]);
   });
   /** The edition's words as it prints them, for the first row of a variant and its head. */
-  const editionText = $derived(
-    new EditionText(
-      itemsAround(stream, windowSegments),
-      view.edition.conventions.sigla ?? DEFAULT_SIGLA,
-    ),
-  );
+  const editionText = $derived(textOf(windowSegments));
   /** What a variant reads, as the reader's window does: the conspectus, the edition's groups and words, the labels of the segments, and where witnesses order lines otherwise. */
   const variantContext = $derived<VariantContext>({
     sigla,
@@ -745,7 +788,11 @@
       caretSegment,
       orders,
     );
-    if (!ref) return;
+    if (ref) await goTo(ref);
+  }
+
+  /** Come to a variant, by a step or from the list of all variants. */
+  async function goTo(ref: SiteRef) {
     if (orderOfSiteIndex(ref.site.index) !== null) {
       focusOrder({ segmentId: ref.segmentId, siteIndex: ref.site.index });
       return;
@@ -970,24 +1017,26 @@
     else if (site) await setReviewed(at.segmentId, site, flag);
   }
 
-  /** Judge a variant minor, or not. */
+  /** Judge a variant minor, or not; its kind is as it was. A minor variant is no longer marked in the text nor counted among those left to review. */
   async function judge(at: ActiveSite) {
     const order = placeOf(orders, at);
     const site = siteAt(at);
-    if (order) await setOrderMinor(at, order.key, !order.minor);
-    else if (site) await setMinor(at.segmentId, site);
+    const segment = views[at.segmentId];
+    if (order) await setMinor({ segmentId: at.segmentId, siteKey: order.key }, !order.minor);
+    else if (site && segment)
+      await setMinor(
+        { segmentId: standsIn(segment, site.index), siteKey: keyOfSite(segment, site) },
+        !site.minor,
+      );
   }
 
-  async function setOrderMinor(at: ActiveSite, key: string, minor: boolean) {
+  async function setMinor(variant: JudgedVariant, minor: boolean) {
     const response = await fetch(`/api/editions/${editionId}/site-kinds`, {
       method: 'POST',
       headers: json,
-      body: JSON.stringify({ segmentId: at.segmentId, siteKey: key, minor }),
+      body: JSON.stringify({ ...variant, minor }),
     });
-    if (!response.ok) return;
-    orderVariants = orderVariants.map((order, k) =>
-      orders[k]!.sites[0]!.key === key ? { ...order, minor } : order,
-    );
+    if (response.ok) takeJudged([{ ...variant, minor }]);
   }
 
   async function setReviewed(segmentId: Id, site: Site, flag: boolean) {
@@ -1008,11 +1057,53 @@
       headers: json,
       body: JSON.stringify({ segmentId, siteKey: key, reviewed: flag }),
     });
-    if (!response.ok) return;
-    const keys = new Set(reviewed[segmentId] ?? []);
-    if (flag) keys.add(key);
-    else keys.delete(key);
-    reviewed = { ...reviewed, [segmentId]: [...keys] };
+    if (response.ok) takeJudged([{ segmentId, siteKey: key, reviewed: flag }]);
+  }
+
+  /** Take in what has been said of some variants, one or many: whether they are reviewed, whether they are minor. */
+  function takeJudged(states: readonly Judged[]) {
+    const minor = new Map<string, boolean>();
+    const keys = new Map<Id, Set<string>>();
+    for (const state of states) {
+      if (state.minor !== undefined) minor.set(nameOfVariant(state), state.minor);
+      if (state.reviewed === undefined) continue;
+      const { segmentId, siteKey } = state;
+      const held = keys.get(segmentId) ?? new Set(reviewed[segmentId] ?? []);
+      if (state.reviewed) held.add(siteKey);
+      else held.delete(siteKey);
+      keys.set(segmentId, held);
+    }
+    if (keys.size)
+      reviewed = {
+        ...reviewed,
+        ...Object.fromEntries([...keys].map(([id, held]) => [id, [...held]] as const)),
+      };
+    if (minor.size === 0) return;
+    orderVariants = orderVariants.map((order, k) => {
+      const outline = orders[k]!;
+      const now = minor.get(nameOfVariant(judgedVariant(outline, outline.sites[0]!)));
+      return now === undefined ? order : { ...order, minor: now };
+    });
+    const nextViews = { ...views };
+    for (const [id, segment] of Object.entries(views)) {
+      const nowOf = (site: Site) =>
+        minor.get(
+          nameOfVariant({
+            segmentId: standsIn(segment, site.index),
+            siteKey: keyOfSite(segment, site),
+          }),
+        );
+      if (segment.collation.sites.every((site) => nowOf(site) === undefined)) continue;
+      const sites = segment.collation.sites.map((site) => {
+        const now = nowOf(site);
+        if (now === undefined) return site;
+        const { minor: _was, ...rest } = site;
+        return now ? { ...rest, minor: true } : rest;
+      });
+      nextViews[id] = { ...segment, collation: { ...segment.collation, sites } };
+    }
+    views = nextViews;
+    outlines = withGrades(outlines, minor);
   }
 
   /** Call a site textual or interpretative; back to what the letters say when the editor had set it otherwise. */
@@ -1035,34 +1126,56 @@
     const sites = current.collation.sites.map((x) =>
       x.index === site.index ? { ...x, kind, kindByEditor: !site.kindByEditor } : x,
     );
-    views = { ...views, [segmentId]: { ...current, collation: { ...current.collation, sites } } };
-  }
-
-  /** Judge a variant minor, or not; its kind is as it was. A minor variant is no longer marked in the text nor counted among those left to review. */
-  async function setMinor(segmentId: Id, site: Site) {
-    const segment = views[segmentId];
-    if (!segment) return;
-    const minor = !site.minor;
-    const response = await fetch(`/api/editions/${editionId}/site-kinds`, {
-      method: 'POST',
-      headers: json,
-      body: JSON.stringify({
-        segmentId: standsIn(segment, site.index),
-        siteKey: keyOfSite(segment, site),
-        minor,
-      }),
-    });
-    if (!response.ok) return;
-    const current = views[segmentId];
-    if (!current) return;
-    const sites = current.collation.sites.map((x) => {
-      if (x.index !== site.index) return x;
-      const { minor: _was, ...rest } = x;
-      return minor ? { ...rest, minor } : rest;
-    });
     const next = { ...current, collation: { ...current.collation, sites } };
     views = { ...views, [segmentId]: next };
-    outlines = { ...outlines, [segmentId]: outlineOf(next) };
+    outlines = { ...outlines, ...outlinesOf({ [segmentId]: next }) };
+  }
+
+  // The list of every variant, in the tab Variants
+
+  const list = new VariantsList({ editionId, judged: takeJudged });
+  $effect(() => {
+    if (side !== 'variants') return;
+    untrack(() => {
+      if (readings !== 'none' && readings !== 'failed') return;
+      readings = 'asked';
+      void loadOutline();
+    });
+  });
+  /** What the readings of the list are made with, but for the words of the edition. */
+  const listContext = $derived<VariantContext>({
+    sigla,
+    groups: view.edition.conventions.groups,
+    labelOf,
+    order: sequence,
+    orders: orderVariants,
+  });
+  const entries = $derived(
+    readings === 'there' && side === 'variants'
+      ? variantEntries(
+          sequence,
+          outlines,
+          ordersWithReadings(orders, listContext),
+          reviewedMap,
+          labelOf,
+        )
+      : [],
+  );
+  const activeEntry = $derived(
+    active
+      ? (entries.find(
+          ({ ref }) => ref.segmentId === active!.segmentId && ref.site.index === active!.siteIndex,
+        )?.id ?? null)
+      : null,
+  );
+
+  /** The variants ticked are judged once what was typed at any of them is saved and compared: its words name a variant. */
+  function judgeTicked(ticked: VariantEntry[], how: (ticked: VariantEntry[]) => Promise<void>) {
+    const waits = ticked.some(({ ref }) =>
+      ref.outline.segments.some((x) => stale.has(x.segmentId)),
+    );
+    if (waits) toasts.info(s.workspace.stillSaving);
+    else void how(ticked);
   }
 
   // Conjectures
@@ -1603,6 +1716,9 @@
 
   // Keyboard: Alt with arrows, digits and letters, caught before the editor's own Alt bindings.
 
+  /** What reads the keys itself: the fields one types or chooses in. A box to tick is none. */
+  const FIELDS = 'input:not([type=checkbox]), textarea, select';
+
   /**
    * Ctrl+Z and its fellows are the text's wherever the focus is, as on the
    * row of the band that has just been adopted: but in the text itself, which
@@ -1611,8 +1727,7 @@
   function onUndoKey(event: KeyboardEvent): boolean {
     const asked = canEdit ? undoKey(event) : null;
     const target = event.target instanceof Element ? event.target : null;
-    if (!asked || target?.closest('input, textarea, select, .cm-content, [role=dialog]'))
-      return false;
+    if (!asked || target?.closest(`${FIELDS}, .cm-content, [role=dialog]`)) return false;
     if (asked === 'undo') api?.undo();
     else api?.redo();
     return true;
@@ -1625,8 +1740,7 @@
       return;
     }
     if (!event.altKey || event.ctrlKey || event.metaKey) return;
-    const target = event.target as HTMLElement | null;
-    if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
+    if (event.target instanceof Element && event.target.closest(FIELDS)) return;
     let handled = true;
     if (event.shiftKey && canEdit && event.key === 'ArrowUp') void moveLines(-1);
     else if (event.shiftKey && canEdit && event.key === 'ArrowDown') void moveLines(1);
@@ -1731,7 +1845,7 @@
     if (paragraphMenuOpen) kindAtSelection = api?.lineationAtSelection() ?? null;
   });
 
-  // The side pane: witnesses, and the history, whose panel loads when first opened.
+  // The side pane: the variants, the witnesses, and the history, whose panel loads when first opened.
 
   let HistoryPanel = $state<
     typeof import('$lib/components/history/HistoryPanel.svelte').default | null
@@ -1744,6 +1858,7 @@
     }
   });
   const sideTabs: Tab[] = [
+    { value: 'variants', label: s.variants.title },
     { value: 'witnesses', label: s.workspace.witnesses },
     { value: 'history', label: s.workspace.history },
   ];
@@ -1932,11 +2047,9 @@
       label={s.workspace.resizeSide}
     />
     <aside class="hidden min-h-0 flex-col lg:flex">
-      {#if sideTabs.length > 1}
-        <div class="border-b border-line px-3 pt-2">
-          <Tabs tabs={sideTabs} bind:value={side} label={s.workspace.witnesses} />
-        </div>
-      {/if}
+      <div class="border-b border-line px-3 pt-2">
+        <Tabs tabs={sideTabs} bind:value={side} label={s.workspace.sidePane} />
+      </div>
       <div class="min-h-0 flex-1">
         {#if side === 'history' && HistoryPanel}
           <HistoryPanel
@@ -1948,6 +2061,21 @@
             onchanged={onHistoryChanged}
             numberEvery={view.edition.conventions.numberEvery}
             {lineation}
+          />
+        {:else if side === 'variants'}
+          <VariantsPane
+            {list}
+            {entries}
+            loading={readings === 'asked' || !outlineReady}
+            failed={readings === 'failed'}
+            sigla={siglaOrderOf(sigla)}
+            groups={view.edition.conventions.groups}
+            active={activeEntry}
+            {canEdit}
+            lang={view.languages[0] ?? ''}
+            ongo={(ref) => void goTo(ref)}
+            onkeep={(ticked) => judgeTicked(ticked, (x) => list.keep(x))}
+            onminor={(ticked) => judgeTicked(ticked, (x) => list.minor(x))}
           />
         {:else}
           <WitnessPane
