@@ -23,7 +23,8 @@ import {
   type Stream,
   type Token,
 } from './items.ts';
-import { applyOp } from './ops.ts';
+import { conformPages, moveRun, moveToPage } from './move.ts';
+import { applyOp, applyOps } from './ops.ts';
 import { toText } from './text.ts';
 import {
   runsOfSegment,
@@ -237,6 +238,44 @@ describe('where a segment begins beside unassigned words', () => {
     expect(place('alpha °λυ χαιρε', 'λυ')).toBe('χαιρε');
     expect(place('alpha / °λυ χαιρε', 'λυ')).toBe('λυ');
     expect(place('alpha °λυ', 'λυ')).toBe('λυ');
+  });
+});
+
+describe('moving unassigned words', () => {
+  const told = (stream: Stream) =>
+    stream.items
+      .map((item) => {
+        if (isBreak(item)) return item.type === 'page' ? `//${item.pageId}` : '/';
+        const start = item.segment
+          ? `|${item.segment.segmentId}${item.segment.part ? `.${item.segment.part}` : ''} `
+          : '';
+        return `${start}${item.unassigned ? '°' : ''}${isToken(item) ? item.form : item.type}`;
+      })
+      .join(' ');
+  const idOf = (stream: Stream, form: string) =>
+    stream.items.find((i) => isToken(i) && i.form === form)!.id;
+
+  it('to another page makes no boundary of a segment, there or here', () => {
+    const stream = textOf('//p |5 alpha °λυ beta //q |6 °κα gamma');
+    const pages = { pageOrder: ['p', 'q'], ids: sequentialIds('n') };
+    const there = applyOps(stream, moveToPage(stream, [idOf(stream, 'λυ')], 'q', pages)).stream;
+    expect(told(there)).toBe('//p |5 alpha beta //q |6 °κα gamma / °λυ');
+    // The first of a verse leaves the beginning of the verse to the next word.
+    const back = applyOps(stream, moveToPage(stream, [idOf(stream, 'κα')], 'p', pages)).stream;
+    expect(told(back)).toBe('//p |5 alpha °λυ beta / °κα //q |6 gamma');
+  });
+
+  it('with the words around them takes those of the text to their segment, and nothing more', () => {
+    const stream = textOf('|5 alpha / |6 °λυ gamma delta / |7 epsilon');
+    const run = ['λυ', 'gamma'].map((form) => idOf(stream, form));
+    const moved = applyOps(stream, moveRun(stream, run, idOf(stream, 'epsilon'))).stream;
+    expect(told(moved)).toBe('|5 alpha / |6.2 delta / |7 epsilon |6.1 °λυ gamma');
+  });
+
+  it('when a page is taken away keeps them as they are', () => {
+    const stream = textOf('|5 alpha //p |6 °λυ beta //q gamma °κα |7 delta');
+    const conformed = applyOps(stream, conformPages(stream, ['q'], sequentialIds('n'))).stream;
+    expect(told(conformed)).toBe('|5 alpha / |6 °λυ beta //q gamma °κα |7 delta');
   });
 });
 

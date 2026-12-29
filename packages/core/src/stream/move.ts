@@ -110,17 +110,18 @@ function predecessors(stream: Stream): Map<Id, Id | null> {
  * The segment starts of a stream as its content has them: for each token or
  * object that belongs to segments, the start it carries, or else the one that
  * the last unassigned word directly before it carries for it (`carrier`).
- * `next` gives for every unassigned item with a start the content after it,
- * null at the end of the text.
+ * `next` tells for every unassigned item with a start the content after it
+ * and whether a line ends between them, null at the end of the text.
  */
 function contentStarts(stream: Stream): {
   starts: Map<Id, { start: SegmentStart; carrier?: Id }>;
-  next: Map<Id, Id | null>;
+  next: Map<Id, string | null>;
 } {
   const starts = new Map<Id, { start: SegmentStart; carrier?: Id }>();
-  const next = new Map<Id, Id | null>();
-  let waiting: { id: Id; start: SegmentStart }[] = [];
+  const next = new Map<Id, string | null>();
+  let waiting: { id: Id; start: SegmentStart; apart?: boolean }[] = [];
   for (const item of stream.items) {
+    if (isBreak(item)) for (const carrier of waiting) carrier.apart = true;
     const start = segmentStartOf(item);
     if (isUnassigned(item)) {
       if (start) waiting.push({ id: item.id, start });
@@ -130,7 +131,7 @@ function contentStarts(stream: Stream): {
     const carrier = waiting.at(-1);
     if (start) starts.set(item.id, { start });
     else if (carrier) starts.set(item.id, { start: carrier.start, carrier: carrier.id });
-    for (const { id } of waiting) next.set(id, item.id);
+    for (const { id, apart } of waiting) next.set(id, apart ? `/${item.id}` : item.id);
     waiting = [];
   }
   for (const { id } of waiting) next.set(id, null);
@@ -156,7 +157,7 @@ function sameStart(a: unknown, b: unknown): boolean {
  *
  * A start that an unassigned word carries for the word after it is that word's:
  * it stays where it is while the two stand together, and goes to the word when
- * they are parted.
+ * they are parted, if only by the end of a line.
  */
 export function repairSegmentStarts(before: Stream, after: Stream): Op[] {
   return repairSegmentStartsFrom([before], after);
@@ -174,7 +175,7 @@ export function repairSegmentStartsFrom(references: Stream[], after: Stream): Op
   const rank = new Map<Id, number>();
   const previousBefore = new Map<Id, Id | null>();
   const startBefore = new Map<Id, { start: SegmentStart; carrier?: Id }>();
-  const carriedBefore = new Map<Id, Id | null>();
+  const carriedBefore = new Map<Id, string | null>();
   let offset = 0;
   for (const reference of references) {
     const found = membership(reference);
@@ -197,7 +198,8 @@ export function repairSegmentStartsFrom(references: Stream[], after: Stream): Op
   for (const [id, following] of carried.next)
     if (carriedBefore.get(id) !== following) parted.add(id);
   for (const [id, { start, carrier }] of startBefore) {
-    if (carrier === undefined || carried.starts.get(id)?.carrier === carrier) continue;
+    if (carrier === undefined) continue;
+    if (carried.starts.get(id)?.carrier === carrier && !parted.has(carrier)) continue;
     parted.add(carrier);
     ops.push({ t: 'set', id, fields: { segment: start } });
   }

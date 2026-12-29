@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { sequentialIds } from '../ids.ts';
+import { isToken } from '../stream/items.ts';
 import { fromText } from '../stream/text.ts';
+import { importTei } from '../tei/import.ts';
 import { addressFromParts, applyStarts, proposeMapping, resolveStarts } from './mapping.ts';
 import { SCHEME_PRESETS } from './scheme.ts';
 
@@ -86,5 +88,27 @@ describe('applyStarts', () => {
     expect((out.items[0] as { segment?: unknown }).segment).toEqual({ segmentId: 's1' });
     expect((out.items[3] as { segment?: unknown }).segment).toEqual({ segmentId: 's2' });
     expect((out.items[2] as { segment?: unknown }).segment).toBeUndefined();
+  });
+});
+
+describe('starts beside unassigned words', () => {
+  it('stand where the line begins, and at the word where words of the text stand before it', () => {
+    const { stream, segmentStarts } = importTei(
+      `<ab><milestone unit="segment" n="5"/>alpha<lb/><milestone unit="unnumbered"/>λυ
+        <milestone unit="segment" n="6"/>beta <milestone unit="unnumbered"/>κα
+        <milestone unit="segment" n="7"/>gamma</ab>`,
+    );
+    const starts = segmentStarts.map((s) => ({
+      itemIndex: s.itemIndex,
+      segmentId: s.parts.at(-1)!.n,
+    }));
+    const words = applyStarts(stream, starts).items.filter(isToken);
+    expect(words.map((t) => [t.form, t.segment?.segmentId, t.unassigned])).toEqual([
+      ['alpha', '5', undefined],
+      ['λυ', '6', true],
+      ['beta', undefined, undefined],
+      ['κα', undefined, true],
+      ['gamma', '7', undefined],
+    ]);
   });
 });

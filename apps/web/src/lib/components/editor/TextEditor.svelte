@@ -425,6 +425,11 @@
     color: var(--color-ink-unassigned, #76716a);
   }
 
+  /* Selected too: the page gives selected text the colour of the ink. A shade darker, on the selection's ground. */
+  .varians-editor :global(.cm-unassigned::selection) {
+    color: color-mix(in srgb, var(--color-ink-unassigned, #76716a) 80%, var(--_text));
+  }
+
   .varians-editor :global(.cm-join-hyphen) {
     color: var(--_muted);
     user-select: none;

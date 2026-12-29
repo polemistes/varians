@@ -7,7 +7,8 @@
  * making a variant. Names already typed as words of the verses are put right
  * together, from one of them, on every page. And what stands in a text and is
  * no word: a note asks for its text, and a note, a gap, a sign and a speaker
- * open on a click, to be changed or removed.
+ * open on a click, to be changed or removed. The transcript's description is
+ * told to its readers.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
@@ -36,6 +37,7 @@ import { s } from '../src/lib/strings/en';
 import { editor as ed, objectStrings as obj } from '../src/lib/strings/editor';
 import { reader as rd } from '../src/lib/strings/reader';
 import { workbench as w } from '../src/lib/strings/workbench';
+import { publishTranscription } from '../src/lib/server/publish.ts';
 import { DEFAULT_CONVENTIONS } from '../src/lib/server/seed/sample.ts';
 
 const DATABASE_URL = 'postgres://varians@127.0.0.1:54329/varians_test';
@@ -68,6 +70,7 @@ async function makeRecords() {
   const [scheme] = await db
     .insert(referenceSchemes)
     .values({
+      id: newId(),
       name: `Verse ${stamp}`,
       levels: SCHEME_PRESETS.find((p) => p.scheme.levels.length === 1)!.scheme.levels,
       createdBy: ownerId,
@@ -76,6 +79,7 @@ async function makeRecords() {
   const [work] = await db
     .insert(works)
     .values({
+      id: newId(),
       slug: `unassign-${stamp}`,
       title: workTitle,
       schemeId: scheme!.id,
@@ -86,6 +90,7 @@ async function makeRecords() {
     .insert(witnesses)
     .values(
       SLUGS.map((slug, k) => ({
+        id: newId(),
         slug,
         siglum: 'RV'[k]!,
         name: `Codex ${slug}`,
@@ -96,13 +101,14 @@ async function makeRecords() {
   for (const [k, key] of (['r', 'v'] as const).entries()) {
     const [row] = await db
       .insert(transcriptions)
-      .values({ witnessId: found[k]!.id, ownerId, name: `Text of ${key}` })
+      .values({ id: newId(), witnessId: found[k]!.id, ownerId, name: `Text of ${key}` })
       .returning();
     ids[key] = row!.id;
   }
   const [edition] = await db
     .insert(editions)
     .values({
+      id: newId(),
       slug: EDITION,
       title: `Lysistrata ${stamp}`,
       workId: work!.id,
@@ -200,7 +206,7 @@ async function another(name: string): Promise<string> {
   const [user] = await db.select().from(users).where(eq(users.email, email));
   const [row] = await db
     .insert(transcriptions)
-    .values({ witnessId: witness!.id, ownerId: user!.id, name })
+    .values({ id: newId(), witnessId: witness!.id, ownerId: user!.id, name })
     .returning();
   await pool.end();
   return row!.id;
@@ -239,7 +245,11 @@ test('names of speakers are unassigned, left out of the numbering, and make no v
 
   await open(page, ids.r);
   const line = (n: number) => page.locator('.cm-content .cm-line').nth(n);
-  const word = (form: string) => page.locator('.cm-content .cm-token', { hasText: form }).first();
+  const word = (form: string) =>
+    page
+      .locator('.cm-content .cm-token')
+      .filter({ hasText: new RegExp(`^${form}$`, 'u') })
+      .first();
   const unassigned = page.locator('.cm-content .cm-unassigned');
 
   // A name typed before the first word of a verse, and one inside another, each with Alt+L.
@@ -294,6 +304,46 @@ test('names of speakers are unassigned, left out of the numbering, and make no v
   await page.keyboard.press('Control+z');
   await expect(unassigned).toHaveText(['λυ', 'κα']);
   await saved(page);
+
+  // Cut and pasted elsewhere it is the same word, and makes no boundary of a segment there or here.
+  const caretAtEnd = async (n: number) => {
+    await line(n).click();
+    await page.keyboard.press('End');
+  };
+  await word('κα').dblclick();
+  await page.keyboard.press('Control+x');
+  await caretAtEnd(2);
+  await page.keyboard.press('Space');
+  await page.keyboard.press('Control+v');
+  await expect(line(2)).toHaveText(/^τί συντετάραξαι κα\s*$/);
+  await saved(page);
+  expect(await stored(ids.r)).toEqual([
+    '6: [λυ] χαῖρʼ ὦ Καλονίκη',
+    '7: καὶ σύ γʼ ὦ Λυσιστράτη',
+    '8: τί συντετάραξαι [κα]',
+  ]);
+  // Copied it is a new word, and of the text until it is unassigned.
+  await word('κα').dblclick();
+  await page.keyboard.press('Control+c');
+  await line(1).click();
+  await page.keyboard.press('Home');
+  await page.keyboard.press('Control+v');
+  await page.keyboard.press('Space');
+  await expect(unassigned).toHaveText(['λυ', 'κα']);
+  await saved(page);
+  expect((await stored(ids.r))[1]).toBe('7: κα καὶ σύ γʼ ὦ Λυσιστράτη');
+  await page.keyboard.press('Alt+l');
+  await word('συντετάραξαι').dblclick();
+  await page.keyboard.press('End');
+  for (let k = 0; k < 3; k++) await page.keyboard.press('Backspace');
+  await expect(unassigned).toHaveText(['λυ', 'κα']);
+  await expect(page.locator('.cm-segment-label')).toHaveText(['6', '7', '8']);
+  await saved(page);
+  expect(await stored(ids.r)).toEqual([
+    '6: [λυ] χαῖρʼ ὦ Καλονίκη',
+    '7: [κα] καὶ σύ γʼ ὦ Λυσιστράτη',
+    '8: τί συντετάραξαι',
+  ]);
 
   // The other witness has the bare text, with its names nowhere.
   await open(page, ids.v);
@@ -364,7 +414,7 @@ test('the words written alike are unassigned together, and assigned again', asyn
   // One change: one undo takes both back.
   await page.keyboard.press('Control+z');
   await expect(unassigned).toHaveText(['λυ']);
-  await page.keyboard.press('Control+Shift+z');
+  await page.keyboard.press('Control+Shift+Z');
   await expect(unassigned).toHaveCount(3);
 
   // The other way: one assigned again offers the others.
@@ -460,4 +510,31 @@ test('a note asks for its text, and what is no word opens on a click', async ({ 
   await said.getByRole('button', { name: obj.remove }).click();
   await expect(speaker).toHaveCount(0);
   await expect(page.locator('.cm-segment-label')).toHaveText(['6', '7', '8']);
+});
+
+test('the description of a transcript is told to those who read a version of it', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(90_000);
+  await signIn(page);
+  const id = await another('With a description');
+  await fill(page, id, LINES);
+  await page.goto(`/transcriptions/${id}?settings=1`);
+  await page.waitForSelector('.cm-content');
+  const settings = page.getByRole('dialog', { name: w.settings.title });
+  const described = 'The scholia and glosses are not transcribed.';
+  await settings.getByLabel(w.settings.description, { exact: true }).fill(described);
+  await settings.getByRole('button', { name: w.settings.save, exact: true }).click();
+  await expect(settings).toHaveCount(0);
+
+  const { db, pool } = createDatabase(DATABASE_URL);
+  const [user] = await db.select().from(users).where(eq(users.email, email));
+  await publishTranscription(db, id, user!.id);
+  await pool.end();
+  // One who is not signed in.
+  const reader = await (await browser.newContext()).newPage();
+  await reader.goto(`/transcriptions/${id}`);
+  await expect(reader.locator('[data-version-notes]')).toContainText(described);
+  await reader.context().close();
 });

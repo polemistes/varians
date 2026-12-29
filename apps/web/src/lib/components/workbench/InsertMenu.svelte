@@ -22,6 +22,8 @@
   const t = workbench.insert;
 
   let choices = $state<BreakChoices | null>(null);
+  /** Note… was chosen: its window opens once the menu has closed and let go of the focus. */
+  let asksNote = false;
 
   const breaks: { type: BreakType; label: string }[] = [
     { type: 'column', label: t.column },
@@ -72,8 +74,13 @@
       sideOffset={6}
       class="z-50 w-72 rounded-md border border-line bg-surface p-1 font-sans text-sm shadow-pop outline-none animate-fade-in"
       onCloseAutoFocus={(event) => {
-        // Back to the text, with the caret where it was.
         event.preventDefault();
+        if (asksNote) {
+          asksNote = false;
+          wb.askNote();
+          return;
+        }
+        // Back to the text, with the caret where it was.
         wb.api?.focus();
       }}
     >
@@ -113,7 +120,7 @@
           <DropdownMenu.Item
             class={itemClass}
             onfocus={() => wb.api?.previewBreak(null)}
-            onSelect={() => wb.askNote()}
+            onSelect={() => (asksNote = true)}
           >
             <span>{t.note}</span>
             <span class="text-xs text-ink-muted">{t.noteHint}</span>
