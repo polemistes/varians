@@ -15,6 +15,7 @@ import {
   type Stream,
   type Token,
 } from '../stream/items.ts';
+import { excludedInState, words } from '../stream/words.ts';
 
 export interface DeriveOptions {
   ids?: () => Id;
@@ -28,6 +29,12 @@ export interface DeriveOptions {
  * kept as the edition's first lineation; page and column breaks become line
  * breaks; segment starts, gaps and paratext objects are kept; marks are not
  * (the edition's own sigla are its own).
+ *
+ * The text is the corrected one, which the edition is compared with: a word
+ * the witness has struck out is left behind and one it has added comes along
+ * (`excludedInState`). A segment that began with something left behind begins
+ * with the next word or object of its own that is copied, and is not copied
+ * where it has none.
  *
  * A word the witness divides stays divided: its parts are joined tokens, each
  * with the segment start it had. Where the first part carries a normalized
@@ -47,6 +54,11 @@ export function deriveEdition(
   const origin = new Map<Id, Token>();
   let include = options.segmentIds === undefined;
   let pendingBreak: Break | null = null;
+  const struck = new Set<Id>();
+  for (const word of words(stream))
+    if (excludedInState(word.tokens, 'corrected')) for (const t of word.tokens) struck.add(t.id);
+  /** The start of a segment whose first item was left behind, for the next item of the segment. */
+  let begins: SegmentStart | undefined;
   for (const item of stream.items) {
     if (item.kind === 'break') {
       if (!include) continue;
@@ -58,14 +70,19 @@ export function deriveEdition(
     if (item.segment && options.segmentIds) {
       include = item.segment.segmentId !== null && options.segmentIds.has(item.segment.segmentId);
     }
+    if (item.segment) begins = item.segment;
     if (!include) continue;
+    const copied =
+      item.kind === 'object'
+        ? item.type === 'gap' || item.type === 'paratext' || item.type === 'lacuna'
+        : !struck.has(item.id);
+    if (!copied) continue;
     if (pendingBreak && items.length > 0) items.push(pendingBreak);
     pendingBreak = null;
+    const segment = begins;
+    begins = undefined;
     if (item.kind === 'object') {
-      if (item.type === 'gap' || item.type === 'paratext' || item.type === 'lacuna') {
-        const copy: Item = { ...item, id: ids() };
-        items.push(copy);
-      }
+      items.push({ ...item, id: ids(), ...(segment ? { segment } : {}) });
       continue;
     }
     const token: Token = {
@@ -76,7 +93,7 @@ export function deriveEdition(
       form: readForm(item),
       source: { kind: 'witness', transcriptionId, tokenIds: [item.id] },
     };
-    if (item.segment) token.segment = item.segment;
+    if (segment) token.segment = segment;
     if (item.joinNext) token.joinNext = true;
     origin.set(token.id, item);
     items.push(token);

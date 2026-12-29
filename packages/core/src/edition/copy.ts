@@ -64,8 +64,9 @@ function copiedRuns(items: readonly Item[]): CopiedRun[] {
 /**
  * The segments a copy of these segments of a transcript would bring, in the
  * transcript's order, and those of them the edition has text for. A segment
- * asked for that brings nothing (none of its words is in the transcript, or
- * its one word is a part of a word divided before it) is not among them.
+ * asked for that brings nothing (none of its words is in the transcript's
+ * corrected text, or its one word is a part of a word divided before it) is
+ * not among them.
  */
 export function segmentsToCopy(
   edition: Stream,
@@ -86,7 +87,7 @@ const breakShape = (items: readonly Item[]): string =>
  * Copy the text of segments of a transcript into an edition.
  *
  * What is copied is what `deriveEdition` gives for `segmentIds`: the read
- * forms as the edition's words, each sourced from the transcript's token,
+ * forms of the corrected text as the edition's words, each sourced from the transcript's token,
  * with the transcript's line and paragraph breaks, divided words, gaps,
  * lacunae and paratext. Then:
  *

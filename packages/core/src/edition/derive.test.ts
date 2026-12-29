@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { sequentialIds } from '../ids.ts';
 import type { Token } from '../stream/items.ts';
 import { fromText, toText } from '../stream/text.ts';
+import { units } from '../stream/words.ts';
 import { deriveEdition, deriveTranscription } from './derive.ts';
 
 describe('deriveEdition', () => {
@@ -36,6 +37,66 @@ describe('deriveEdition', () => {
     (s.items[6] as Token).segment = { segmentId: 's3' };
     const e = deriveEdition(s, 'T', { ids: sequentialIds('e'), segmentIds: new Set(['s2']) });
     expect(toText(e)).toBe('c d');
+  });
+});
+
+describe('deriveEdition, the corrected text', () => {
+  /** A text of one line for each segment; `-` before a word: struck out in its letters, `+`: added. */
+  function corrected(...lines: string[]) {
+    const s = fromText(lines.join('\n'), { lang: 'grc', ids: sequentialIds('a') });
+    let line = 0;
+    let begins = true;
+    for (const item of s.items) {
+      if (item.kind === 'break') {
+        line++;
+        begins = true;
+        continue;
+      }
+      const token = item as Token;
+      if (begins) token.segment = { segmentId: `s${line + 1}` };
+      begins = false;
+      const sign = token.form[0];
+      if (sign !== '-' && sign !== '+') continue;
+      token.form = token.form.slice(1);
+      const letters = token.form.replace(/\P{L}/gu, '').length;
+      token.marks = [{ kind: sign === '-' ? 'del' : 'add', from: 0, to: letters }];
+    }
+    return s;
+  }
+  const shown = (e: ReturnType<typeof deriveEdition>) =>
+    e.items
+      .map((i) =>
+        i.kind === 'break'
+          ? '/'
+          : `${i.segment ? `[${i.segment.segmentId}] ` : ''}${(i as Token).form}`,
+      )
+      .join(' ');
+
+  it('leaves the words struck out behind and takes the words added, as the comparison reads them', () => {
+    const s = corrected('μόλις -ενθειν. +ελθειν. γάρ', 'τις ην');
+    const e = deriveEdition(s, 'T', { ids: sequentialIds('e') });
+    expect(shown(e)).toBe('[s1] μόλις ελθειν. γάρ / [s2] τις ην');
+    expect(units(e, 0, e.items.length).map((u) => u.text)).toEqual(
+      units(s, 0, s.items.length).map((u) => u.text),
+    );
+    // A correction of some letters leaves the word in the text.
+    (s.items[4] as Token).marks = [{ kind: 'del', from: 0, to: 1 }];
+    expect(shown(deriveEdition(s, 'T'))).toContain('γάρ');
+  });
+
+  it('begins a segment with its next word where the first is struck out', () => {
+    const s = corrected('α β', '-γ, δ', '-ε', 'ζ');
+    const e = deriveEdition(s, 'T');
+    // The third has nothing left: it is not copied, nor is the line it stood on.
+    expect(shown(e)).toBe('[s1] α β / [s2] δ / [s4] ζ');
+    expect(shown(deriveEdition(s, 'T', { segmentIds: new Set(['s2', 's3']) }))).toBe('[s2] δ');
+  });
+
+  it('begins a segment with its next word where it begins with an object that is not copied', () => {
+    const s = fromText('α β', { lang: 'grc', ids: sequentialIds('a') });
+    const figure = { kind: 'object' as const, id: 'f', type: 'figure' as const };
+    s.items.splice(1, 0, { ...figure, segment: { segmentId: 's2' } });
+    expect(shown(deriveEdition(s, 'T'))).toBe('α [s2] β');
   });
 });
 
