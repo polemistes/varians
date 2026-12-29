@@ -22,7 +22,8 @@ export interface Typed {
   /**
    * The word the caret stood in or beside, as it was before, and how many
    * characters of the text shown stood before the caret; null where it stood
-   * between words.
+   * between words, and where letters were deleted there before others were
+   * typed, which is a correction of the word.
    */
   into: { word: Token; at: number } | null;
 }
@@ -47,13 +48,14 @@ function typedAfter(value: Typed | null, tr: Transaction): Typed | null {
   const { main } = tr.newSelection;
   if (!tr.docChanged) return value && main.empty && main.head === value.to ? value : null;
   const change = onlyChange(tr);
-  const typing = tr.isUserEvent('input.type');
+  const typing = tr.isUserEvent('input.type') || tr.isUserEvent('input.paste');
   if (!change || !(typing || tr.isUserEvent('delete')) || !main.empty) return null;
   const added = change.insert.length - (change.to - change.from);
   // More of the same, or some of it taken back.
   if (value && change.from >= value.from && change.to <= value.to)
     return main.head === value.to + added ? { ...value, to: value.to + added } : null;
-  if (!typing || change.insert.includes('\n') || change.insert.includes(OBJECT_CHAR)) return null;
+  if (!typing) return { from: main.head, to: main.head, into: null };
+  if (change.insert.includes('\n') || change.insert.includes(OBJECT_CHAR)) return null;
   return {
     from: change.from,
     to: change.from + change.insert.length,
@@ -70,15 +72,16 @@ export const typedField = StateField.define<Typed | null>({
 });
 
 /**
- * Whether what was typed runs together with the word it was typed at. Beside
- * the word it may as well go on with it, as when the end of a word is added:
- * it does not where a space ends it as a word, or where the word had ended in
- * punctuation.
+ * Whether what was typed runs together with the word it was typed at. At the
+ * end of the word it may as well go on with it, as when the end of a word is
+ * added and one types on: it does not where it is one word that a space ends,
+ * or where the word had ended in punctuation.
  */
-function runsTogether(text: string, word: string, at: number): boolean {
+function runsTogether(text: string, names: string[], word: string, at: number): boolean {
   if (at > 0 && at < word.length) return true;
   if (at === 0) return !/\s$/u.test(text);
-  return !/^\s/u.test(text) && (/\s$/u.test(text) || endingStops(word) !== '');
+  if (/^\s/u.test(text)) return false;
+  return (names.length === 1 && /\s$/u.test(text)) || endingStops(word) !== '';
 }
 
 /** The fields that make a word what it was. */
@@ -112,7 +115,7 @@ export function liftTyped(model: Model, doc: string, typed: Typed, ids: () => Id
   const text = doc.slice(from, to);
   const names = text.split(/\s+/u).filter((name) => name !== '');
   const shown = tokenText(word, model.form);
-  if (names.length === 0 || !runsTogether(text, shown, at)) return null;
+  if (names.length === 0 || !runsTogether(text, names, shown, at)) return null;
 
   // The word and what was typed, as they stand now: in one piece or in several.
   const start = from - at;

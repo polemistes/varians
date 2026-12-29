@@ -198,6 +198,12 @@ describe('what is unassigned as it stands', () => {
     none(new Typist(stream, 'ἥκουσ^ιν.').type('σ'));
   });
 
+  it('is the last word where one mended the end of a word and typed on', () => {
+    none(new Typist(textOf(verse), 'γυναιξί^').type('ν τάδε κα '));
+    none(new Typist(textOf(verse), 'γυναιξί^').backspace().backspace().type('κι '));
+    none(new Typist(textOf(verse), 'γυναιξ^ί').type('ν').backspace().backspace().type('σ'));
+  });
+
   it('is a word the caret has come back to', () => {
     none(new Typist(textOf(verse), 'ἀλλ^ʼ').type('κα').caret(-3).caret(3));
   });

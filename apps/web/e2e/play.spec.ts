@@ -548,7 +548,7 @@ test('the bar over a selection goes when the word selected is typed over without
   await page.waitForLoadState('networkidle');
   const text = page.locator('.cm-content');
   await text.getByText('πάρεστιν').dblclick();
-  const bar = page.locator('[data-selection-toolbar]');
+  const bar = page.getByRole('toolbar', { name: wb.toolbar.label });
   await expect(bar).toBeVisible();
   await typeOver('παρέσται');
   await expect(text).toContainText('παρέσται');
