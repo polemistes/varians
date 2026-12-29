@@ -237,10 +237,13 @@ It is for what a manuscript has beside the text it carries: the names of speaker
 - Text that has no segment yet can be unassigned too. **Segment…** and **Number Lines from Here…** then leave those words out, and a line that has nothing else gets no number. That is why unassigned words are grey, and text you have not assigned yet is not.
 - A word you type beside an unassigned one is in the segment, and black.
 
-If an edition shows a variant wherever a speaker's name stands, one of the transcripts has the names in its segments: unassign them there, and the variants go.
+If an edition shows a variant wherever a speaker's name stands, one of the transcripts has the names in its segments: unassign them there, with **Show Them** for those written alike, and the variants go.
+
+What you leave out of a transcript altogether is said once for all its pages, in **Settings…** under **Description**: "The scholia and glosses are not transcribed." The readers of the transcript see it. **Not Transcribed** says something else, that a stretch of the text itself is not there (see _Gaps_).
 
 In some texts the names of speakers are part of the text, as in a modern play. Then leave them in their segments, and they are compared like any other words.
 
+- When you have unassigned one word, the line at the foot says how many more in the transcript are written alike, with the same letters, accents and capitals. **Show Them** lists them all, on every page, each in its line with its number. Take away the tick at one that is a word of the text, and **Unassign** does the rest at once. Assigning a word again offers the same the other way.
 The speakers of an edition are its editors' own, put in with **Insert** in the edition editor (see _The editor_ under The edition), whatever the witnesses have.
 
 ### Mapping words to the image

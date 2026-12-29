@@ -13,6 +13,7 @@
   import { Splitter } from '$lib/components/ui';
   import { PaneSize } from '$lib/layout/pane-size.svelte';
   import ConflictNotice from '$lib/components/workbench/ConflictNotice.svelte';
+  import AlikeDialog from '$lib/components/workbench/AlikeDialog.svelte';
   import CopyDialog from '$lib/components/registry/CopyDialog.svelte';
   import { registry } from '$lib/strings/registry';
   import ImportDialog from '$lib/components/workbench/ImportDialog.svelte';
@@ -30,7 +31,7 @@
   import WorkbenchHeader from '$lib/components/workbench/WorkbenchHeader.svelte';
   import { pageOf, UNPLACED, WHOLE } from '$lib/workbench/pages';
   import { selectedLines } from '$lib/workbench/numbering';
-  import { Workbench } from '$lib/components/workbench/workbench.svelte';
+  import { Workbench, type AlikeWords } from '$lib/components/workbench/workbench.svelte';
   import { uncheckedIn } from '$lib/workbench/normalization';
   import type { CorrectionAttrs, CorrectionFound, VariantAttrs } from '$lib/editor/marks';
   import { handLabel } from '$lib/workbench/hands';
@@ -65,6 +66,8 @@
   let numberOpen = $state(false);
   let proposalsOpen = $state(false);
   let segmentRequest = $state<{ tokenId: Id; current: string | null; lines?: Id[] } | null>(null);
+  let alikeOpen = $state(false);
+  let alike = $state.raw<AlikeWords | null>(null);
   let variantOpen = $state(false);
   let variantWords = $state('');
   let variantInitial = $state<VariantAttrs | null>(null);
@@ -438,7 +441,15 @@
       </aside>
     {/if}
   </div>
-  <StatusLine {wb} onproposals={() => (proposalsOpen = true)} onunchecked={showUnchecked} />
+  <StatusLine
+    {wb}
+    onproposals={() => (proposalsOpen = true)}
+    onunchecked={showUnchecked}
+    onalike={(words) => {
+      alike = words;
+      alikeOpen = true;
+    }}
+  />
 </div>
 
 {#if wb.canEdit}
@@ -446,6 +457,7 @@
   <SettingsDialog {wb} bind:open={settingsOpen} />
   <NumberLinesDialog {wb} bind:open={numberOpen} />
   <ProposalsDialog {wb} bind:open={proposalsOpen} />
+  <AlikeDialog {wb} {alike} bind:open={alikeOpen} />
   <VariantDialog
     bind:open={variantOpen}
     words={variantWords}

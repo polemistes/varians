@@ -228,6 +228,25 @@ export const workbench = {
         : `${what} ${are} assigned to ${word !== null || n === 1 ? 'its' : 'their'} segment again.`;
     },
   },
+    /** Said after it, where one word was changed and others are written as it is. */
+    alike: (n: number) =>
+      n === 1 ? '1 more word is written alike.' : `${n} more words are written alike.`,
+    show: 'Show Them',
+    /** The window that shows them. */
+    title: 'Words Written Alike',
+    description: (word: string, unassign: boolean) =>
+      unassign
+        ? `Every other ${word} in the transcript that is in a segment. Untick what is a word of the text.`
+        : `Every other ${word} in the transcript that is unassigned.`,
+    line: (n: number) => `line ${n}`,
+    page: 'Page',
+    segment: 'Segment',
+    words: 'Line',
+    all: 'Select All',
+    none: 'Select None',
+    cancel: 'Cancel',
+    run: (n: number, unassign: boolean) =>
+      `${unassign ? 'Unassign' : 'Assign'} ${plural(n, 'Word', 'Words')}`,
 
   /** The hand of a correction or a noted variant. */
   hands: {

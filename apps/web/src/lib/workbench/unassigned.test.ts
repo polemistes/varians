@@ -11,7 +11,7 @@ import {
   type Token,
 } from '@varians/core';
 import { lineStarts, numberingOps, selectedLines } from './numbering.ts';
-import { allUnassigned, unassignOps, wholeWords } from './unassigned.ts';
+import { allUnassigned, unassignOps, wholeWords, writtenAlike } from './unassigned.ts';
 
 /** The words of a text on lines, those after `°` unassigned, `-` joining a word to the next. */
 function page(text: string): Stream {
@@ -53,6 +53,53 @@ describe('unassigning words', () => {
     // Some of them unassigned already: the others follow.
     expect(unassignOps(there, [...ids, ...idsOf(there, 'τι')], true)).toHaveLength(1);
     expect(allUnassigned(stream, [])).toBe(false);
+  });
+});
+
+describe('the words written alike', () => {
+  /** Staging, then page p; 5 begins with the second line and 6 with the first word of the text on p. */
+  function text(): Stream {
+    const stream = page('λυ\nα °λυ β λυ:\n°λυ χαιρε λυσις Λυ λύ\nλυ-\nσις λυ');
+    const items = stream.items as Token[];
+    const at = (form: string) => items.find((i) => i.form === form)!;
+    at('α').segment = { segmentId: 's5' };
+    at('χαιρε').segment = { segmentId: 's6' };
+    const second = stream.items.filter((i) => i.kind === 'break')[1]!;
+    stream.items[stream.items.indexOf(second)] = {
+      kind: 'break',
+      id: second.id,
+      type: 'page',
+      pageId: 'p',
+    };
+    return stream;
+  }
+  const told = (places: ReturnType<typeof writtenAlike>) =>
+    places.map((x) => [x.view, x.line, x.segmentId, `${x.before}|${x.word}|${x.after}`]);
+
+  it('are those of the same letters, accents and capitals, whatever punctuation they have', () => {
+    expect(told(writtenAlike(text(), 'λυ', true))).toEqual([
+      ['unplaced', 1, null, '|λυ|'],
+      ['unplaced', 2, 's5', 'α λυ β|λυ:|'],
+      ['p', 3, 's6', 'σις|λυ|'],
+    ]);
+  });
+
+  it('are the unassigned ones, when they are to be assigned again, and never the word itself', () => {
+    const stream = text();
+    expect(told(writtenAlike(stream, 'λυ', false))).toEqual([
+      ['unplaced', 2, 's5', 'α|λυ|β λυ:'],
+      // Before the first word of a verse, the number of its line is that verse's.
+      ['p', 1, 's6', '|λυ|χαιρε λυσις Λυ λύ'],
+    ]);
+    const [first] = writtenAlike(stream, 'λυ', false);
+    expect(writtenAlike(stream, 'λυ', false, first!.tokenIds)).toHaveLength(1);
+  });
+
+  it('are divided words too, each in the line it begins on', () => {
+    expect(told(writtenAlike(text(), 'λυσις', true))).toEqual([
+      ['p', 1, 's6', 'λυ χαιρε|λυσις|Λυ λύ'],
+      ['p', 2, 's6', '|λυσις|λυ'],
+    ]);
   });
 });
 

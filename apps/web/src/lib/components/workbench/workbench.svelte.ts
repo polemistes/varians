@@ -77,7 +77,13 @@ import {
   type WitnessPage,
 } from '$lib/workbench/pages';
 import type { SegmentInfo } from '$lib/workbench/segments';
-import { allUnassigned, unassignOps, wholeWords } from '$lib/workbench/unassigned';
+import {
+  allUnassigned,
+  unassignOps,
+  wholeWords,
+  writtenAlike,
+  type WordPlace,
+} from '$lib/workbench/unassigned';
 import { lineCount } from '$lib/workbench/view';
 import { workbench as t } from '$lib/strings/workbench';
 
@@ -159,12 +165,20 @@ interface CutWords {
   page: string | null;
 }
 
-/** A passing message of the status line, with the view it can show. */
+/** A word that was unassigned, or assigned again: the words written alike are offered the same. */
+export interface AlikeWords {
+  form: string;
+  tokenIds: Id[];
+  unassign: boolean;
+}
+
+/** A passing message of the status line, with the view it can show, or the words. */
 export interface WorkbenchNotice {
   text: string;
   view: string | null;
 }
 
+  alike?: AlikeWords;
 const sameText = (a: string, b: string) =>
   a.replace(/\r\n?/gu, '\n') === b.replace(/\r\n?/gu, '\n');
 
@@ -789,8 +803,8 @@ export class Workbench {
   }
 
   /** Say something in the status line for a while. */
-  say(text: string, view: string | null = null): void {
-    this.notice = { text, view };
+  say(text: string, view: string | null = null, alike?: AlikeWords): void {
+    this.notice = { text, view, ...(alike ? { alike } : {}) };
     if (this.noticeTimer) clearTimeout(this.noticeTimer);
     this.noticeTimer = setTimeout(() => (this.notice = null), 8000);
   }
@@ -832,8 +846,16 @@ export class Workbench {
     if (ops.length === 0 || !this.api?.applyFields(ops)) return false;
     const changed = new Set(ops.flatMap((op) => (op.t === 'set' ? [op.id] : [])));
     const named = words(this.stream).filter((word) => word.tokens.some((t) => changed.has(t.id)));
-    const only = named.length === 1 ? this.shownWord(named[0]!) : null;
-    this.say(t.unassign.done(only, Math.max(named.length, 1), unassign));
+    const only = named.length === 1 ? named[0]! : null;
+    const done = t.unassign.done(only && this.shownWord(only), Math.max(named.length, 1), unassign);
+    if (!only) {
+      this.say(done);
+      return true;
+    }
+    const alike = { form: only.form, tokenIds: only.tokens.map((x) => x.id), unassign };
+    const more = this.placesAlike(alike).length;
+    if (more === 0) this.say(done);
+    else this.say(`${done} ${t.unassign.alike(more)}`, null, alike);
     return true;
   }
 
@@ -863,6 +885,11 @@ export class Workbench {
    * target was the proposed page, the proposal goes on to the next page
    * without text.
    */
+  /** The words written as one that was unassigned, or assigned again, that were not: on every page. */
+  placesAlike(alike: AlikeWords): WordPlace[] {
+    return writtenAlike(this.stream, alike.form, alike.unassign, alike.tokenIds, this.editorForm);
+  }
+
   moveSelection(target: string | null): boolean {
     const api = this.api;
     if (!api || !this.canEdit || this.view === WHOLE) return false;

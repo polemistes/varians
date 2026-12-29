@@ -3,15 +3,17 @@
   import { UNPLACED } from '$lib/workbench/pages';
   import { Spinner } from '$lib/components/ui';
   import { workbench as t } from '$lib/strings/workbench';
-  import type { Workbench } from './workbench.svelte';
+  import type { AlikeWords, Workbench } from './workbench.svelte';
 
   interface Props {
     wb: Workbench;
     onproposals: () => void;
     onunchecked: () => void;
+    /** Show the words written as one just unassigned, or assigned again. */
+    onalike: (alike: AlikeWords) => void;
   }
 
-  let { wb, onproposals, onunchecked }: Props = $props();
+  let { wb, onproposals, onunchecked, onalike }: Props = $props();
 
   const dot = 'text-ink-muted select-none';
 
@@ -55,6 +57,14 @@
         type="button"
         class="text-accent underline-offset-2 hover:underline"
         onclick={() => wb.goTo(notice.view)}>{t.move.show}</button
+      >
+    {/if}
+    {#if notice.alike}
+      {@const alike = notice.alike}
+      <button
+        type="button"
+        class="text-accent underline-offset-2 hover:underline"
+        onclick={() => onalike(alike)}>{t.unassign.show}</button
       >
     {/if}
   {/if}
