@@ -163,6 +163,24 @@ describe('collating in passages', () => {
     expect(one.sites[0]!.transposition).toBeUndefined();
     expect(other.sites[0]!.transposition).toBeUndefined();
   });
+
+  it('links the word that has left its place, and not the same word in a stretch in another order nearer by', () => {
+    const edition = text('E', 's1: a b c μοι d e f g', 's2: h i μοι');
+    const { passages } = collatePassages(edition, [
+      // A has the word before b, and again where c and it have changed places; and not in the second segment.
+      text('A', 's1: a μοι b μοι c d e f g', 's2: h i'),
+    ]);
+    expect(ids(passages)).toEqual([['s1'], ['s2']]);
+    const [point, order] = passages[0]!.collation.sites;
+    expect(summary(passages[0]!.collation)).toEqual(['om. ed : μοι A', 'c μοι ed : μοι c A']);
+    expect(order!.transposition).toEqual({ withSite: 1, textIds: ['A'] });
+    expect(point!.transposition).toEqual({ withSite: 0, textIds: ['A'], inPassage: 's2' });
+    expect(passages[1]!.collation.sites[0]!.transposition).toEqual({
+      withSite: 0,
+      textIds: ['A'],
+      inPassage: 's1',
+    });
+  });
 });
 
 describe('a word that stands twice, on either side of a boundary', () => {

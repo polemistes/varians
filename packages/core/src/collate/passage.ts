@@ -407,6 +407,9 @@ export function linkPassages(
     at: number;
     site: Site;
   }
+  /** Whether a site is a stretch in another order: a word within it has not left its place, whether the alignment sets it against nothing in the one text or in the other. */
+  const inItsPlace = (site: Site): boolean =>
+    site.transposition?.withSite === site.index && site.transposition.inPassage === undefined;
   /** The words a witness is without (`added` false) or adds in a passage, each with the site that reports it. */
   const wordsOf = (
     passage: Pick<Passage, 'base' | 'witnesses'>,
@@ -431,10 +434,7 @@ export function linkPassages(
               baseCell.unitIndex < s.baseTo &&
               s.readings.some((r) => !r.base && r.textIds.includes(textId)),
           );
-          // A word within a stretch the witness has in another order has not left its place.
-          const transposed =
-            site?.transposition?.withSite === site?.index && !site?.transposition?.inPassage;
-          if (site && !transposed)
+          if (site && !inItsPlace(site))
             out.push({ letters: foldText(unit.text, letters(unit)), at: baseCell.unitIndex, site });
         }
         slot = baseCell.unitIndex + 1;
@@ -447,7 +447,8 @@ export function linkPassages(
       const site = collation.sites.find((s) =>
         s.readings.some((r) => !r.base && (r.units[textId] ?? []).some((u) => unitKey(u) === key)),
       );
-      if (site) out.push({ letters: foldText(unit.text, letters(unit)), at: slot, site });
+      if (site && !inItsPlace(site))
+        out.push({ letters: foldText(unit.text, letters(unit)), at: slot, site });
     }
     // A witness that stands in no column (one without any text of the passage) is without nothing here.
     return seen ? out : [];
