@@ -24,6 +24,7 @@ import {
   type Property,
   type Rng,
 } from '../testing/random.ts';
+import { correctionPairs, correctionSide } from '../stream/correction.ts';
 import { exportTranscriptionTei, type ExportPage } from './export.ts';
 import { importTei } from './import.ts';
 
@@ -372,6 +373,52 @@ const unassigned = (words: boolean): Property<TeiCase> => ({
   },
 });
 
+/** Runs of words made corrections: some deleted, then as many added or the other way round, a side of one hand or of two. */
+function withCorrections(rng: Rng, stream: Stream): Stream {
+  const items = stream.items.slice();
+  const tokens = items.flatMap((item, i) => (isToken(item) ? [i] : []));
+  for (let k = 0; k < tokens.length; ) {
+    if (!rng.chance(0.3)) {
+      k++;
+      continue;
+    }
+    const sides = rng.chance(0.5) ? (['del', 'add'] as const) : (['add', 'del'] as const);
+    for (const kind of sides) {
+      for (let n = rng.between(1, 3); n > 0 && k < tokens.length; n--, k++) {
+        const token = items[tokens[k]!] as Token;
+        const others = (token.marks ?? []).filter((m) => m.kind !== 'del' && m.kind !== 'add');
+        const attrs = rng.chance(0.6) ? { attrs: { hand: 'h2', seq: 1 } } : {};
+        items[tokens[k]!] = { ...token, marks: [...others, { kind: 'subst' }, { kind, ...attrs }] };
+      }
+    }
+  }
+  return { items };
+}
+
+/** The same with corrections of words: which belong together comes back; of a word tied to none, that it is deleted or added. */
+const corrections = (words: boolean): Property<TeiCase> => ({
+  ...property(words, ALL_TIDY),
+  generate: (rng, size) => ({
+    stream: tidy(withCorrections(rng, generateTranscript(rng, size)), ALL_TIDY),
+    words,
+  }),
+  check(c) {
+    const { xml, result } = roundTrip(c);
+    const body = xml.slice(xml.indexOf('<body>'), xml.indexOf('</body>'));
+    const tied = correctionPairs(c.stream.items);
+    const items = c.stream.items.map((item, i): Item => {
+      if (!isToken(item) || !correctionSide(item)) return item;
+      if (tied.some((pair) => i >= pair.from && i < pair.to)) return item;
+      return { ...item, marks: item.marks!.filter((m) => m.kind !== 'subst') };
+    });
+    expect(essence(result.stream.items), body).toStrictEqual(essence(items));
+    expect(correctionPairs(result.stream.items), body).toStrictEqual(tied);
+    // TEI asks for both an addition and a deletion within every <subst>.
+    for (const [, inside] of body.matchAll(/<subst>(.*?)<\/subst>/gsu))
+      expect([/<add\b/u.test(inside!), /<del\b/u.test(inside!)], body).toEqual([true, true]);
+  },
+});
+
 const ALL_TIDY: Tidy = { joins: true, adjacent: true, spaces: true, breaks: true, paratext: true };
 
 /** A stream in a short notation, for the pinned counterexamples: a word, `/` `|` `¶` `#` a line, column, paragraph and page break, `H` a heading, `+` after a word joins it to the next, `@s1` begins segment s1, `{space:2}` a mark. */
@@ -414,6 +461,11 @@ describe('TEI round trip (random)', () => {
   it('gives back which words are unassigned, and where the segments around them begin', () => {
     runProperty('tei: round trip of unassigned words', unassigned(true));
     runProperty('tei: round trip of unassigned words as plain text', unassigned(false));
+  });
+
+  it('gives back which words a correction ties together', () => {
+    runProperty('tei: round trip of corrections of words', corrections(true));
+    runProperty('tei: round trip of corrections of words as plain text', corrections(false));
   });
 
   // The streams as they come, with nothing left out, do not all come back. Each

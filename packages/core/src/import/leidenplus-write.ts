@@ -13,7 +13,17 @@
  * left out: Leiden+ is a way out of Varians for a text, not a copy of it.
  */
 
-import type { Break, Id, Item, Mark, Obj, Stream, Token } from '../stream/items.ts';
+import { correctionPairs, sideTokens } from '../stream/correction.ts';
+import {
+  isToken,
+  type Break,
+  type Id,
+  type Item,
+  type Mark,
+  type Obj,
+  type Stream,
+  type Token,
+} from '../stream/items.ts';
 import { languagesOf, ownLanguage, UNDETERMINED_LANGUAGE } from '../stream/languages.ts';
 
 export interface LeidenPlusWriteOptions {
@@ -311,12 +321,12 @@ function marked(form: string, marks: readonly Mark[]): string {
   return out;
 }
 
-/** Whether a word is one side of the scribe's own correction: what was added, or what was deleted. */
-function sideOfCorrection(item: Item | undefined, side: 'add' | 'del'): item is Token {
-  if (item?.kind !== 'token') return false;
-  const whole = (kind: string): boolean =>
-    (item.marks ?? []).some((m) => m.kind === kind && m.from === undefined && m.to === undefined);
-  return whole('subst') && whole(side);
+/** The words of one side of a correction, as Leiden+ writes them between its signs. */
+function sideOf(tokens: readonly Token[]): string {
+  return tokens
+    .map((token) => side(token) + (token.joinNext ? '' : ' '))
+    .join('')
+    .trimEnd();
 }
 
 /** A word without the marks that say it is one side of a correction, which the notation around it says. */
@@ -437,10 +447,19 @@ export function toLeidenPlus(stream: Stream, options: LeidenPlusWriteOptions = {
     glue = false;
   };
 
-  /** The word already written as the other side of a correction. */
-  let skip = -1;
+  // Corrections of words that stand on one line and in one language, which one pair of signs can hold.
+  const corrections = new Map(
+    correctionPairs(items)
+      .filter(({ from, to }) => {
+        const inside = items.slice(from, to);
+        return inside.every((i) => isToken(i) && i.lang === (inside[0] as Token).lang);
+      })
+      .map((pair) => [pair.from, pair] as const),
+  );
+  /** Up to here the words are written already, with the correction they are of. */
+  let written = 0;
   items.forEach((item: Item, index) => {
-    if (index === skip) return;
+    if (index < written) return;
     if (item.kind !== 'token') closeForeign();
     if (item.kind === 'break') {
       const previous = items[index - 1];
@@ -480,14 +499,15 @@ export function toLeidenPlus(stream: Stream, options: LeidenPlusWriteOptions = {
       if (lang !== foreign) closeForeign();
       const opens = lang !== null && foreign === null ? '~|' : '';
       foreign = lang;
-      // The scribe's correction of a word: what was added, then what it replaced.
-      const next = items[index + 1];
       // `~|` before a mark that opens with `|` would read as another sign (`~||`): a space parts them.
       const opening = (text: string): string =>
         opens === '' ? text : `${opens}${text.startsWith('|') ? ' ' : ''}${text}`;
-      if (sideOfCorrection(item, 'add') && sideOfCorrection(next, 'del')) {
-        write(opening(`<:${side(item)}|subst|${side(next)}:>`));
-        skip = index + 1;
+      // A correction of words: Leiden+ has what was added first, then what it replaced, whichever stands first.
+      const pair = corrections.get(index);
+      if (pair) {
+        const [added, deleted] = [sideTokens(items, pair, 'add'), sideTokens(items, pair, 'del')];
+        write(opening(`<:${sideOf(added)}|subst|${sideOf(deleted)}:>`));
+        written = pair.to;
         return;
       }
       write(opening(word(item)));

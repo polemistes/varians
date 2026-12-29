@@ -28,6 +28,7 @@ The format becomes a specification ([specification.md](specification.md)) with J
 
 - `unassigned` on a token of a transcription, and on an object of type `gap`: the word belongs to no segment although it stands within one, as the name of a speaker or a gloss does, and is no part of the text that is collated (specification 4.8). Optional, and absent from every archive written before; a reader that does not know it takes such a word for a word of the segment, as it was written until now.
 - In a transcription's TEI unassigned words stand after `<milestone unit="unnumbered"/>`, and the milestone of the segment is written again before the word it goes on with. Text not yet assigned that follows a segment begins with `<milestone unit="unnumbered" type="unassigned"/>`: until now the TEI read as if the segment went on. In the transcript of a witness, `<speaker>` is read as unassigned words, where it was read as an object.
+- In a transcription's TEI the correction of a word into another is one `<subst>` around both, `<subst><del hand="#m2"><w>…</w></del> <add hand="#m2"><w>…</w></add></subst>`, where each `<w>` held a `<subst>` of its own that did not say what belonged together. A reader takes both ways as before. The specification says how the tokens of a correction are told (4.8, `marks`); the marks are as they were.
 - In an edition's TEI a conjecture whose record names no proposer has no `resp`, where it pointed at the edition's editors: who proposed it is not said.
 
 **Changed, 15 December 2026**

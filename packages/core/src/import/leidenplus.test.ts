@@ -1,10 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { sequentialIds } from '../ids.ts';
-import { isBreak, isToken, type Item, type Mark, type Token } from '../stream/items.ts';
+import {
+  isBreak,
+  isToken,
+  type Item,
+  type Mark,
+  type Stream,
+  type Token,
+} from '../stream/items.ts';
 import { isElement, parseXml, type XmlNode } from '../tei/xml.ts';
 import { units } from '../stream/words.ts';
 import { importLeidenPlus, isLeidenPlus, leidenPlusToEpiDoc } from './leidenplus.ts';
 import { toLeidenPlus } from './leidenplus-write.ts';
+import { correctionPairs } from '../stream/correction.ts';
 
 /** XML as a comparable form: names, attributes in order of name, text with its spaces collapsed, empty text left out. */
 function shape(node: XmlNode): unknown {
@@ -698,5 +706,32 @@ describe('a transcript written as Leiden+', () => {
       units(stream, 0, stream.items.length, state).map((unit) => unit.text);
     expect(read('corrected')).toEqual(['ὑπὲρ', 'τοῦ', 'πατρός']);
     expect(read('original')).toEqual(['ὑπὲρ', 'της', 'πατρός']);
+  });
+
+  it('writes a correction with what was added first, whichever stands first in the transcript', () => {
+    const ids = sequentialIds();
+    const word = (form: string, kind?: 'del' | 'add'): Token => ({
+      kind: 'token',
+      id: ids(),
+      form,
+      lang: 'grc',
+      ...(kind ? { marks: [{ kind: 'subst' }, { kind }] } : {}),
+    });
+    const items = [word('πρὶν'), word('ἐνθεῖν', 'del'), word('ἐλθεῖν', 'add'), word('τί')];
+    const written = toLeidenPlus({ items });
+    expect(written).toContain('1. πρὶν <:ἐλθεῖν|subst|ἐνθεῖν:> τί');
+    const back = importLeidenPlus(written, { ids: sequentialIds() }).stream;
+    const read = (stream: Stream, state: 'corrected' | 'original') =>
+      units(stream, 0, stream.items.length, state).map((unit) => unit.text);
+    for (const state of ['corrected', 'original'] as const)
+      expect(read(back, state)).toEqual(read({ items }, state));
+    expect(toLeidenPlus(back)).toBe(written);
+  });
+
+  it('writes several words taken for one within the signs, and reads them back', () => {
+    const text = '<S=.grc<=\n1. <:μήτε|subst|μὴ δὲ:> τί <:ἀλλὰ καὶ|subst|καὶ:>\n=>\n';
+    const { stream } = importLeidenPlus(text, { ids: sequentialIds() });
+    expect(correctionPairs(stream.items)).toHaveLength(2);
+    expect(toLeidenPlus(stream)).toContain('1. <:μήτε|subst|μὴ δὲ:> τί <:ἀλλὰ καὶ|subst|καὶ:>');
   });
 });

@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { sequentialIds } from '../ids.ts';
-import { isBreak, isToken, type Item, type Mark, type Stream } from '../stream/items.ts';
+import { correctionPairs } from '../stream/correction.ts';
+import {
+  isBreak,
+  isToken,
+  type Item,
+  type Mark,
+  type Stream,
+  type Token,
+} from '../stream/items.ts';
 import { exportTranscriptionTei } from './export.ts';
 import { richPages, richSegmentLabels, richStream, richZones, variantStream } from './fixtures.ts';
 import { importTei } from './import.ts';
@@ -245,5 +253,111 @@ describe('TEI round trip of text on no page', () => {
       ['12r', 2],
       ['12v', 6],
     ]);
+  });
+});
+
+describe('TEI round trip of a word corrected into another', () => {
+  const token = (id: string, form: string, marks: Mark[] = []): Token => ({
+    kind: 'token',
+    id,
+    form,
+    ...(marks.length ? { marks } : {}),
+  });
+  const side = (kind: 'del' | 'add', attrs: Mark['attrs'] = { hand: 'h2', seq: 1 }): Mark[] => [
+    { kind: 'subst' },
+    { kind, attrs },
+  ];
+  const variant = (group: string): Mark => ({
+    kind: 'variant',
+    attrs: { group, reading: 'x', place: 'margin' },
+  });
+  const hands = [
+    { id: 'h1', label: 'm1', main: true },
+    { id: 'h2', label: 'm2' },
+  ];
+  const write = (items: Item[], words = false) => {
+    const xml = exportTranscriptionTei({
+      stream: { items },
+      title: 'T',
+      witness: { hands },
+      words,
+      segmentLabels: { s1: '1', s2: '2' },
+    });
+    return xml.slice(xml.indexOf('<ab>') + 4, xml.indexOf('</ab>'));
+  };
+  const read = (body: string) =>
+    importTei(
+      `<TEI xmlns="http://www.tei-c.org/ns/1.0"><text><body><ab>${body}</ab></body></text></TEI>`,
+      { ids: sequentialIds(), as: 'verbatim' },
+    ).stream.items;
+
+  it('is one <subst> around both, each with its hand and stage', () => {
+    const items = [
+      token('t1', 'πρὶν'),
+      token('t2', 'ἐνθεῖν', side('del')),
+      token('t3', 'ἐλθεῖν.', side('add')),
+      token('t4', 'τί'),
+    ];
+    expect(write(items)).toBe(
+      'πρὶν <subst><del hand="#hand-h2" seq="1">ἐνθεῖν</del> <add hand="#hand-h2" seq="1">ἐλθεῖν.</add></subst> τί',
+    );
+    expect(write(items, true)).toContain(
+      '<subst><del hand="#hand-h2" seq="1"><w xml:id="w-t2">ἐνθεῖν</w></del> <add hand="#hand-h2" seq="1"><w xml:id="w-t3">ἐλθεῖν.</w></add></subst>',
+    );
+  });
+
+  it('takes several words for one, a line break and the beginning of a segment within it', () => {
+    const items: Item[] = [
+      { ...token('t1', 'μὴ', side('del')), segment: { segmentId: 's1' } },
+      { kind: 'break', id: 'b1', type: 'line' },
+      token('t2', 'δὲ', side('del')),
+      { ...token('t3', 'μήτε', side('add', {})), segment: { segmentId: 's2' } },
+    ];
+    const body = write(items);
+    expect(body).toBe(
+      '<subst><del hand="#hand-h2" seq="1"><milestone unit="segment" n="1"/>μὴ\n      <lb/>δὲ</del> <add><milestone unit="segment" n="2"/>μήτε</add></subst>',
+    );
+    expect(correctionPairs(read(body))).toEqual([{ from: 0, turn: 3, to: 4, first: 'del' }]);
+  });
+
+  it('comes out of a papyrus as it went in, the word added first', () => {
+    for (const body of [
+      'ὑπὲρ <subst><add place="inline">τοῦ</add> <del rend="corrected">της</del></subst> πατρός',
+      'ὑπὲρ <subst><add place="inline">τοῦ πατρὸς</add> <del rend="corrected">της</del></subst>',
+    ])
+      expect(write(read(body))).toBe(body);
+  });
+
+  it('stands within a variant noted over it, or around one over a side of it', () => {
+    const [del, add] = [side('del', {}), side('add', {})];
+    const over = write([
+      token('t1', 'ἐνθεῖν', [...del, variant('g')]),
+      token('t2', 'ἐλθεῖν', [...add, variant('g')]),
+    ]);
+    expect(over).toBe(
+      '<app><lem><subst><del>ἐνθεῖν</del> <add>ἐλθεῖν</add></subst></lem><rdg type="margin">x</rdg></app>',
+    );
+    const within = write([
+      token('t1', 'ἐνθεῖν', del),
+      token('t2', 'ἐλθεῖν', [...add, variant('g')]),
+    ]);
+    expect(within).toBe(
+      '<subst><del>ἐνθεῖν</del> <add><app><lem>ἐλθεῖν</lem><rdg type="margin">x</rdg></app></add></subst>',
+    );
+    // A variant that begins outside and ends within would cross it: each word then says it for itself.
+    const across = write([
+      token('t0', 'πρὶν', [variant('g')]),
+      token('t1', 'ἐνθεῖν', [...del, variant('g')]),
+      token('t2', 'ἐλθεῖν', add),
+    ]);
+    expect(across).toContain('<subst><del>ἐνθεῖν</del></subst></lem>');
+    for (const body of [over, within, across])
+      expect(correctionPairs(read(body)), body).toHaveLength(1);
+  });
+
+  it('is a plain deletion where nothing is put in the place of what is deleted', () => {
+    expect(write([token('t1', 'ἐνθεῖν', side('del', {})), token('t2', 'τί')])).toBe(
+      '<del>ἐνθεῖν</del> τί',
+    );
   });
 });

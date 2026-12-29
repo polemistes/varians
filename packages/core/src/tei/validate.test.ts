@@ -290,6 +290,20 @@ describe.skipIf(!xmllint)('transcription TEI is valid', slow, () => {
             },
           ],
         },
+        // A word corrected into another, over a line break.
+        {
+          kind: 'token',
+          id: 't11',
+          form: 'before',
+          marks: [{ kind: 'subst' }, { kind: 'del', attrs: { hand: '#h2', seq: 1 } }],
+        },
+        { kind: 'break', id: 'b1', type: 'line' },
+        {
+          kind: 'token',
+          id: 't12',
+          form: 'after',
+          marks: [{ kind: 'subst' }, { kind: 'add', attrs: { place: 'above' } }],
+        },
       ],
     };
     for (const words of [true, false])
