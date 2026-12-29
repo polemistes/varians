@@ -346,7 +346,16 @@ test('the words of a variant are framed in the facsimile and all in view, in a p
   await expect(viewer.locator('canvas').first()).toBeVisible();
   // The list of witnesses has the room of the row: the shelfmark is not cut off.
   const list = panel.getByRole('combobox');
-  expect((await list.boundingBox())!.width).toBeGreaterThan(230);
+  const room = await list.evaluate((select: HTMLSelectElement) => {
+    // The fonts are not the same on every machine: what is asked is whether the words fit.
+    const style = getComputedStyle(select);
+    const pen = document.createElement('canvas').getContext('2d')!;
+    pen.font = style.font;
+    const inner =
+      select.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    return inner - pen.measureText('R  Ravennas 429').width;
+  });
+  expect(room).toBeGreaterThan(0);
 
   const seen = async (count: number) => {
     const frames = await framesIn(viewer);
