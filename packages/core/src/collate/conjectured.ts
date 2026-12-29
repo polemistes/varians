@@ -186,8 +186,6 @@ export interface WithLemmas {
   unitOf: (number | null)[];
   /** The conjectures replaced: the base's units [from, to) and the units [at, end) that stand for them. */
   stands: { from: number; to: number; at: number; end: number }[];
-  /** The units of a lemma: the conjecture and the place of the word in its lemma. */
-  lemmaWord: ({ k: number; l: number } | null)[];
 }
 
 export function withLemmas(
@@ -195,23 +193,21 @@ export function withLemmas(
   conjectures: readonly Conjectured[],
   chosen: readonly boolean[],
 ): WithLemmas {
-  const out: WithLemmas = { units: [], unitOf: [], stands: [], lemmaWord: [] };
+  const out: WithLemmas = { units: [], unitOf: [], stands: [] };
   for (let b = 0; b < base.length; ) {
     const k = conjectures.findIndex((c, i) => c.from === b && chosen[i]);
     const lemma = conjectures[k]?.lemma;
     if (!lemma) {
       out.units.push(base[b]!);
       out.unitOf.push(b);
-      out.lemmaWord.push(null);
       b++;
       continue;
     }
     const at = out.units.length;
-    lemma.forEach((unit, l) => {
+    for (const unit of lemma) {
       out.units.push(unit);
       out.unitOf.push(null);
-      out.lemmaWord.push({ k, l });
-    });
+    }
     const { from, to } = conjectures[k]!;
     out.stands.push({ from, to, at, end: out.units.length });
     b = to;
@@ -389,11 +385,8 @@ export function conjectureAround(
 }
 
 /** Whether a conjecture's lemma is what it reads: then it says nothing that its words do not. */
-export function readsAsItsLemma(
-  own: readonly string[],
-  lemma: readonly string[] | undefined,
-): boolean {
-  return !!lemma && own.length === lemma.length && own.every((key, k) => key === lemma[k]);
+export function readsAsItsLemma(own: readonly string[], lemma: readonly string[]): boolean {
+  return own.length === lemma.length && own.every((key, k) => key === lemma[k]);
 }
 
 /** The conjectures of a segment's text in a passage, after the units of the segments before it. */

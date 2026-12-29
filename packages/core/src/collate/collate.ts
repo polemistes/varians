@@ -335,18 +335,16 @@ export function collate(
     return known;
   };
 
-  // The conjectures the base prints that read otherwise than the words they are on.
-  const conjectures = (base.conjectured ?? []).map(({ from, to, lemma }): Conjectured => {
-    const words = lemma && { id: base.id, siglum: '', units: [...lemma] };
-    const says = words && !readsAsItsLemma(baseKeys.slice(from, to), keysOf(words));
+  // The conjectures the base prints, with the words each is on where it reads otherwise than they do.
+  const lemmas = (base.conjectured ?? []).map(({ lemma = [] }) => {
+    const words = { ...base, units: [...lemma] };
+    return { bare: bareOf(words), keys: keysOf(words) };
+  });
+  const conjectures = (base.conjectured ?? []).map(({ from, to, lemma }, k): Conjectured => {
+    const says = lemma && !readsAsItsLemma(baseKeys.slice(from, to), lemmas[k]!.keys);
     return says ? { from, to, lemma } : { from, to };
   });
-  const lemmas = conjectures.map(({ lemma = [] }) => ({
-    units: lemma,
-    bare: bareOf({ id: base.id, siglum: '', units: [...lemma] }),
-    keys: keysOf({ id: base.id, siglum: '', units: [...lemma] }),
-  }));
-  /** A witness aligned with the base, and with the lemma of a conjecture where that fits it as well as the conjecture. */
+  /** A witness aligned with the base, and with the words a conjecture is on where the conjecture's fit it no better. */
   const alignAtConjectures = (
     witness: CollationText,
     bare: string[],
@@ -357,9 +355,8 @@ export function collate(
     const plain = () => align(base, away, baseBare);
     if (!conjectures.some((c) => c.lemma)) return plain();
     const here = conjectures.map(({ from, to, lemma }): Conjectured => {
-      let there = lemma !== undefined;
-      for (let b = from; b < to; b++) if (away.has(b)) there = false;
-      return there ? { from, to, lemma: lemma! } : { from, to };
+      for (let b = from; b < to; b++) if (away.has(b)) return { from, to };
+      return lemma ? { from, to, lemma } : { from, to };
     });
     const score = (gap: boolean, b: string, key: string, w: number) =>
       wordsSay(gap, b, key, witness.units[w]!.gap !== undefined, bare[w]!, keys[w]!, alike);
