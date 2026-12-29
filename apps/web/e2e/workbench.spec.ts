@@ -398,12 +398,13 @@ test.describe('bringing a text in', () => {
   const lines = (from: number, n: number) =>
     Array.from({ length: n }, (_, i) => `στίχος μακρὸς ὁ ${from + i}`).join('\n');
 
-  async function openImport(page: Page): Promise<Locator> {
+  /** The window with Plain Text shown: its tab, and the window. */
+  async function openImport(page: Page): Promise<{ dialog: Locator; panel: Locator }> {
     await page.getByRole('button', { name: w.tools.label, exact: true }).click();
     await page.getByRole('menuitem', { name: w.tools.import }).click();
     const dialog = page.getByRole('dialog', { name: w.importer.title });
     await dialog.getByRole('tab', { name: w.importer.tabs.text }).click();
-    return dialog;
+    return { dialog, panel: dialog.getByRole('tabpanel', { name: w.importer.tabs.text }) };
   }
 
   test('the lines are shown with the labels they will get, and the import leads to them', async ({
@@ -414,16 +415,13 @@ test.describe('bringing a text in', () => {
     await open(page, id);
     await goTo(page, '1v');
 
-    let dialog = await openImport(page);
-    const field = (label: string) => dialog.getByLabel(label).filter({ visible: true });
+    let { dialog, panel } = await openImport(page);
+    const field = (label: string) => panel.getByLabel(label, { exact: true });
     await expect(field(w.importer.placement)).toHaveValue('unplaced');
-    await expect(dialog.getByText(w.importer.placementHint)).toBeVisible();
+    await expect(panel.getByText(w.importer.placementHint)).toBeVisible();
     await field(w.importer.text.text).fill(lines(1, 8));
     await expect(dialog.getByText('8 lines', { exact: true })).toBeVisible();
-    await dialog
-      .getByLabel(w.workField.label, { exact: true })
-      .filter({ visible: true })
-      .selectOption({ label: w.workField.option(workTitle, null) });
+    await field(w.workField.label).selectOption({ label: w.workField.option(workTitle, null) });
     // An empty transcript begins with the work.
     await expect(field(w.importer.text.start)).toHaveValue('1');
     await expect(dialog.getByText('8 lines, 1 to 8', { exact: true })).toBeVisible();
@@ -442,7 +440,7 @@ test.describe('bringing a text in', () => {
     await shot(page, 'import-staging');
 
     // The next text goes on from there, whatever was typed last; what is there already is said.
-    dialog = await openImport(page);
+    ({ dialog, panel } = await openImport(page));
     await field(w.importer.text.text).fill(lines(9, 4));
     await expect(field(w.importer.text.start)).toHaveValue('9');
     await field(w.importer.text.start).fill('7');
@@ -452,7 +450,7 @@ test.describe('bringing a text in', () => {
     ).toBeVisible();
     await shot(page, 'import-there');
     await dialog.getByRole('button', { name: w.importer.cancel, exact: true }).click();
-    dialog = await openImport(page);
+    ({ dialog, panel } = await openImport(page));
     await field(w.importer.text.text).fill(lines(9, 40));
     await expect(field(w.importer.text.start)).toHaveValue('9');
     await dialog.getByRole('button', { name: w.importer.run, exact: true }).click();
@@ -478,13 +476,10 @@ test.describe('bringing a text in', () => {
       'αὐταῖς.',
       'ἀλλʼ ἔστιν ὑπʼ ἐμοῦ πρᾶγμʼ ἀνεζητημένον',
     ];
-    const dialog = await openImport(page);
-    const field = (label: string) => dialog.getByLabel(label).filter({ visible: true });
+    const { dialog, panel } = await openImport(page);
+    const field = (label: string) => panel.getByLabel(label, { exact: true });
     await field(w.importer.text.text).fill(play.join('\n'));
-    await dialog
-      .getByLabel(w.workField.label, { exact: true })
-      .filter({ visible: true })
-      .selectOption({ label: w.workField.option(workTitle, null) });
+    await field(w.workField.label).selectOption({ label: w.workField.option(workTitle, null) });
     await field(w.importer.text.start).fill('21');
     await expect(dialog.getByText('11 lines, 21 to 31', { exact: true })).toBeVisible();
 

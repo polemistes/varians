@@ -45,13 +45,14 @@ describe('proposeFirstLabel', () => {
   const propose = (
     stream: Stream,
     place: string,
-    { replace = false, workId = 'lys', scheme = verse as Scheme | undefined } = {},
-  ) => proposeFirstLabel(stream, { place, replace, pageOrder }, workId, segments, scheme);
+    { replace = false, workId = 'lys', scheme = verse as Scheme | null } = {},
+  ) =>
+    proposeFirstLabel(stream, { place, replace, pageOrder }, workId, segments, scheme ?? undefined);
 
   it('is the first of the work in an empty transcript, where its numbers have one level', () => {
     expect(propose({ items: [] }, UNPLACED)).toBe('1');
     expect(propose({ items: [] }, UNPLACED, { scheme: books })).toBe('');
-    expect(propose({ items: [] }, UNPLACED, { scheme: undefined })).toBe('');
+    expect(propose({ items: [] }, UNPLACED, { scheme: null })).toBe('');
   });
 
   it('goes on after the last label before the place', () => {
