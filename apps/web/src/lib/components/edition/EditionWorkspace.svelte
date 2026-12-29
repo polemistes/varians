@@ -434,12 +434,14 @@
     );
   }
 
+  /** The signs of the edition, for what is supplied, deleted or a crux: in the band and the list, and in the text itself. */
+  const signs = $derived(view.edition.conventions.sigla ?? DEFAULT_SIGLA);
+  /** A sign as a string of CSS. */
+  const quoted = (sign: string) => JSON.stringify(sign);
+
   /** The edition's words as it prints them, in some passages and between them. */
   function textOf(segments: readonly SegmentViewClient[]): EditionText {
-    return new EditionText(
-      itemsAround(stream, segments),
-      view.edition.conventions.sigla ?? DEFAULT_SIGLA,
-    );
+    return new EditionText(itemsAround(stream, segments), signs);
   }
 
   /** Start again from what the server has: the segments on show are asked for anew, and the outline. */
@@ -1977,6 +1979,11 @@
     <div
       class="relative flex min-h-0 flex-col"
       bind:this={editorColumn}
+      style:--sign-supplied-open={quoted(signs.supplied[0])}
+      style:--sign-supplied-close={quoted(signs.supplied[1])}
+      style:--sign-deleted-open={quoted(signs.deleted[0])}
+      style:--sign-deleted-close={quoted(signs.deleted[1])}
+      style:--sign-crux={quoted(signs.crux)}
       onpointerup={() => setTimeout(() => selectionTick++, 0)}
       onkeyup={() => selectionTick++}
       onmousedowncapture={onTextPress}

@@ -71,4 +71,46 @@ describe('buildDecorations', () => {
       'unclear εἰρημένον.',
     ]);
   });
+
+  /** Where the signs of the marks stand on some words, by their classes: `kind: word (opens closes)`. */
+  function signsOn(text: string, marks: Record<string, Mark[]>, lineation: 'verse' | 'prose') {
+    const stream = fromText(text, { lang: 'en', ids: sequentialIds() });
+    for (const item of stream.items)
+      if (item.kind === 'token' && marks[item.form]) item.marks = marks[item.form]!;
+    const model = buildModel(stream, { form: 'written', lineation });
+    const out: string[] = [];
+    buildDecorations(model, false).between(0, model.ledger.text.length, (from, to, value) => {
+      const cls = (value.spec as { class?: string }).class ?? '';
+      const kind = /cm-mark-(\w+)/u.exec(cls)?.[1];
+      const ends = [...cls.matchAll(/cm-sign-(\w+)/gu)].map((m) => m[1]).join(' ');
+      if (kind) out.push(`${kind}: ${model.ledger.text.slice(from, to)} (${ends})`);
+    });
+    return out;
+  }
+
+  it('puts one pair of signs around words in a row with the same mark, as the reader does', () => {
+    const supplied: Mark[] = [{ kind: 'supplied' }];
+    const crux: Mark[] = [{ kind: 'crux' }];
+    const marks = { b: supplied, c: supplied, d: supplied, f: crux, h: crux, i: crux };
+    expect(signsOn('a b c\nd e f g h i', marks, 'verse')).toEqual([
+      'supplied: b (opens)',
+      'supplied: c (closes)',
+      'supplied: d (opens closes)',
+      'crux: f (opens)',
+      'crux: h (opens)',
+      'crux: i (closes)',
+    ]);
+    // In prose the line break is not shown, and the words run on over it.
+    expect(signsOn('a b c\nd e', marks, 'prose')).toEqual([
+      'supplied: b (opens)',
+      'supplied: c ()',
+      'supplied: d (closes)',
+    ]);
+    // On some of the letters the signs stand around those, and a mark within another has its signs inside.
+    const word: Mark[] = [{ kind: 'supplied', from: 1, to: 3 }, { kind: 'surplus' }];
+    expect(signsOn('abcd', { abcd: word }, 'verse')).toEqual([
+      'surplus: abcd (opens closes)',
+      'supplied: bc (opens closes)',
+    ]);
+  });
 });

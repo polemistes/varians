@@ -386,7 +386,7 @@ A conjecture belongs to the work, not to your edition: once registered, every ed
 
 With words selected, the small toolbar over the selection offers:
 
-- **Supplied ⟨ ⟩**, **Deleted [ ]** and **Crux †**, printed with the brackets set in the edition's conventions.
+- **Supplied ⟨ ⟩**, **Deleted [ ]** and **Crux †**, shown and printed with the signs set in the edition's conventions. Marked words that follow one another on a line share one pair of brackets, and a crux on several words stands before the first and after the last.
 - **Line ↑** and **Line ↓**, which move whole lines, for an edition that prints its segments in another order than a witness has them. The line stays at its height in the window while the text moves past it, so that you can press again. The band lists the order of segments as a variant (see _Adopting readings_), and the reader marks segments in another order, with a bracket in the margin in verse and on their labels in prose (see _The reader_).
 - **Conjecture…** and **Note…**.
 
