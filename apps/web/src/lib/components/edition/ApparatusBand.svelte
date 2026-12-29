@@ -234,9 +234,10 @@
   });
 </script>
 
+<!-- Positioned, so that what is hidden from sight in its rows scrolls with them and does not make the page longer. -->
 <div
   bind:this={band}
-  class="apparatus-band h-full overflow-y-auto font-sans text-sm"
+  class="apparatus-band relative h-full overflow-y-auto font-sans text-sm"
   role="region"
   aria-label={s.apparatus}
 >

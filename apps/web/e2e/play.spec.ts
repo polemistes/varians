@@ -15,7 +15,8 @@
  * stand at one distance from one another. The first word of a segment that
  * begins inside a line can be deleted in either editor, and the segment then
  * begins with its next word. A window opens with the focus on its first field
- * and has its buttons in view.
+ * and has its buttons in view. The edition editor fills the window and never
+ * slides up under it.
  */
 import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
@@ -409,6 +410,37 @@ test('a window opens with the focus on its first field and has its buttons in vi
   await expect(correction.getByLabel(wb.correction.hand)).toBeFocused();
   await correction.getByRole('button', { name: wb.correction.cancel }).click();
   await text.press('ControlOrMeta+z');
+});
+
+test('the edition editor fills the window and stays where it is as the variants are stepped through', async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.setViewportSize({ width: 1440, height: 700 });
+  await page.goto(`/editions/${EDITION}/edit`);
+  await page.waitForLoadState('networkidle');
+  const measures = () =>
+    page.evaluate(() => {
+      const root = document.scrollingElement!;
+      return {
+        over: root.scrollHeight - root.clientHeight,
+        scrolled: root.scrollTop,
+        below:
+          window.innerHeight - document.querySelector('.workspace')!.getBoundingClientRect().bottom,
+      };
+    });
+  expect(await measures()).toEqual({ over: 0, scrolled: 0, below: 0 });
+  // The band made higher, and the variants stepped through.
+  const splitter = page.getByRole('separator', { name: ed.workspace.resizeBand });
+  await splitter.focus();
+  for (let k = 0; k < 8; k++) await splitter.press('ArrowUp');
+  for (let k = 0; k < 5; k++) {
+    await page.locator('.cm-content').press('Alt+n');
+    await settle(page);
+  }
+  await page.screenshot({ path: `${SHOTS}/editor-stepped.png` });
+  expect(await measures()).toEqual({ over: 0, scrolled: 0, below: 0 });
+  await expect(page.getByRole('heading', { level: 1 })).toBeInViewport({ ratio: 1 });
 });
 
 test('the bar over a selection goes when the word selected is typed over without key strokes', async ({

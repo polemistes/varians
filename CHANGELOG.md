@@ -28,6 +28,7 @@ What changed in each release of Varians, for those who run it. The section of a 
 
 ### For editors
 
+- **The edition editor fills the window and stays in place.** Its page was longer than the window, so that stepping to a variant slid the header and the menus out of sight and left an empty strip at the foot.
 - **A window opens with the focus on its first field**, so that one can type or choose at once, where it was on the cross that closes the window; in the conjecture window it is on the reading.
 - **The Import window has its buttons in view, however long the text is**: **Cancel** and **Import** stand at the foot of the window, and what an import says stands above them; they were at the end of what scrolls, and cut off.
 - **An uploaded image is stored without what it says of its maker.** A photograph from a telephone holds the place where it was taken, the time, the device and often a name, and the original is served to everyone and goes into the archive and the packages. All of it, and any comments and previews in the file, is now taken out at upload; the picture is not encoded anew and keeps its colour profile and the way it is turned. This goes for images uploaded from now on: one uploaded before is stored as it came, until it is uploaded again.

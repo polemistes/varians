@@ -1411,7 +1411,7 @@
 </script>
 
 <div
-  class="workspace grid h-[calc(100dvh-3.5rem)] grid-rows-[minmax(0,1fr)_auto_auto] bg-page"
+  class="workspace grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)_auto_auto] bg-page"
   bind:this={workspaceEl}
   style:--side-pane="{sidePane.value}px"
   style:--band="{band.value}px"
