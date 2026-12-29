@@ -607,8 +607,8 @@ test.describe('the row over a selection', () => {
       page.getByRole('menuitemcheckbox', { name: new RegExp(`^${label}`) });
     await word(page, 'Λυσιστράτη').dblclick();
     await button.click();
-    // Neither what an editor supplies nor what he would leave out.
-    await expect(page.getByRole('menuitemcheckbox')).toHaveCount(w.marks.kinds.length);
+    // Neither what an editor supplies nor what he would leave out; Abbreviation… comes last.
+    await expect(page.getByRole('menuitemcheckbox')).toHaveCount(w.marks.kinds.length + 1);
     await expect(mark('Unclear')).toContainText('Ctrl+Shift+U');
     await mark('Unclear').click();
     await expect(page.locator('.cm-content')).toBeFocused();
@@ -693,6 +693,9 @@ test.describe('a correction', () => {
       await shot(page, `correction-${theme}`);
     }
     await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await shot(page, 'correction-1024');
+    await page.setViewportSize({ width: 1440, height: 900 });
     await first.press('Enter');
     await expect(dialog).toHaveCount(0);
     await expect(line).toHaveText('πρὶν ἐνθεῖν ἐλθεῖν. τί δʼ');
@@ -782,6 +785,9 @@ test('an abbreviation says what it stands for, where a diplomatic form is kept',
     await shot(page, `abbreviation-${theme}`);
   }
   await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await shot(page, 'abbreviation-1024');
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.keyboard.press('Enter');
   await expect(dialog).toHaveCount(0);
   await saved(page);
