@@ -1,4 +1,4 @@
-import { resolveFocus } from '$lib/reader/blocks';
+import { resolveFocus } from '$lib/reader/lines';
 import { unpackReader } from '$lib/reader/wire';
 import type { PageLoad } from './$types';
 

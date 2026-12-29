@@ -10,7 +10,9 @@
  *
  * The facsimile, in the reader's panel and in the editor's pane, is asked for
  * once for each page it shows, also where the words are loaded already. A
- * conjecture saved without a proposer names none, anywhere.
+ * conjecture saved without a proposer names none, anywhere. A speaker's name
+ * has room in the margin at every size of the text, and the lines of verse
+ * stand at one distance from one another.
  */
 import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
@@ -247,6 +249,61 @@ function watch(page: Page) {
 
 /** Long enough for a request sent by mistake to be seen. */
 const settle = (page: Page) => page.waitForTimeout(500);
+
+/** Where the ink of each line begins and ends: its label, its speaker, its first word. */
+function places(page: Page) {
+  return page.locator('.reader [data-line]').evaluateAll((lines) =>
+    lines.map((line) => {
+      const box = (selector: string) => {
+        const element = line.querySelector(selector);
+        if (!element?.textContent?.trim()) return null;
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        const { left, right, top } = range.getBoundingClientRect();
+        return { left, right, top };
+      };
+      return {
+        top: line.getBoundingClientRect().top,
+        label: box('.label'),
+        speaker: box('.speaker-margin'),
+        word: box('.words [data-token]')!,
+      };
+    }),
+  );
+}
+
+test('a speaker in the margin has room at every size of the text, and no line of verse stands apart', async ({
+  page,
+}) => {
+  await openReader(page);
+  for (const size of ['small', 'normal', 'large'] as const) {
+    await page.setViewportSize({ width: 1300, height: 900 });
+    await page.getByRole('button', { name: rd.toolbar.settings }).click();
+    const sizes = page.getByRole('group', { name: rd.settings.textSize });
+    await sizes.getByText(rd.settings.sizes[size], { exact: true }).click();
+    await expect(sizes.getByLabel(rd.settings.sizes[size], { exact: true })).toBeChecked();
+    await page.keyboard.press('Escape');
+    for (const width of [1300, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      const lines = await places(page);
+      expect(lines).toHaveLength(LINES.length);
+      const spoken = lines.filter((line) => line.speaker);
+      expect(spoken).toHaveLength(Object.keys(SPEAKERS).length);
+      for (const { label, speaker, word } of spoken) {
+        // Clear of the verse, and of the number before it.
+        expect(speaker!.right).toBeLessThan(word.left - 6);
+        if (label) expect(label.right).toBeLessThan(speaker!.left);
+      }
+      // The verses begin at one place, and where none of them runs on, at one distance.
+      expect(new Set(lines.map((line) => Math.round(line.word.left))).size).toBe(1);
+      if (width === 1300) {
+        const steps = lines.slice(1).map((line, k) => line.top - lines[k]!.top);
+        expect(Math.max(...steps) - Math.min(...steps)).toBeLessThan(1);
+      }
+      await page.screenshot({ path: `${SHOTS}/speakers-${width}-${size}.png` });
+    }
+  }
+});
 
 test('the facsimile panel asks once for the page of words already loaded', async ({ page }) => {
   await page.setViewportSize({ width: 1300, height: 900 });

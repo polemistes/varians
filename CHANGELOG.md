@@ -92,6 +92,8 @@ What changed in each release of Varians, for those who run it. The section of a 
 
 ### For readers
 
+- **A speaker's name in the margin has the room it needs**, at every size of the text: the margin is as wide as the longest name of the edition, where a name such as Λυσιστράτη was printed over the first letters of the verse. A very long name runs on to a second line.
+- **The verses stand at one distance from one another.** A small space after every fifth verse, where the print apparatus once stood, looked like the end of a stanza and is gone; only a paragraph of the edition's has a space before it.
 - **The Facsimile panel shows the page at once, and asks the server for it once.** Opened when the witness's words were loaded already, it asked for the same page without end, up to a thousand times over, and the image came late or not at all.
 - **The reading settings choose whether interpretative variants are shown**, as they do for minor variants: **Interpretative Variants**, _Shown_ or _Not Shown_, shown to begin with. The choices of showing a print apparatus below or beside the text, and of its form, are gone: a reader who had chosen them gets the page without an apparatus, and one who had chosen not to see interpretative variants still does not. Printing the reader's page gives the text with its labels and preface, and no apparatus.
 - **The reader's ⋯ menu is the edition's menu**: **Make a Copy…**, signed in, and the downloads, the TEI XML and the package. The published versions are in a menu of their own, **Versions**.

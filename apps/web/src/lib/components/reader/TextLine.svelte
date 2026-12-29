@@ -186,7 +186,7 @@
           aria-label={r.text.permalink(label)}>{label}</a
         >{:else}{label}{/if}{/if}</span
   >
-  {#if speakerDisplay === 'margin'}<span class="speaker-margin"
+  {#if speakerDisplay === 'margin' && speakers.length}<span class="speaker-margin"
       >{#each speakers as speaker (speaker.id)}{#if speaker.kind === 'paratext'}{speaker.text}{/if}{/each}</span
     >{/if}
   <span class="words"
@@ -267,7 +267,9 @@
   .line {
     position: relative;
     display: grid;
-    grid-template-columns: var(--label-column) var(--speaker-column, 0) minmax(0, 1fr);
+    /* The columns of the text, which its lines share. */
+    grid-template-columns: subgrid;
+    grid-column: 1 / -1;
     align-items: baseline;
     scroll-margin-top: 6rem;
   }
@@ -512,9 +514,9 @@
     border-block-end: 1px solid currentColor;
   }
 
-  /* A mark over several lines is drawn through the space between blocks, so that it stays one. */
+  /* The parts of a mark over several lines meet, so that it stays one. */
   .mm.start .stroke {
-    inset-block-end: -0.4em;
+    inset-block-end: 0;
   }
 
   .mm.end .stroke {
@@ -522,7 +524,7 @@
   }
 
   .mm.middle .stroke {
-    inset-block: 0 -0.4em;
+    inset-block: 0;
   }
 
   /* The caret stands on the boundary below its line. */

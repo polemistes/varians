@@ -14,13 +14,13 @@
   import { onMount, untrack } from 'svelte';
   import { PageFrame } from '$lib/components/shell';
   import {
-    blocksOf,
     inlineStarts,
     lineLabels,
     proseTokens,
     segmentOfItems,
     segmentsByLine,
-  } from '$lib/reader/blocks';
+    segmentsInOrder,
+  } from '$lib/reader/lines';
   import { DEFAULT_SIGLA, printLine } from '$lib/reader/marks';
   import { findHits, searchIndex, type SearchHit, type SearchLine } from '$lib/reader/search';
   import { EditionText } from '$lib/reader/edition-text';
@@ -94,9 +94,8 @@
   const printed = $derived(
     data.lines.map((line) => printLine(line.items, sigla, 'read', line.hyphen)),
   );
-  const blocks = $derived(
-    blocksOf(data.lines, { numberEvery: conventionsOfEdition.numberEvery ?? 5 }),
-  );
+  /** The edition's segments in the order of its text. */
+  const segmentOrder = $derived(segmentsInOrder(data.lines));
   const segmentsOfLine = $derived(segmentsByLine(data.lines));
   const segmentOf = $derived(segmentOfItems(data.lines));
   /** The words of the paragraphs that are prose: variants over whole segments are marked on them, in the text. */
@@ -109,20 +108,12 @@
   );
   /** The segments in the order of the text, with the sigla absent from each, for the conspectus. */
   const order = $derived(
-    blocks
-      .flatMap((block) => block.segmentIds)
-      .map((id) => ({ label: data.labelOf[id] ?? id, absent: parts[id]?.absent ?? [] })),
+    segmentOrder.map((id) => ({
+      label: data.labelOf[id] ?? id,
+      absent: parts[id]?.absent ?? [],
+    })),
   );
   const speakerDisplay = $derived(conventionsOfEdition.speakerDisplay ?? 'margin');
-  const marginSpeakers = $derived(
-    speakerDisplay === 'margin' &&
-      data.lines.some((line) =>
-        line.items.some(
-          (item) =>
-            item.kind === 'object' && item.type === 'paratext' && item.attrs?.type === 'speaker',
-        ),
-      ),
-  );
   const hasLabels = $derived(data.lines.some((line) => line.starts.length > 0));
   const witnessesWithText = $derived(data.sigla.some((x) => x.transcriptionId));
 
@@ -171,8 +162,6 @@
       sigla,
     ),
   );
-  /** The edition's segments in the order of its text. */
-  const segmentOrder = $derived(blocks.flatMap((block) => block.segmentIds));
   /** What a variant window reads: the conspectus, the edition's groups and its text, the labels of the segments and where witnesses order them otherwise. */
   const variantContext = $derived<VariantContext>({
     sigla: data.sigla,
@@ -699,58 +688,50 @@
         <ReaderHeading {data} {missingSegment} />
 
         <article
-          class={[
-            'text-root',
-            marginSpeakers && 'margin-speakers',
-            marginLanes && 'margin-lanes',
-            !hasLabels && 'no-labels',
-          ]}
+          class={['text-root', marginLanes && 'margin-lanes', !hasLabels && 'no-labels']}
           bind:this={textRoot}
           aria-label={r.text.label}
           lang={textLang}
         >
-          {#each blocks as block (block.index)}
-            <section class="block">
-              <div class="lines">
-                {#each data.lines.slice(block.from, block.to) as line, k (line.index)}
-                  {@const i = block.from + k}
-                  <TextLine
-                    {line}
-                    index={i}
-                    pieces={printed[i] ?? []}
-                    label={labels[i] ?? null}
-                    labelHref={labels[i] ? segmentHref(labels[i]!) : null}
-                    {speakerDisplay}
-                    starts={startsOfLine[i] ?? []}
-                    sitesOf={marking.keysOf}
-                    marked={marking.marked}
-                    tabStops={marking.tabStops}
-                    pointsAfter={marking.after}
-                    pointsBefore={marking.before}
-                    margin={margin.get(i) ?? []}
-                    labelKeys={labelMark.margin.get(i)}
-                    labelStop={labelMark.stops.margin.has(i)}
-                    inlineKeys={labelMark.inline}
-                    inlineStops={labelMark.stops.inline}
-                    underline={settings.underline}
-                    interactive={live}
-                    {inlineLabels}
-                    {segmentOf}
-                    {focusSegment}
-                    focusLine={focusSegment !== null &&
-                      segmentsOfLine[i]?.length === 1 &&
-                      segmentsOfLine[i]![0] === focusSegment}
-                    matches={matchTokens}
-                    hit={hitLines.has(i)}
-                    currentHit={currentHitLine === i}
-                    {textLang}
-                  />
-                {/each}
-              </div>
-            </section>
+          {#if data.lines.length > 0}
+            <div class="lines">
+              {#each data.lines as line, i (line.index)}
+                <TextLine
+                  {line}
+                  index={i}
+                  pieces={printed[i] ?? []}
+                  label={labels[i] ?? null}
+                  labelHref={labels[i] ? segmentHref(labels[i]!) : null}
+                  {speakerDisplay}
+                  starts={startsOfLine[i] ?? []}
+                  sitesOf={marking.keysOf}
+                  marked={marking.marked}
+                  tabStops={marking.tabStops}
+                  pointsAfter={marking.after}
+                  pointsBefore={marking.before}
+                  margin={margin.get(i) ?? []}
+                  labelKeys={labelMark.margin.get(i)}
+                  labelStop={labelMark.stops.margin.has(i)}
+                  inlineKeys={labelMark.inline}
+                  inlineStops={labelMark.stops.inline}
+                  underline={settings.underline}
+                  interactive={live}
+                  {inlineLabels}
+                  {segmentOf}
+                  {focusSegment}
+                  focusLine={focusSegment !== null &&
+                    segmentsOfLine[i]?.length === 1 &&
+                    segmentsOfLine[i]![0] === focusSegment}
+                  matches={matchTokens}
+                  hit={hitLines.has(i)}
+                  currentHit={currentHitLine === i}
+                  {textLang}
+                />
+              {/each}
+            </div>
           {:else}
             <p class="font-sans text-sm text-ink-muted">{r.text.empty}</p>
-          {/each}
+          {/if}
         </article>
 
         <ReaderColophon
@@ -880,10 +861,6 @@
     --label-column: 0rem;
   }
 
-  .text-root.margin-speakers {
-    --speaker-column: 5.5rem;
-  }
-
   /* A second lane of marks in the margin before the words. */
   .text-root.margin-lanes {
     --marks-room: 0.65rem;
@@ -895,8 +872,14 @@
     }
   }
 
-  .block + .block {
-    margin-top: 0.4em;
+  /*
+   * The labels, the speakers who stand in the margin, and the words, in columns
+   * the lines share: the speakers' is as wide as the longest name, and a name
+   * longer than its share of the page runs on to a second line within it.
+   */
+  .lines {
+    display: grid;
+    grid-template-columns: var(--label-column) fit-content(min(12em, 40%)) minmax(0, 1fr);
   }
 
   /* Panels: a column on the right on wide screens, a sheet at the foot on narrow ones. */

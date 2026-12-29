@@ -7,7 +7,7 @@
   import X from '@lucide/svelte/icons/x';
   import type { Item } from '@varians/core';
   import { Select, Spinner } from '$lib/components/ui';
-  import { absentRanges, formatRanges } from '$lib/reader/blocks';
+  import { absentRanges, formatRanges } from '$lib/reader/lines';
   import { gapSign, LEIDEN_SIGLA, printLine, type Printed } from '$lib/reader/marks';
   import type { ReaderSiglum } from '$lib/reader/types';
   import { reader as r } from '$lib/strings/reader';

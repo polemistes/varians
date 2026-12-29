@@ -1,75 +1,20 @@
 /**
- * The shape of the reading page: lines grouped into blocks; which segments
- * stand on which line; the labels printed in the margin; the segment a
- * permalink asks for.
+ * The shape of the reading page: the segments in the order of the text;
+ * which of them stand on which line; the labels printed in the margin; the
+ * segment a permalink asks for.
  */
-import { defaultLastNumber, type LayoutLine } from '@varians/core';
-
-export interface BlockOptions {
-  numberEvery: number;
-}
-
-export interface Block {
-  index: number;
-  /** Line indexes in `lines`, end exclusive. */
-  from: number;
-  to: number;
-  /** The segments whose text begins in this block, in order. */
-  segmentIds: string[];
-}
+import type { LayoutLine } from '@varians/core';
 
 function firstStart(line: LayoutLine): string | null {
   return line.starts.find((s) => s.segmentId !== null)?.segmentId ?? null;
 }
 
-/**
- * Group lines into blocks, each paragraph by its own kind (`line.lineation`),
- * and a block never holds both kinds. Verse: a block runs up to and including
- * the next line with a printed label; the courtesy label of the first
- * numbered line, printed only because it is the first, does not close a
- * block, so that blocks follow the numbering (1 to 5, 6 to 10). Prose: a
- * block is one segment, from the line where it begins to the line before the
- * next begins; segments that begin on one line (a prose paragraph is one
- * line) share its block.
- */
-export function blocksOf(lines: LayoutLine[], options: BlockOptions): Block[] {
-  const every = Math.max(1, options.numberEvery || 1);
-  const blocks: Block[] = [];
-  let from = 0;
-  let firstLabelSeen = false;
-  let blockHasStart = false;
-  const close = (to: number) => {
-    if (to > from) blocks.push({ index: blocks.length, from, to, segmentIds: [] });
-    from = to;
-    blockHasStart = false;
-  };
-  lines.forEach((line, i) => {
-    if (i > 0 && line.lineation !== lines[i - 1]!.lineation) close(i);
-    if (line.lineation === 'prose') {
-      const starts = firstStart(line) !== null;
-      if (starts && blockHasStart) close(i);
-      if (starts) blockHasStart = true;
-      return;
-    }
-    if (line.label === null) return;
-    const n = defaultLastNumber(line.label);
-    const courtesy = !firstLabelSeen && every > 1 && (n === null || n % every !== 0);
-    firstLabelSeen = true;
-    if (!courtesy) close(i + 1);
-  });
-  close(lines.length);
-  // Each segment belongs to one block, the one where its text begins.
-  const placed = new Set<string>();
-  for (const block of blocks) {
-    for (let i = block.from; i < block.to; i++) {
-      for (const start of lines[i]!.starts) {
-        if (start.segmentId === null || placed.has(start.segmentId)) continue;
-        placed.add(start.segmentId);
-        block.segmentIds.push(start.segmentId);
-      }
-    }
-  }
-  return blocks;
+/** The segments in the order of the text, each where its text first begins. */
+export function segmentsInOrder(lines: LayoutLine[]): string[] {
+  const out = new Set<string>();
+  for (const line of lines)
+    for (const start of line.starts) if (start.segmentId !== null) out.add(start.segmentId);
+  return [...out];
 }
 
 /** For each line, the segments whose words stand on it, in order: the one running on from before, then those that begin. */
