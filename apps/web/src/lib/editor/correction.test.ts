@@ -207,3 +207,83 @@ describe('a correction changed', () => {
     expect(edit.last).toBe('t3');
   });
 });
+
+describe('the place of the words added', () => {
+  const places = (stream: Stream) =>
+    stream.items
+      .filter(isToken)
+      .map((t) => (t.marks ?? []).filter((m) => m.kind !== 'subst').map((m) => m.attrs?.place));
+
+  it('is on what was added and not on what was deleted, and is there when the window opens again', () => {
+    const { found, stream } = correct(text('πρὶν ἐλθεῖν τί'), ['ἐλθεῖν'], {
+      first: 'ἐνθεῖν',
+      place: 'above',
+      hand: 'h2',
+    });
+    expect(found.place).toBeUndefined();
+    expect(marksOf(stream, 'ἐνθεῖν')[1]).toEqual({ kind: 'del', attrs: { hand: 'h2' } });
+    expect(marksOf(stream, 'ἐλθεῖν')[1]).toEqual({
+      kind: 'add',
+      attrs: { place: 'above', hand: 'h2' },
+    });
+    for (const word of ['ἐνθεῖν', 'ἐλθεῖν'])
+      expect(correctionOf(stream, 'written', [tokenOf(stream, word).id])!.place).toBe('above');
+  });
+
+  it('is said of a plain addition, and of a plain deletion nothing', () => {
+    const added = correct(text('τάδε δʼ αὖ'), ['δʼ'], { first: '', place: 'above' }).stream;
+    expect(marksOf(added, 'δʼ')).toEqual([{ kind: 'add', attrs: { place: 'above' } }]);
+    const deleted = correct(text('τάδε δʼ αὖ'), ['δʼ'], { second: '', place: 'above' }).stream;
+    expect(marksOf(deleted, 'δʼ')).toEqual([{ kind: 'del' }]);
+  });
+
+  it('is changed, taken away, or stays what an import gave it', () => {
+    const imported = text('τάδε δʼ αὖ');
+    (imported.items[1] as Token).marks = [
+      { kind: 'add', attrs: { place: 'interlinear', rend: 'small' } },
+    ];
+    const kept = correct(imported, ['δʼ'], { hand: 'h2' });
+    expect(kept.found.place).toBe('interlinear');
+    expect(marksOf(kept.stream, 'δʼ')[0]!.attrs).toEqual({
+      place: 'interlinear',
+      rend: 'small',
+      hand: 'h2',
+    });
+    const changed = correct(imported, ['δʼ'], { place: 'margin' }).stream;
+    expect(marksOf(changed, 'δʼ')[0]!.attrs).toEqual({ rend: 'small', place: 'margin' });
+    const none = correct(imported, ['δʼ'], { place: undefined }).stream;
+    expect(marksOf(none, 'δʼ')[0]!.attrs).toEqual({ rend: 'small' });
+  });
+
+  it('is of every word added; words an import gave places of their own keep them until it is changed', () => {
+    const several = text('ὑπὲρ τοῦ πατρὸς');
+    (several.items[1] as Token).marks = [{ kind: 'add', attrs: { place: 'above' } }];
+    (several.items[2] as Token).marks = [{ kind: 'add', attrs: { place: 'margin' } }];
+    const both = ['τοῦ', 'πατρὸς'];
+    expect(places(correct(several, both, { hand: 'h2' }).stream)).toEqual([
+      [],
+      ['above'],
+      ['margin'],
+    ]);
+    expect(places(correct(several, both, { place: 'below' }).stream)).toEqual([
+      [],
+      ['below'],
+      ['below'],
+    ]);
+    const longer = correct(several, both, { second: 'τοῦ πατρὸς αὐτοῦ' }).stream;
+    expect(places(longer)).toEqual([[], ['above'], ['margin'], ['above']]);
+  });
+
+  it('is taken from the letters that were added, when the correction is made one of whole words', () => {
+    const before = text('εἰρημένον');
+    (before.items[0] as Token).marks = [
+      { kind: 'add', from: 3, to: 4, attrs: { place: 'above', hand: 'h2' } },
+    ];
+    const { found, stream } = correct(before, ['εἰρημένον'], { first: 'εἰρμένον' });
+    expect(found).toMatchObject({ letters: true, place: 'above' });
+    expect(marksOf(stream, 'εἰρημένον')[1]).toEqual({
+      kind: 'add',
+      attrs: { place: 'above', hand: 'h2' },
+    });
+  });
+});

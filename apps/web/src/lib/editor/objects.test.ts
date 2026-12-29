@@ -38,6 +38,23 @@ describe('the tooltip of a marked word', () => {
       ['added η', ''],
     ]);
   });
+
+  it('says where what was added stands', () => {
+    const above = { place: 'above', hand: 'h2' };
+    expect(rows('δʼ', { kind: 'add', attrs: above })).toEqual([['added above the line', 'hand 2']]);
+    expect(rows('εἰρημένον', { kind: 'add', from: 3, to: 4, attrs: { place: 'left' } })).toEqual([
+      ['added η at the left', ''],
+    ]);
+    const stream = fromText('ἐνθεῖν ἐλθεῖν', { lang: 'grc', ids: sequentialIds() });
+    const [first, second] = stream.items as [Token, Token];
+    first.marks = [{ kind: 'subst' }, { kind: 'del', attrs: { hand: 'h2' } }];
+    second.marks = [{ kind: 'subst' }, { kind: 'add', attrs: above }];
+    const model = buildModel(stream, { form: 'written' });
+    for (const token of [first, second])
+      expect(tooltipRows(model, token, () => '2')).toEqual([
+        ['ἐνθεῖν corrected to ἐλθεῖν above the line', 'hand 2'],
+      ]);
+  });
 });
 
 describe('a gap in the text of the editor', () => {

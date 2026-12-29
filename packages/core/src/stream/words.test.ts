@@ -240,4 +240,24 @@ describe('units: states by stage and by hand', () => {
     expect(text({ kind: 'hand', hands: ['h1', 'scribe'] })).toBe('a d');
     expect(text({ kind: 'hand', hands: ['other'] })).toBe('a c d');
   });
+
+  it('are the same wherever the words added are said to stand', () => {
+    const read = (place?: string) => {
+      const s = fromText('a b c d', { lang: 'en', ids: sequentialIds() });
+      const attrs = { hand: 'h2', seq: 1, ...(place ? { place } : {}) };
+      (s.items[1] as Token).marks = [{ kind: 'subst' }, { kind: 'del', attrs: { hand: 'h2' } }];
+      (s.items[2] as Token).marks = [{ kind: 'subst' }, { kind: 'add', attrs }];
+      (s.items[3] as Token).marks = [{ kind: 'add', attrs }];
+      const states: Parameters<typeof units>[3][] = [
+        'corrected',
+        'original',
+        'variant',
+        { kind: 'stage', upTo: 1 },
+        { kind: 'hand', hands: ['h2'] },
+      ];
+      return states.map((state) => units(s, 0, s.items.length, state));
+    };
+    for (const place of ['inline', 'above', 'margin', 'overstrike'])
+      expect(read(place)).toEqual(read());
+  });
 });

@@ -84,6 +84,25 @@ export const editorStrings = {
   correctionStage: (n: number) => `stage ${n}`,
   /** A word corrected into another, in the tooltip of either. */
   corrected: (first: string, second: string) => `${first} corrected to ${second}`,
+  /** Where words added stand, by the values TEI and EpiDoc have for it. */
+  additionPlaces: {
+    inline: 'in the line',
+    above: 'above the line',
+    below: 'below the line',
+    interlinear: 'between the lines',
+    margin: 'in the margin',
+    left: 'at the left',
+    right: 'at the right',
+    top: 'at the top of the page',
+    bottom: 'at the foot of the page',
+    overstrike: 'over what stood there',
+    inspace: 'in a space left for it',
+    opposite: 'on the facing page',
+    overleaf: 'on the other side of the leaf',
+    end: 'at the end',
+    mixed: 'in more than one place',
+    unspecified: 'at a place not specified',
+  } as Record<string, string>,
   /** The title of words a variant covers: `{reading}` its words, `{place}` where it stands. */
   variantTitle: (reading: string, place: string) =>
     reading === '' ? `Variant ${place}: leaves these words out` : `Variant ${place}: ${reading}`,

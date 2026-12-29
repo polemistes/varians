@@ -323,6 +323,10 @@ export const workbench = {
     first: 'First Written',
     second: 'Corrected To',
     emptyHint: 'Leave First Written empty for words added, Corrected To empty for words deleted.',
+    place: 'Where it stands',
+    placeNotStated: 'Not stated',
+    /** Under the field while what it says has no whole word added to belong to. */
+    placeNotKept: 'Not kept: only whole words that were added have a place.',
     hand: 'Hand',
     stage: 'Stage',
     stageHint:

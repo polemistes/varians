@@ -30,6 +30,8 @@ export interface CorrectionWords extends CorrectionAttrs {
   first: string;
   /** What it was corrected to; empty where the words were deleted. */
   second: string;
+  /** Where the words added stand, a value of TEI's `place`; absent where it is not stated. */
+  place?: string;
 }
 
 /** What the words selected carry, for the window to begin with. */
@@ -68,14 +70,22 @@ export function fieldText(tokens: readonly Token[], form: Form): string {
   );
 }
 
-/** The hand and stage that the deletions and additions of some tokens carry, the first that is there. */
-function attrsOf(tokens: readonly Token[]): CorrectionAttrs {
+/** Where the words or letters a mark says were added stand, where it says so. */
+export function placeOf(mark: Mark): string | undefined {
+  const place = mark.kind === 'add' ? mark.attrs?.place : undefined;
+  return typeof place === 'string' && place !== '' ? place : undefined;
+}
+
+/** The hand and stage that the deletions and additions of some tokens carry, and the place of what was added; of each the first that is there. */
+function attrsOf(tokens: readonly Token[]): CorrectionAttrs & { place?: string } {
   const marks = tokens.flatMap((token) => (token.marks ?? []).filter(isCorrection));
   const hand = marks.map((m) => m.attrs?.hand).find((h) => typeof h === 'string' && h !== '');
   const seq = marks.map((m) => m.attrs?.seq).find((s) => typeof s === 'number');
+  const place = marks.map(placeOf).find((p) => p !== undefined);
   return {
     ...(typeof hand === 'string' ? { hand } : {}),
     ...(typeof seq === 'number' ? { seq } : {}),
+    ...(place !== undefined ? { place } : {}),
   };
 }
 
@@ -116,18 +126,25 @@ export function fieldWords(text: string): string {
 }
 
 /**
- * A token's mark for one side of a correction, keeping what it says besides its
- * hand and stage (a place, a way of deleting); `written` is the form it will have.
+ * A token's mark for one side of a correction, with the hand, stage and place
+ * given and whatever else it said before (a way of deleting); `written` is the
+ * form it will have. The place is of the words added, and one that the window
+ * did not change stays on each of them what it was: an import can give several.
  */
 function sideMark(
   token: Token,
   written: string,
   kind: CorrectionSide,
-  { hand, seq }: CorrectionAttrs,
+  { hand, seq, place }: CorrectionWords,
+  placeBefore: string | undefined,
   tied: boolean,
 ): Mark {
   const old = (token.marks ?? []).find((m) => m.kind === kind && wholeTokenMark(token, kind));
   const attrs: MarkAttrs = { ...(old?.attrs ?? {}) };
+  if (kind === 'add' && !(old && place === placeBefore)) {
+    delete attrs.place;
+    if (place) attrs.place = place;
+  }
   delete attrs.hand;
   delete attrs.seq;
   if (hand) attrs.hand = hand;
@@ -255,7 +272,7 @@ export function correctionOps(
       const marks = [
         ...others,
         ...(tied ? [{ kind: 'subst' }] : []),
-        sideMark(token, written, kind, given, tied),
+        sideMark(token, written, kind, given, found.place, tied),
       ];
       if (made.includes(token)) token.marks = marks;
       else if (JSON.stringify(marks) !== JSON.stringify(token.marks ?? []))

@@ -306,6 +306,26 @@ describe('TEI round trip of a word corrected into another', () => {
     );
   });
 
+  it('says where the word added stands, in place of another or by itself, and reads it back', () => {
+    for (const place of ['inline', 'above', 'below', 'margin', 'overstrike', 'interlinear']) {
+      const attrs = { place, hand: 'h2', seq: 1 };
+      const items = [
+        token('t1', 'ἐνθεῖν', side('del')),
+        token('t2', 'ἐλθεῖν', side('add', attrs)),
+        token('t3', 'δʼ', [{ kind: 'add', attrs }]),
+      ];
+      const added = `<add place="${place}" hand="#hand-h2" seq="1">`;
+      const body = write(items);
+      expect(body).toBe(
+        `<subst><del hand="#hand-h2" seq="1">ἐνθεῖν</del> ${added}ἐλθεῖν</add></subst> ${added}δʼ</add>`,
+      );
+      const back = read(body).map((item) => (item as Token).marks);
+      expect(back).toEqual(items.map((item) => item.marks));
+      const inWords = read(write(items, true)).map((item) => (item as Token).marks);
+      expect(inWords).toEqual(items.map((item) => item.marks));
+    }
+  });
+
   it('takes several words for one, a line break and the beginning of a segment within it', () => {
     const items: Item[] = [
       { ...token('t1', 'μὴ', side('del')), segment: { segmentId: 's1' } },

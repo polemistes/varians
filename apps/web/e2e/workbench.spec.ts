@@ -678,6 +678,7 @@ test.describe('a correction', () => {
     const dialog = page.getByRole('dialog', { name: w.correction.title });
     const first = dialog.getByLabel(w.correction.first, { exact: true });
     const second = dialog.getByLabel(w.correction.second, { exact: true });
+    const place = dialog.getByLabel(w.correction.place, { exact: true });
     const save = dialog.getByRole('button', { name: w.correction.save, exact: true });
 
     // Both fields begin with the word, without its stop; the first is typed over, and Enter saves.
@@ -688,6 +689,9 @@ test.describe('a correction', () => {
     await expect(second).toHaveValue('ἐλθεῖν');
     await expect(save).toBeDisabled();
     await page.keyboard.type('ἐνθεῖν');
+    // Where the word added stands is not stated unless it is chosen.
+    await expect(place).toHaveValue('');
+    await place.selectOption('above');
     await dialog.getByLabel(w.correction.hand).selectOption({ label: 'm2' });
     await expect(save).toBeEnabled();
     for (const theme of ['light', 'dark'] as const) {
@@ -709,8 +713,17 @@ test.describe('a correction', () => {
     const marks = async () =>
       (await tokens(id))
         .slice(0, 4)
-        .map((t) => (t.marks ?? []).map((m) => `${m.kind} ${m.attrs?.hand ?? ''}`.trim()));
-    expect(await marks()).toEqual([[], ['subst', `del ${hand}`], ['subst', `add ${hand}`], []]);
+        .map((t) =>
+          (t.marks ?? []).map((m) =>
+            [m.kind, m.attrs?.hand, m.attrs?.place].filter(Boolean).join(' '),
+          ),
+        );
+    expect(await marks()).toEqual([
+      [],
+      ['subst', `del ${hand}`],
+      ['subst', `add ${hand} above`],
+      [],
+    ]);
     expect((await tokens(id))[2]!.id).toBe(corrected.id);
     const boxed = async () =>
       (await db.select().from(zones).where(eq(zones.transcriptionId, id)))[0]!.tokenIds.length;
@@ -719,7 +732,7 @@ test.describe('a correction', () => {
     // Pointed at, either says what was corrected to what, and by whom.
     await word(page, 'ἐνθεῖν').hover();
     await expect(page.locator('.cm-varians-tooltip')).toHaveText(
-      'ἐνθεῖν corrected to ἐλθεῖνhand m2',
+      'ἐνθεῖν corrected to ἐλθεῖν above the linehand m2',
     );
     await shot(page, 'correction-tip');
 
@@ -727,6 +740,7 @@ test.describe('a correction', () => {
     await word(page, 'Λυσιστράτη').dblclick();
     await row(page).getByRole('button', { name: w.toolbar.correction }).click();
     await expect(dialog.getByLabel(w.correction.hand)).toHaveValue(hand);
+    await expect(place).toHaveValue('');
     await dialog.getByRole('button', { name: w.correction.cancel, exact: true }).click();
     // The row stands over the line above until it is sent away.
     await expect(row(page)).toBeVisible();
@@ -735,12 +749,23 @@ test.describe('a correction', () => {
     await row(page).getByRole('button', { name: w.toolbar.correction }).click();
     await expect(first).toHaveValue('ἐνθεῖν');
     await expect(second).toHaveValue('ἐλθεῖν');
+    await expect(place).toHaveValue('above');
+    // A word only deleted has no place, and the window says so while one is chosen.
+    const notKept = dialog.getByText(w.correction.placeNotKept);
+    await expect(notKept).toBeHidden();
+    await second.fill('');
+    await expect(notKept).toBeVisible();
+    await shot(page, 'correction-place-not-kept');
+    await second.fill('ἐλθεῖν');
+    await expect(notKept).toBeHidden();
     // Emptied, it leaves a plain addition.
     await first.fill('');
     await save.click();
     await expect(line).toHaveText('πρὶν ἐλθεῖν. τί δʼ');
     await saved(page);
-    expect((await marks())[1]).toEqual([`add ${hand}`]);
+    expect((await marks())[1]).toEqual([`add ${hand} above`]);
+    await word(page, 'ἐλθεῖν').hover();
+    await expect(page.locator('.cm-varians-tooltip')).toHaveText('added above the linehand m2');
 
     // One step back each.
     await page.keyboard.press('Control+z');

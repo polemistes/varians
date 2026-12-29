@@ -154,6 +154,7 @@ function brackets(mark: Mark, letters: number): [string, string] | null {
         place === 'margin'
       )
         return [`||${place}:`, `${unsure}||`];
+      // The sign for words added above the line is also that for words added, wherever else they stand.
       return ['\\', `${unsure}/`];
     }
     case 'hi': {

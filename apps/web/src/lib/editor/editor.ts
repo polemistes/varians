@@ -60,7 +60,8 @@ import {
 } from '@varians/core';
 import { editor as editorText } from '../strings/editor.ts';
 import { minimalChange } from './align.ts';
-import { correctionOf } from './correction.ts';
+import { correctionOf, placeOf } from './correction.ts';
+import { placeWords } from './places.ts';
 import { setJoin, spanOf, spansIn, type Form } from './bridge.ts';
 import {
   linesOf,
@@ -440,6 +441,10 @@ function variantRow(
   ];
 }
 
+/** Where what was added stands, as it follows the words that say so: " above the line". */
+const standing = (place: string | undefined): string =>
+  place === undefined ? '' : ` ${placeWords(place)}`;
+
 /** The hand and stage of a deletion or an addition, then its other attributes. */
 function correctionText(
   attrs: MarkAttrs | undefined,
@@ -464,7 +469,7 @@ function lettersOf(mark: Mark, form: string): string {
   return Array.from(form).slice(mark.from, mark.to).join('');
 }
 
-/** On either word of a correction: what was corrected to what, and by which hand. */
+/** On either word of a correction: what was corrected to what, where that stands, and by which hand. */
 function correctionRow(
   model: Model,
   token: Token,
@@ -473,9 +478,12 @@ function correctionRow(
   if (!correctionSide(token)) return null;
   const found = correctionOf(model.view.stream, model.form, [token.id]);
   if (!found?.deleted.length || !found.added.length) return null;
-  const { hand, seq } = found;
+  const { hand, seq, place } = found;
   const attrs = { ...(hand ? { hand } : {}), ...(seq !== undefined ? { seq } : {}) };
-  return [editorStrings.corrected(found.first, found.second), correctionText(attrs, handLabel)];
+  return [
+    editorStrings.corrected(found.first, found.second) + standing(place),
+    correctionText(attrs, handLabel),
+  ];
 }
 
 /** The rows of a tooltip about an item: label and detail. */
@@ -495,11 +503,13 @@ export function tooltipRows(
         continue;
       }
       const letters = lettersOf(mark, item.form);
-      const detail =
-        mark.kind === 'del' || mark.kind === 'add'
-          ? correctionText(mark.attrs, handLabel)
-          : attrsText(mark.attrs);
-      rows.push([`${markLabels[mark.kind] ?? mark.kind}${letters && ` ${letters}`}`, detail]);
+      const place = placeOf(mark);
+      const attrs = place === undefined ? mark.attrs : { ...mark.attrs, place: null };
+      const detail = isCorrection(mark) ? correctionText(attrs, handLabel) : attrsText(attrs);
+      rows.push([
+        `${markLabels[mark.kind] ?? mark.kind}${letters && ` ${letters}`}${standing(place)}`,
+        detail,
+      ]);
     }
     if (item.norm !== undefined) {
       if (model.form === 'written') rows.push([editorStrings.readForm, item.norm]);

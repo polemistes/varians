@@ -728,6 +728,21 @@ describe('a transcript written as Leiden+', () => {
     expect(toLeidenPlus(back)).toBe(written);
   });
 
+  it('says where a word added stands as far as it has signs for it, and that it was added in any case', () => {
+    const trip = (place: string) => {
+      const marks: Mark[] = [{ kind: 'add', attrs: { place } }];
+      const written = toLeidenPlus({
+        items: [{ kind: 'token', id: 'a', lang: 'grc', form: 'καὶ', marks }],
+      });
+      const back = importLeidenPlus(written, { ids: sequentialIds() }).stream.items[0] as Token;
+      return back.marks;
+    };
+    for (const place of ['above', 'below', 'margin', 'interlinear', 'left'])
+      expect(trip(place)).toEqual([{ kind: 'add', attrs: { place } }]);
+    for (const place of ['inline', 'overstrike'])
+      expect(trip(place)).toEqual([{ kind: 'add', attrs: { place: 'above' } }]);
+  });
+
   it('writes several words taken for one within the signs, and reads them back', () => {
     const text = '<S=.grc<=\n1. <:μήτε|subst|μὴ δὲ:> τί <:ἀλλὰ καὶ|subst|καὶ:>\n=>\n';
     const { stream } = importLeidenPlus(text, { ids: sequentialIds() });

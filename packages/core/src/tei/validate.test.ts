@@ -186,6 +186,14 @@ describe.skipIf(!xmllint)('transcription TEI is valid', slow, () => {
           form: 'def',
           marks: [{ kind: 'add', attrs: { hand: 'scribe', place: 'above', seq: 1 } }],
         },
+        ...['inline', 'below', 'margin', 'overstrike'].map(
+          (place): Token => ({
+            kind: 'token',
+            id: `added-${place}`,
+            form: 'xyz',
+            marks: [{ kind: 'add', attrs: { place } }],
+          }),
+        ),
         {
           kind: 'token',
           id: 't3',
