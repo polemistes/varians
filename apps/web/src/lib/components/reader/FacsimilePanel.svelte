@@ -6,6 +6,7 @@
    * zones of the lit words lit. A plain notice where there is no image, or
    * where the words stand on no page of the witness.
    */
+  import { untrack } from 'svelte';
   import X from '@lucide/svelte/icons/x';
   import type { ZoneGeometry } from '@varians/core';
   import ImageCredit from '$lib/components/facsimile/ImageCredit.svelte';
@@ -85,72 +86,90 @@
     return null;
   });
 
+  /** The page the word stands on, null when it stands on none; undefined for a word that is not loaded. */
+  const standing = $derived(
+    transcriptionId && target && texts.holds(transcriptionId, target)
+      ? texts.pageOf(transcriptionId, target)
+      : undefined,
+  );
+  /** A word that is not loaded, whose box is asked for its page. */
+  const boxed = $derived(standing === undefined ? target : null);
+
   async function json<T>(url: string): Promise<T> {
     const response = await fetch(url);
     if (!response.ok) throw new Error(response.statusText);
     return (await response.json()) as T;
   }
 
+  // The page is asked for when the witness or the page changes, or a word that is not loaded: not for
+  // every word that is loaded or lit, nor for what is shown meanwhile, which this effect sets itself.
   $effect(() => {
     const tid = transcriptionId;
-    const token = target;
-    if (!tid || !token) {
+    const page = standing;
+    const token = boxed;
+    if (!tid || (page === undefined && token === null)) {
       view = { kind: tid ? 'idle' : 'none' };
       shownFor = '';
       return;
     }
     let cancelled = false;
-    (async () => {
-      try {
-        const base = `/api/transcriptions/${encodeURIComponent(tid)}/zones`;
-        // The page the word stands on; for a word not loaded yet, the page of its box.
-        const standing = texts.holds(tid, token) ? texts.pageOf(tid, token) : undefined;
-        const pageId =
-          standing === undefined
-            ? (await json<{ zones: ZoneRow[] }>(`${base}?tokens=${encodeURIComponent(token)}`))
-                .zones[0]?.pageId
-            : standing;
-        if (cancelled) return;
-        if (!pageId) {
-          view = { kind: standing === null ? 'unplaced' : 'none' };
-          shownFor = '';
-          return;
-        }
-        const key = `${tid}|${pageId}`;
-        if (key === shownFor && view.kind === 'image') return;
-        if (view.kind !== 'image') view = { kind: 'loading' };
-        const page = await json<{ zones: ZoneRow[]; pages: PageRow[] }>(
-          `${base}?page=${encodeURIComponent(pageId)}`,
-        );
-        if (cancelled) return;
-        const row = page.pages.find((p) => p.id === pageId);
-        shownFor = key;
-        if (!row || !row.source) {
-          view = { kind: 'no-image', label: row?.label ?? null };
-          return;
-        }
-        view = {
-          kind: 'image',
-          pageId,
-          label: row.label,
-          source: row.source,
-          rights: row.rights ?? null,
-          attribution: row.attribution ?? null,
-          zones: page.zones.map((z) => ({
-            id: z.id,
-            geometry: z.geometry,
-            tokenIds: z.tokenIds,
-            kind: z.feature ? 'feature' : z.tokenIds.length > 1 ? 'line' : 'word',
-          })),
-        };
-      } catch {
-        if (!cancelled) view = { kind: 'failed' };
-      }
-    })();
+    untrack(() => void show(tid, page, token, () => cancelled));
     return () => {
       cancelled = true;
     };
   });
+
+  /** Shows a page of a transcript: the one given, or the one the box of a word is on. */
+  async function show(
+    tid: string,
+    page: string | null | undefined,
+    token: string | null,
+    cancelled: () => boolean,
+  ) {
+    try {
+      const base = `/api/transcriptions/${encodeURIComponent(tid)}/zones`;
+      const pageId =
+        page === undefined
+          ? (await json<{ zones: ZoneRow[] }>(`${base}?tokens=${encodeURIComponent(token ?? '')}`))
+              .zones[0]?.pageId
+          : page;
+      if (cancelled()) return;
+      if (!pageId) {
+        view = { kind: page === null ? 'unplaced' : 'none' };
+        shownFor = '';
+        return;
+      }
+      const key = `${tid}|${pageId}`;
+      if (key === shownFor && (view.kind === 'image' || view.kind === 'no-image')) return;
+      if (view.kind !== 'image') view = { kind: 'loading' };
+      const found = await json<{ zones: ZoneRow[]; pages: PageRow[] }>(
+        `${base}?page=${encodeURIComponent(pageId)}`,
+      );
+      if (cancelled()) return;
+      const row = found.pages.find((p) => p.id === pageId);
+      shownFor = key;
+      if (!row || !row.source) {
+        view = { kind: 'no-image', label: row?.label ?? null };
+        return;
+      }
+      view = {
+        kind: 'image',
+        pageId,
+        label: row.label,
+        source: row.source,
+        rights: row.rights ?? null,
+        attribution: row.attribution ?? null,
+        zones: found.zones.map((z) => ({
+          id: z.id,
+          geometry: z.geometry,
+          tokenIds: z.tokenIds,
+          kind: z.feature ? 'feature' : z.tokenIds.length > 1 ? 'line' : 'word',
+        })),
+      };
+    } catch {
+      if (!cancelled()) view = { kind: 'failed' };
+    }
+  }
 
   const litSet = $derived(new Set(lit));
   const litZones = $derived(

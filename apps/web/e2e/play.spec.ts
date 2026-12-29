@@ -1,0 +1,306 @@
+/**
+ * A play in verse, in the reader and in the editor, with its speakers in the
+ * margin and a witness whose pages have images. The edition is made here, of
+ * twelve segments, one to a line, in three witnesses:
+ *
+ * - R stands on two pages, 1r (segments 1 to 6) and 1v (7 to 12), each with
+ *   an uploaded image.
+ * - V has the same text but for one word in 1.1 and one in 1.9, and no pages.
+ * - P has no transcript.
+ *
+ * The facsimile, in the reader's panel and in the editor's pane, is asked for
+ * once for each page it shows, also where the words are loaded already.
+ */
+import { expect, test, type Page } from '@playwright/test';
+import { mkdirSync } from 'node:fs';
+import sharp from 'sharp';
+import { SCHEME_PRESETS, fromText, newId, type Item, type Stream, type Token } from '@varians/core';
+import {
+  createDatabase,
+  editionSigla,
+  editions,
+  pages as pagesTable,
+  referenceSchemes,
+  transcriptions,
+  users,
+  witnesses,
+  works,
+  type Database,
+} from '@varians/db';
+import { asc, eq, inArray } from 'drizzle-orm';
+import { reader as rd } from '../src/lib/strings/reader';
+import { editor as ed } from '../src/lib/strings/editor';
+import { s } from '../src/lib/strings/en';
+import { replaceContent } from '../src/lib/server/documents/service.ts';
+import { publishTranscription } from '../src/lib/server/publish.ts';
+import { DEFAULT_CONVENTIONS } from '../src/lib/server/seed/sample.ts';
+import { resolveLabels, schemeOfWork } from '../src/lib/server/segments.ts';
+
+const DATABASE_URL = 'postgres://varians@127.0.0.1:54329/varians_test';
+const stamp = Date.now().toString(36);
+const email = `play-${stamp}@example.org`;
+const password = 'a long enough password';
+const WORK = `play-work-${stamp}`;
+const EDITION = `play-edition-${stamp}`;
+const SLUGS = ['r', 'v', 'p'].map((x) => `play-${x}-${stamp}`);
+// Where the screenshots are written: Playwright's own folder of results, which is not tracked.
+const SHOTS = process.env.SHOTS_DIR ?? 'test-results/shots/reader-play';
+
+const LINES = [
+  'ἀλλʼ εἴ τις ἐς βακχεῖον αὐτὰς ἐκάλεσεν',
+  'ἢ ʼς Πανὸς ἢ ʼπὶ Κωλιάδʼ ἢ ʼς Γενετυλλίδος',
+  'οὐδʼ ἂν διελθεῖν ἦν ἂν ὑπὸ τῶν τυμπάνων',
+  'νῦν δʼ οὐδεμία πάρεστιν ἐνταυθοῖ γυνή',
+  'πλὴν ἥ γʼ ἐμὴ κωμῆτις ἥδʼ ἐξέρχεται',
+  'χαῖρʼ ὦ Καλονίκη',
+  'καὶ σύ γʼ ὦ Λυσιστράτη',
+  'τί συντετάραξαι μὴ σκυθρώπαζʼ ὦ τέκνον',
+  'οὐ γὰρ πρέπει σοι τοξοποιεῖν τὰς ὀφρῦς',
+  'ἀλλʼ ὦ Καλονίκη κάομαι τὴν καρδίαν',
+  'καὶ πόλλʼ ὑπὲρ ἡμῶν τῶν γυναικῶν ἄχθομαι',
+  'ὁτιὴ παρὰ μὲν τοῖς ἀνδράσιν νενομίσμεθα',
+];
+const LABELS = LINES.map((_, k) => `1.${k + 1}`);
+/** Who speaks from a line on, in the edition. */
+const SPEAKERS: Record<number, string> = {
+  0: 'Λυσιστράτη',
+  6: 'Καλονίκη',
+  9: 'Λυσιστράτη',
+};
+
+let db: Database;
+let pool: ReturnType<typeof createDatabase>['pool'];
+/** The transcript of R, whose pages have images. */
+let transcriptOfR = '';
+
+async function image(width: number) {
+  const buffer = await sharp({
+    create: { width, height: 300, channels: 3, background: { r: 230, g: 220, b: 190 } },
+  })
+    .png()
+    .toBuffer();
+  return { name: `scan-${width}.png`, mimeType: 'image/png', buffer };
+}
+
+async function build(page: Page, userId: string) {
+  const schemeId = newId();
+  await db.insert(referenceSchemes).values({
+    id: schemeId,
+    name: SCHEME_PRESETS[0]!.name,
+    levels: SCHEME_PRESETS[0]!.scheme.levels,
+    createdBy: userId,
+  });
+  const workId = newId();
+  await db.insert(works).values({
+    id: workId,
+    slug: WORK,
+    title: 'A play in the reader',
+    schemeId,
+    createdBy: userId,
+  });
+  const segments = await resolveLabels(db, await schemeOfWork(db, workId), LABELS);
+
+  const sigla: { witnessId: string; transcriptionId: string | null; siglum: string }[] = [];
+  for (const [k, siglum] of ['R', 'V', 'P'].entries()) {
+    const witnessId = newId();
+    await db.insert(witnesses).values({
+      id: witnessId,
+      slug: SLUGS[k]!,
+      siglum,
+      name: `Codex ${siglum}`,
+      createdBy: userId,
+    });
+    if (siglum === 'P') {
+      sigla.push({ witnessId, transcriptionId: null, siglum });
+      continue;
+    }
+    let pageIds: string[] = [];
+    if (siglum === 'R') {
+      for (const [n, label] of ['1r', '1v'].entries()) {
+        const response = await page.request.post(`/witnesses/${SLUGS[k]!}/pages?/upload`, {
+          headers: { origin: 'http://localhost:4173' },
+          multipart: { file: await image(400 + n), label },
+        });
+        expect(response.ok()).toBe(true);
+      }
+      pageIds = (
+        await db
+          .select({ id: pagesTable.id })
+          .from(pagesTable)
+          .where(eq(pagesTable.witnessId, witnessId))
+          .orderBy(asc(pagesTable.position))
+      ).map((row) => row.id);
+      expect(pageIds).toHaveLength(2);
+    }
+    const items: Item[] = [];
+    LINES.forEach((line, n) => {
+      if (n % 6 === 0 && pageIds.length)
+        items.push({ kind: 'break', id: newId(), type: 'page', pageId: pageIds[n / 6]! });
+      else if (n > 0) items.push({ kind: 'break', id: newId(), type: 'line' });
+      const text =
+        siglum === 'V' ? line.replace('βακχεῖον', 'καπηλεῖον').replace('ὀφρῦς', 'ῥῖνας') : line;
+      const words = fromText(text, { lang: 'grc' });
+      (words.items[0] as Token).segment = { segmentId: segments.get(LABELS[n]!)!.id };
+      items.push(...words.items);
+    });
+    const transcriptionId = newId();
+    await db.insert(transcriptions).values({
+      id: transcriptionId,
+      witnessId,
+      name: 'The play',
+      ownerId: userId,
+      keepsWrittenForm: false,
+    });
+    await replaceContent(db, 'transcription', transcriptionId, userId, 0, { items }, 'seed');
+    await publishTranscription(db, transcriptionId, userId);
+    sigla.push({ witnessId, transcriptionId, siglum });
+    if (siglum === 'R') transcriptOfR = transcriptionId;
+  }
+
+  const stream: Stream = { items: [] };
+  LINES.forEach((line, n) => {
+    if (n > 0) stream.items.push({ kind: 'break', id: newId(), type: 'line' });
+    const segment = { segmentId: segments.get(LABELS[n]!)!.id };
+    const words = fromText(line, { lang: 'grc' });
+    if (SPEAKERS[n])
+      stream.items.push({
+        kind: 'object',
+        id: newId(),
+        type: 'paratext',
+        text: SPEAKERS[n]!,
+        attrs: { type: 'speaker' },
+        segment,
+      });
+    else (words.items[0] as Token).segment = segment;
+    stream.items.push(...words.items);
+  });
+  const editionId = newId();
+  await db.insert(editions).values({
+    id: editionId,
+    workId,
+    slug: EDITION,
+    title: 'A play, an edition',
+    editors: ['Editor'],
+    ownerId: userId,
+    conventions: DEFAULT_CONVENTIONS,
+  });
+  await replaceContent(db, 'edition', editionId, userId, 0, stream, 'start');
+  await db.insert(editionSigla).values(sigla.map((x, position) => ({ editionId, ...x, position })));
+}
+
+test.describe.configure({ mode: 'serial' });
+
+test.beforeAll(async ({ browser }) => {
+  ({ db, pool } = createDatabase(DATABASE_URL));
+  const page = await browser.newPage();
+  await page.goto('/register');
+  await page.getByLabel(s.auth.name).fill('Play Tester');
+  await page.getByLabel(s.auth.email).fill(email);
+  await page.getByLabel(s.auth.password, { exact: true }).fill(password);
+  await page.getByRole('button', { name: s.auth.registerAction }).click();
+  await page.waitForURL((url) => !url.pathname.startsWith('/register'));
+  const [user] = await db.select({ id: users.id }).from(users).where(eq(users.email, email));
+  if (!user) throw new Error('registration failed');
+  await build(page, user.id);
+  await page.close();
+  mkdirSync(SHOTS, { recursive: true });
+});
+
+test.afterAll(async () => {
+  await db.delete(works).where(eq(works.slug, WORK));
+  await db.delete(witnesses).where(inArray(witnesses.slug, SLUGS));
+  const [user] = await db.select({ id: users.id }).from(users).where(eq(users.email, email));
+  if (user) await db.delete(referenceSchemes).where(eq(referenceSchemes.createdBy, user.id));
+  await db.delete(users).where(eq(users.email, email));
+  await pool.end();
+});
+
+async function signIn(page: Page) {
+  await page.goto('/login');
+  await page.getByLabel(s.auth.email).fill(email);
+  await page.getByLabel(s.auth.password).fill(password);
+  await page.getByRole('button', { name: s.auth.logInAction }).click();
+  await page.waitForURL((url) => !url.pathname.startsWith('/login'));
+}
+
+async function openReader(page: Page) {
+  await signIn(page);
+  await page.goto(`/editions/${EDITION}?draft=1`);
+  await page.waitForLoadState('networkidle');
+  await expect(page.locator('.reader [data-sites][role="button"]').first()).toBeVisible();
+}
+
+/** The requests for the zones and the image of a page of R, as they are sent, and the errors of the page. */
+function watch(page: Page) {
+  /** The queries of the requests for zones. */
+  const asked: string[] = [];
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (url.pathname === `/api/transcriptions/${transcriptOfR}/zones`) asked.push(url.search);
+  });
+  return { asked, errors };
+}
+
+/** Long enough for a request sent by mistake to be seen. */
+const settle = (page: Page) => page.waitForTimeout(500);
+
+test('the facsimile panel asks once for the page of words already loaded', async ({ page }) => {
+  await page.setViewportSize({ width: 1300, height: 900 });
+  const { asked, errors } = watch(page);
+  await openReader(page);
+
+  // The Witnesses panel on R loads its words; the facsimile is opened after them.
+  await page.getByRole('button', { name: rd.toolbar.witnesses, exact: true }).click();
+  await expect(page.locator('.reader-panels')).toContainText('βακχεῖον');
+  await page.getByRole('button', { name: rd.toolbar.facsimile, exact: true }).click();
+  const panel = page.getByRole('region', { name: rd.panels.facsimile });
+  await expect(panel.getByText(rd.panels.page('1r'))).toBeVisible();
+  await expect(panel.locator('canvas').first()).toBeVisible();
+  await settle(page);
+  expect(asked).toHaveLength(1);
+
+  // A variant on the same page asks for nothing more; one on the next page asks for that page, once.
+  const variant = (word: string) => page.locator('.reader .w.variant').filter({ hasText: word });
+  await variant('βακχεῖον').click();
+  await page.keyboard.press('Escape');
+  await settle(page);
+  expect(asked).toHaveLength(1);
+  await variant('ὀφρῦς').click();
+  await expect(panel.getByText(rd.panels.page('1v'))).toBeVisible();
+  await settle(page);
+  expect(asked).toHaveLength(2);
+  await page.screenshot({ path: `${SHOTS}/facsimile.png` });
+  expect(errors).toEqual([]);
+});
+
+test('the editor shows the text and the image of the witness chosen, each asked for once', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1300, height: 900 });
+  const { asked, errors } = watch(page);
+  await signIn(page);
+  await page.goto(`/editions/${EDITION}/edit`);
+  await page.waitForLoadState('networkidle');
+  const pane = page.locator('.witness-pane');
+  await expect(pane).toContainText('βακχεῖον');
+
+  // From a witness without a transcript back to R, its text is there again.
+  const choose = pane.getByRole('combobox', { name: ed.witness.choose });
+  await choose.selectOption('P');
+  await expect(pane).toContainText(ed.witness.noTranscription);
+  await choose.selectOption('R');
+  await expect(pane).toContainText('βακχεῖον');
+
+  await pane.getByRole('tab', { name: ed.witness.image }).click();
+  await expect(pane.getByText('1r', { exact: true })).toBeVisible();
+  await settle(page);
+  expect(asked).toHaveLength(1);
+  // On to the next page and back: one request for each page shown.
+  await pane.getByRole('button', { name: ed.witness.nextPage }).click();
+  await expect(pane.getByText('1v', { exact: true })).toBeVisible();
+  await settle(page);
+  expect(asked).toHaveLength(2);
+  expect(errors).toEqual([]);
+});

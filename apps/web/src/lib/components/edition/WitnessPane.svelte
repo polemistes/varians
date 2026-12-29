@@ -47,6 +47,8 @@
     if (!selected && sigla.length) selected = sigla[0]!.siglum;
   });
 
+  const transcriptionId = $derived(current?.transcriptionId ?? null);
+
   const tabs: Tab[] = [
     { value: 'text', label: s.witness.text },
     { value: 'image', label: s.witness.image },
@@ -56,32 +58,36 @@
   let keepsWrittenForm = $state(false);
   let loading = $state(false);
   let segments = $state<Record<string, WitnessSegment>>({});
-  let loadedFor = $state('');
+  const idsOnScreen = $derived(segmentIds.join(','));
 
-  // Fetch the segments of the chosen transcription when the witness or the window changes.
+  // Fetch the segments of the chosen transcription when the witness or the window changes; an answer
+  // that comes after another has been asked for is left.
   $effect(() => {
-    const transcriptionId = current?.transcriptionId;
-    const ids = segmentIds.join(',');
-    if (!transcriptionId || !ids) {
+    const id = transcriptionId;
+    const ids = idsOnScreen;
+    if (!id || !ids) {
       segments = {};
+      loading = false;
       return;
     }
-    const key = `${transcriptionId}|${ids}`;
-    if (key === loadedFor) return;
+    let late = false;
     loading = true;
-    fetch(`/api/transcriptions/${transcriptionId}/segments?ids=${encodeURIComponent(ids)}`)
+    fetch(`/api/transcriptions/${id}/segments?ids=${encodeURIComponent(ids)}`)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.statusText))))
       .then((data: { segments: Record<string, WitnessSegment>; keepsWrittenForm: boolean }) => {
+        if (late) return;
         segments = data.segments;
         keepsWrittenForm = data.keepsWrittenForm;
-        loadedFor = key;
       })
       .catch(() => {
-        segments = {};
+        if (!late) segments = {};
       })
       .finally(() => {
-        loading = false;
+        if (!late) loading = false;
       });
+    return () => {
+      late = true;
+    };
   });
 
   const lit = $derived(new Set(highlightTokenIds));
@@ -102,7 +108,8 @@
       };
   let image = $state<Shown>({ kind: 'none' });
   let imageLoading = $state(false);
-  let imageFor = $state('');
+  /** The transcript and page the image is of, so that coming back to it fetches nothing. */
+  let imageFor = '';
   /** A page chosen with the arrows, until the words move on. */
   let browsed = $state<string | null>(null);
   let witnessPages = $state<{ id: string; label: string }[]>([]);
@@ -152,23 +159,23 @@
   const shownPage = $derived(browsed ?? followed);
 
   $effect(() => {
-    if (mode !== 'image' || !current?.transcriptionId) return;
-    const transcriptionId = current.transcriptionId;
+    const id = transcriptionId;
+    if (mode !== 'image' || !id) return;
     const pageId = shownPage;
-    if (pageId === undefined) {
-      image = { kind: 'none' };
-      imageFor = '';
+    const key = `${id}|${pageId}`;
+    if (pageId && key === imageFor) {
+      imageLoading = false;
       return;
     }
-    if (pageId === null) {
-      image = { kind: 'unplaced' };
+    if (!pageId) {
+      image = { kind: pageId === null ? 'unplaced' : 'none' };
       imageFor = '';
+      imageLoading = false;
       return;
     }
-    const key = `${transcriptionId}|${pageId}`;
-    if (key === imageFor) return;
+    let late = false;
     imageLoading = true;
-    fetch(`/api/transcriptions/${transcriptionId}/zones?page=${encodeURIComponent(pageId)}`)
+    fetch(`/api/transcriptions/${id}/zones?page=${encodeURIComponent(pageId)}`)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.statusText))))
       .then(
         (data: {
@@ -179,6 +186,7 @@
             source: FacsimileSource | null;
           }[];
         }) => {
+          if (late) return;
           const page = data.pages.find((p) => p.id === pageId);
           imageFor = key;
           if (!page) {
@@ -204,11 +212,16 @@
         },
       )
       .catch(() => {
+        if (late) return;
         image = { kind: 'none' };
+        imageFor = '';
       })
       .finally(() => {
-        imageLoading = false;
+        if (!late) imageLoading = false;
       });
+    return () => {
+      late = true;
+    };
   });
 
   /** The witness's pages before and after the one shown (from Staging, the first). */
@@ -300,7 +313,7 @@
     {/if}
   </div>
 
-  {#if !current?.transcriptionId}
+  {#if !transcriptionId}
     <p class="px-3 py-4 text-ink-muted">{s.witness.noTranscription}</p>
   {:else if mode === 'text'}
     <div
