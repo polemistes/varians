@@ -4,7 +4,8 @@
  * is, and taken back as it was; a name typed into a word comes out of it; a
  * note never divides a word; a title takes the number of a verse nowhere; a
  * wrong normalized form is not proposed again once it is corrected, and can
- * be forgotten; and what was remembered of an abbreviation makes one.
+ * be forgotten; what was remembered of an abbreviation makes one; and what is
+ * typed in one form of a word leaves the other as it was.
  */
 import { expect, test, type Page } from '@playwright/test';
 import { objectStrings as obj } from '../src/lib/strings/editor';
@@ -304,4 +305,59 @@ test('a pair remembered of an abbreviation makes the next word one', async ({ pa
   expect(abbreviated.map(({ norm, marks }) => ({ norm, marks }))).toEqual(
     Array(2).fill({ norm: 'γὰρ', marks: [{ kind: 'abbr', attrs: { expan: 'γὰρ' } }] }),
   );
+});
+
+test('the letters of a word changed in one form are what they were in the other, and words are added and deleted in both', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const id = await records.transcript(
+    'Forms',
+    {
+      '1r': [
+        ['21', 'καὶ καρδίαν ἔχει τί'],
+        ['22', 'σὺ μὲν οὖν'],
+      ],
+    },
+    true,
+  );
+  await openTranscript(page, id);
+  const show = (name: string) => page.getByRole('button', { name, exact: true }).click();
+  const first = line(page, 0);
+
+  // What the scribe writes over what is read.
+  await word(page, 'καρδίαν').dblclick();
+  await page.keyboard.type('κρδίαν');
+  await expect(first).toHaveText('καὶ κρδίαν ἔχει τί');
+  await page.keyboard.press('End');
+  // A word added, with a slip put right on the way.
+  await page.keyboard.type(' νῦγ');
+  await page.keyboard.press('Backspace');
+  await page.keyboard.type('ν');
+  await show(w.form.read);
+  await expect(first).toHaveText('καὶ καρδίαν ἔχει τί νῦν');
+  await shot(page, 'two-forms');
+
+  // The other way about: a word read otherwise, one deleted, one added.
+  await word(page, 'ἔχει').dblclick();
+  await page.keyboard.type('ἔχεις');
+  await word(page, 'τί').dblclick();
+  await page.keyboard.press('Delete');
+  await line(page, 1).click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' γάρ');
+  await show(w.form.written);
+  await expect(first).toHaveText('καὶ κρδίαν ἔχει νῦν');
+  await expect(line(page, 1)).toHaveText('σὺ μὲν οὖν γάρ');
+  await saved(page);
+  expect((await records.tokens(id)).map((t) => [t.form, t.norm ?? t.form])).toEqual([
+    ['καὶ', 'καὶ'],
+    ['κρδίαν', 'καρδίαν'],
+    ['ἔχει', 'ἔχεις'],
+    ['νῦν', 'νῦν'],
+    ['σὺ', 'σὺ'],
+    ['μὲν', 'μὲν'],
+    ['οὖν', 'οὖν'],
+    ['γάρ', 'γάρ'],
+  ]);
 });

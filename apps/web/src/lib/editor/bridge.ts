@@ -453,7 +453,7 @@ function otherForms(
           slot,
           olds.length !== news.length || !token || fresh.has(token.id)
             ? { t: 'typed' }
-            : { t: 'apart', ...partsKept(stream, token) },
+            : { t: 'apart', ...partsKept(stream, token, form) },
         );
       });
   };
@@ -482,11 +482,21 @@ function otherForms(
   return out;
 }
 
-/** The read forms the parts of a divided word are given when the letters of one are changed, so that each keeps what it read as. */
-function partsKept(stream: Stream, token: Token): { parts: [Id, string][]; whole: boolean } {
+/**
+ * The read forms the parts of a divided word are given when the letters of
+ * one are changed, so that each keeps what it read as. Where the read form
+ * is the one shown and its first part has one for the whole word, that is
+ * what is changed, and the other parts are given none.
+ */
+function partsKept(
+  stream: Stream,
+  token: Token,
+  form: Form,
+): { parts: [Id, string][]; whole: boolean } {
   const parts = wordAround(stream, token.id);
   if (parts.length < 2) return { parts: [], whole: false };
-  const readings = readingsOfParts(parts);
+  const ofWhole = parts[0]!.norm !== undefined && parts.slice(1).every((p) => p.norm === undefined);
+  const readings = form === 'read' && ofWhole ? null : readingsOfParts(parts);
   if (!readings) return { parts: [], whole: true };
   return { parts: readings.map((norm, k) => [parts[k]!.id, norm]), whole: false };
 }

@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { EditorState, type TransactionSpec } from '@codemirror/state';
-import { history, undo, redo } from '@codemirror/commands';
+import { history, redo, redoDepth, undo, undoDepth } from '@codemirror/commands';
 import { fromText, isToken, sequentialIds, words, type Stream, type Token } from '@varians/core';
 import type { Form } from './bridge.ts';
 import { buildModel, type ModelOptions } from './model.ts';
@@ -242,5 +242,48 @@ describe('a part of a divided word changed in one form', () => {
     const after = state.update({ changes: { from: 1, to: 2 } }).state.field(modelField);
     const next = stream.items.find((i): i is Token => isToken(i) && i.form === 'τάτη')!;
     expect(after.ops).toContainEqual({ t: 'set', id: next.id, fields: { norm: 'τάτη' } });
+  });
+});
+
+describe('whatever is done', () => {
+  it('is undone and redone in both forms, and no word reads otherwise for a letter typed in the other', () => {
+    const start = 'ΜΕΝ=μέν ὦ φιλ-/τάτη ΓΥ=γυ-/ΝΑΙ=ναι ΦΙΛ=φιλτάτη-/ΤΑΤΗ τί';
+    for (let seed = 1; seed <= Number(process.env.UNDO_SEEDS ?? 60); seed++) {
+      let n = seed;
+      const pick = (most: number) => {
+        n = (n * 1103515245 + 12345) % 2147483648;
+        return Math.floor((n / 2147483648) * most);
+      };
+      const form: Form = pick(2) ? 'written' : 'read';
+      const typist = new Typist(start, form);
+      const first = typist.told;
+      const caret = () => typist.run({ selection: { anchor: pick(typist.state.doc.length + 1) } });
+      for (let k = 0; k < 12; k++) {
+        caret();
+        const { head } = typist.state.selection.main;
+        const on = typist.state.doc.sliceString(head - 1, head + 1);
+        const inWord = /^\p{L}\p{L}$/u.test(on);
+        const other = () =>
+          words(typist.stream).map((word) => (form === 'written' ? word.norm : word.form));
+        const before = other();
+        // The words typed last have been left: what is put right in them is put right in both forms.
+        const left = typist.state.field(modelField).model.fresh.size === 0;
+        const what = pick(5);
+        if (what === 0 && inWord) {
+          typist.type('α');
+          if (left) expect(other(), `seed ${seed}`).toEqual(before);
+        } else if (what === 1) typist.type(' νῦν ');
+        else if (what === 2 && head > 0) typist.back();
+        else if (what === 3) typist.do(undo);
+        else if (inWord) typist.type(' ');
+        void typist.stream;
+      }
+      // After something typed there is nothing left to redo.
+      const last = typist.type('ω').told;
+      while (undoDepth(typist.state) > 0) typist.do(undo);
+      expect(typist.told, `seed ${seed}`).toBe(first);
+      while (redoDepth(typist.state) > 0) typist.do(redo);
+      expect(typist.told, `seed ${seed}`).toBe(last);
+    }
   });
 });
