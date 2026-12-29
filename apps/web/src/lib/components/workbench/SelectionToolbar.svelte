@@ -29,6 +29,8 @@
     onvariant: () => void;
     /** Say what was first written for the selected words, what it was corrected to, and by whom. */
     oncorrection: () => void;
+    /** Ask what the selected word, an abbreviation, stands for. */
+    onabbreviation: () => void;
     /** Set the segment that begins at the first selected word. */
     onsegment: () => void;
     /** Unassign the selected words, or, where they are all unassigned, assign them again. */
@@ -43,6 +45,7 @@
     onmap,
     onvariant,
     oncorrection,
+    onabbreviation,
     onsegment,
     onunassign,
   }: Props = $props();
@@ -152,7 +155,7 @@
       </div>
       <span class="wb-rule" aria-hidden="true"></span>
     {/if}
-    <MarkMenu {wb} {tick} />
+    <MarkMenu {wb} {tick} {onabbreviation} />
     <button
       type="button"
       class="wb-tool"

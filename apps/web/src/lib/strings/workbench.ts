@@ -236,6 +236,21 @@ export const workbench = {
       },
       { kind: 'sic', label: 'Sic', hint: 'So in the witness' },
     ] as { kind: string; label: string; hint: string; key?: string }[],
+    /** Opens a window; only in a transcript that keeps a diplomatic form. */
+    abbreviation: 'Abbreviation…',
+    abbreviationHint: 'Say what it stands for',
+    abbreviationOne: 'Select one word to say what it stands for',
+    abbreviationKey: 'Ctrl+Shift+B',
+  },
+
+  abbreviation: {
+    title: 'Abbreviation',
+    written: 'As Written',
+    standsFor: 'Stands For',
+    signHint: 'Leave As Written empty where a sign stands for the whole word.',
+    save: 'Save',
+    remove: 'Remove Abbreviation',
+    cancel: 'Cancel',
   },
 
   toolbar: {

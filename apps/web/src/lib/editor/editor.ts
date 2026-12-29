@@ -167,6 +167,8 @@ export interface EditorCallbacks {
   onrequestsegment?: (tokenId: Id, current: string | null) => void;
   /** Something that is no word was clicked, in a text that can be edited. */
   onobject?: (id: Id) => void;
+  /** Ctrl+Shift+B in a transcript: the word is an abbreviation, and the parent asks what it stands for. */
+  onabbreviation?: () => void;
   /** Alt+L: the selected words are to be unassigned, or assigned again. Without it the key is not the parent's. */
   onunassign?: () => void;
   /** Text is about to be cut: what it takes. The cut itself goes on as usual. */
@@ -702,6 +704,14 @@ export class VariansEditor implements EditorApi {
       bind('Mod-Shift-a', () => this.toggleMark('add')),
       bind('Mod-Shift-g', () => this.insertObject('gap', { reason: 'lost' })),
       bind('Mod-Shift-l', () => this.requestSegmentAtCaret()),
+      ...(this.callbacks.onabbreviation
+        ? [
+            bind('Mod-Shift-b', () => {
+              if (!this.props.readonly) this.callbacks.onabbreviation?.();
+              return true;
+            }),
+          ]
+        : []),
       ...(this.callbacks.onunassign
         ? [
             bind('Alt-l', () => {

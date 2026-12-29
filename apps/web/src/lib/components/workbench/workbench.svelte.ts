@@ -38,6 +38,7 @@ import {
 } from '@varians/core';
 import { DEFAULT_MAX_UPLOAD_BYTES } from '$lib/components/pages/files';
 import type { PageView, WitnessPagesData } from '$lib/components/pages/types';
+import { abbreviationOp, noAbbreviationOp, type Abbreviation } from '$lib/editor/abbreviation';
 import {
   correctionOf,
   correctionOps,
@@ -949,6 +950,27 @@ export class Workbench {
     api.placeCaret(last, 'end');
     const page = pageOf(this.stream, last);
     if (made.length && page && page !== UNPLACED) void this.boxesToo(page, words, made);
+  }
+
+  /** The word that Abbreviation… is for: the one selected, else the one at the caret; only where a diplomatic form is kept. */
+  abbreviationTarget(): Token | null {
+    if (!this.keepsWrittenForm || !this.api) return null;
+    const ids = this.api.selectedTokens();
+    const id = ids.length === 0 ? this.api.tokenAtCaret() : ids.length === 1 ? ids[0]! : null;
+    return (id && this.token(id)) || null;
+  }
+
+  /** What the word is written as and stands for, its two forms from now on; remembered for the next that is written so. */
+  saveAbbreviation(id: Id, given: Abbreviation): void {
+    const token = this.token(id);
+    if (!token || !this.api?.applyWhole([abbreviationOp(token, given)])) return;
+    if (given.written) this.remember([{ form: given.written, norm: given.standsFor }]);
+    this.api.placeCaret(id, 'end');
+  }
+
+  removeAbbreviation(id: Id): void {
+    const token = this.token(id);
+    if (token) this.api?.applyFields([noAbbreviationOp(token)]);
   }
 
   /** The boxes that words of a page have are those of these other words as well. */

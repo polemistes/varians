@@ -44,6 +44,8 @@
     onobject?: (id: Id) => void;
     /** Alt+L, for a transcript: the selected words are to be unassigned, or assigned again. */
     onunassign?: () => void;
+    /** Ctrl+Shift+B in a transcript: what the word stands for is to be asked. */
+    onabbreviation?: () => void;
     oncut?: (cut: CutRecord) => void;
     oncopy?: () => void;
     /** True when the parent put the pasted text in itself. */
@@ -76,6 +78,7 @@
     onrequestsegment,
     onobject,
     onunassign,
+    onabbreviation,
     oncut,
     oncopy,
     onpaste,
@@ -114,6 +117,7 @@
         onrequestsegment: (id, current) => onrequestsegment?.(id, current),
         ...(onobject ? { onobject: (id: Id) => onobject(id) } : {}),
         ...(onunassign ? { onunassign: () => onunassign() } : {}),
+        ...(onabbreviation ? { onabbreviation: () => onabbreviation() } : {}),
         oncut: (cut) => oncut?.(cut),
         oncopy: () => oncopy?.(),
         onpaste: (text) => onpaste?.(text) ?? false,

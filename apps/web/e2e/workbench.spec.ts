@@ -5,7 +5,9 @@
  * shown from its first line, and the other form of a page from where it was.
  * What a deleted word leaves is put right when the caret has gone, the caret
  * stands after words pasted, and a word deleted in the normalized text is said
- * to be gone from the diplomatic one.
+ * to be gone from the diplomatic one. A text is brought in with its lines
+ * numbered, and the import leads to it. The commands over a selection, the list
+ * of marks, and the windows of a correction and of an abbreviation.
  * Screenshots go to SHOTS_DIR (or E2E_SHOTS) when one is set.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
@@ -740,6 +742,76 @@ test.describe('a correction', () => {
     expect(await marks()).toEqual([[], [], [], []]);
     await pool.end();
   });
+});
+
+test('an abbreviation says what it stands for, where a diplomatic form is kept', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const row = page.getByRole('toolbar', { name: w.toolbar.label });
+  const mark = row.getByRole('button', { name: w.marks.label, exact: true });
+  const item = page.getByRole('menuitemcheckbox', { name: new RegExp(w.marks.abbreviation) });
+
+  // Without a diplomatic form there is nothing to mark, by the list or by the key.
+  const plain = await transcript('Compendia lecta', paged({ '1r': 'περὶ πράγματος' }));
+  await open(page, plain);
+  await word(page, 'πράγματος').dblclick();
+  await mark.click();
+  await expect(page.getByRole('menuitemcheckbox')).toHaveCount(w.marks.kinds.length);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+Shift+b');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  const id = await transcript('Compendia', paged({ '1r': 'περὶ πράγματος, καὶ' }), true);
+  await open(page, id);
+  const dialog = page.getByRole('dialog', { name: w.abbreviation.title });
+  const written = dialog.getByLabel(w.abbreviation.written, { exact: true });
+  await word(page, 'πράγματος,').dblclick();
+  await mark.click();
+  await item.click();
+  // The field has the focus, also from the list; the letters are typed and Enter saves.
+  await expect(written).toBeFocused();
+  await expect(written).toHaveValue('πράγματος');
+  await page.keyboard.type('πράγμ');
+  for (const theme of ['light', 'dark'] as const) {
+    await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
+    await page.waitForTimeout(250);
+    await shot(page, `abbreviation-${theme}`);
+  }
+  await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
+  await page.keyboard.press('Enter');
+  await expect(dialog).toHaveCount(0);
+  await saved(page);
+  expect(await stored(id)).toEqual({ written: 'περὶ πράγμ, καὶ', read: 'περὶ πράγματος, καὶ' });
+  expect((await tokens(id))[1]!.marks).toEqual([
+    { kind: 'abbr', attrs: { expan: 'πράγματος' }, from: 0, to: 5 },
+  ]);
+
+  // A sign for a whole word, by the key; ticked in the list afterwards, and taken away in the window.
+  await word(page, 'καὶ').dblclick();
+  await page.keyboard.press('Control+Shift+b');
+  await written.fill('');
+  await dialog.getByRole('button', { name: w.abbreviation.save, exact: true }).click();
+  await saved(page);
+  expect((await tokens(id))[2]).toMatchObject({
+    form: 'καὶ',
+    marks: [{ kind: 'abbr', attrs: { expan: 'καὶ', symbol: true } }],
+  });
+  await word(page, 'πράγμ,').dblclick();
+  await mark.click();
+  await expect(item).toHaveAttribute('aria-checked', 'true');
+  await shot(page, 'marks-abbreviation');
+  await item.click();
+  await expect(written).toHaveValue('πράγμ');
+  await dialog.getByRole('button', { name: w.abbreviation.remove }).click();
+  await saved(page);
+  expect((await tokens(id))[1]!.marks ?? []).toEqual([]);
+
+  // The pair is proposed the next time the word is written so.
+  await page.locator('.cm-line').first().click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' πράγμ');
+  await expect(page.getByText(w.status.proposals(1))).toBeVisible();
 });
 
 test('an address that asks for a window opens it', async ({ page }) => {

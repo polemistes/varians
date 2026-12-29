@@ -14,6 +14,7 @@
   import ObjectWindow from '$lib/components/editor/ObjectWindow.svelte';
   import { Splitter } from '$lib/components/ui';
   import { PaneSize } from '$lib/layout/pane-size.svelte';
+  import AbbreviationDialog from '$lib/components/workbench/AbbreviationDialog.svelte';
   import AlikeDialog from '$lib/components/workbench/AlikeDialog.svelte';
   import ConflictNotice from '$lib/components/workbench/ConflictNotice.svelte';
   import CopyDialog from '$lib/components/registry/CopyDialog.svelte';
@@ -37,6 +38,7 @@
   import { keepImagePlace } from '$lib/facsimile/place';
   import { imageKey } from '$lib/workbench/keys';
   import { uncheckedIn } from '$lib/workbench/normalization';
+  import { abbreviationOf, type Abbreviation } from '$lib/editor/abbreviation';
   import type { CorrectedWords, CorrectionWords } from '$lib/editor/correction';
   import type { VariantAttrs } from '$lib/editor/marks';
   import { handLabel } from '$lib/workbench/hands';
@@ -92,6 +94,8 @@
   let variantWords = $state('');
   let variantInitial = $state<VariantAttrs | null>(null);
   let variantNoted = $state(false);
+  let abbreviationOpen = $state(false);
+  let abbreviation = $state.raw<(Abbreviation & { id: Id; noted: boolean }) | null>(null);
   let correctionOpen = $state(false);
   let correctionInitial = $state.raw<CorrectedWords | null>(null);
 
@@ -271,6 +275,15 @@
     wb.api?.focus();
   }
 
+  /** Ask what the selected word, or the one at the caret, stands for as an abbreviation. */
+  function openAbbreviation() {
+    const token = wb.abbreviationTarget();
+    if (!token) return;
+    const noted = (token.marks ?? []).some((mark) => mark.kind === 'abbr');
+    abbreviation = { id: token.id, ...abbreviationOf(token), noted };
+    abbreviationOpen = true;
+  }
+
   function showUnchecked() {
     const first = uncheckedIn(wb.pageStream)[0];
     if (first && wb.api) {
@@ -416,6 +429,7 @@
             onrequestsegment={requestSegment}
             onobject={(id) => wb.askObject(id)}
             onunassign={() => wb.toggleUnassigned()}
+            onabbreviation={openAbbreviation}
             oncut={(cut) => wb.editorCut(cut)}
             oncopy={() => wb.editorCopy()}
             onpaste={(text) => wb.editorPaste(text)}
@@ -427,10 +441,11 @@
             {wb}
             container={editorArea}
             {tick}
-            hidden={selecting || dismissed || variantOpen || correctionOpen}
+            hidden={selecting || dismissed || variantOpen || correctionOpen || abbreviationOpen}
             onmap={map}
             onvariant={openVariant}
             oncorrection={openCorrection}
+            onabbreviation={openAbbreviation}
             onsegment={segmentOfSelection}
             onunassign={() => wb.toggleUnassigned()}
           />
@@ -507,6 +522,19 @@
     initial={correctionInitial}
     lastHand={wb.lastHand}
     onsave={saveCorrection}
+    oncancel={() => wb.api?.focus()}
+  />
+  <AbbreviationDialog
+    bind:open={abbreviationOpen}
+    initial={abbreviation}
+    onsave={(given) => {
+      if (abbreviation) wb.saveAbbreviation(abbreviation.id, given);
+      wb.api?.focus();
+    }}
+    onremove={() => {
+      if (abbreviation) wb.removeAbbreviation(abbreviation.id);
+      wb.api?.focus();
+    }}
     oncancel={() => wb.api?.focus()}
   />
 {/if}
