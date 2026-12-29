@@ -58,6 +58,7 @@
     <PageGrid
       pages={data.pages}
       maxUploadBytes={data.maxUploadBytes}
+      chooser
       onbulk={(page, files) => (incoming = { files, from: page.id })}
     />
   {/if}

@@ -7,8 +7,9 @@
    * Every change goes to a form action of the witness's pages screen
    * (`base` names it from elsewhere) and is followed by `onchanged`, which
    * loads the list again. Above the cards a slider sets how wide they are,
-   * which the browser remembers. Read only, the grid only shows the pages
-   * and opens them.
+   * which the browser remembers, and on the pages screen a list beside it
+   * goes to the card of a page. Read only, the grid only shows the pages and
+   * opens them.
    */
   import { onMount } from 'svelte';
   import { enhance } from '$app/forms';
@@ -34,6 +35,8 @@
     readonly?: boolean;
     /** The id of the page shown in the text, marked on its card. */
     current?: string | null;
+    /** The list Go to Page beside the slider, for a screen that has no chooser of pages of its own. */
+    chooser?: boolean;
     /** The pages screen whose form actions receive the changes; the current page when empty. */
     base?: string;
     /** After a change: load the list again. */
@@ -54,6 +57,7 @@
     maxUploadBytes,
     readonly = false,
     current = null,
+    chooser = false,
     base = '',
     onchanged = invalidateAll,
     onopen,
@@ -69,6 +73,24 @@
     fallback: 9.5 * REM,
   });
   onMount(() => cardWidth.restore());
+
+  // Going to a page
+
+  let list = $state<HTMLElement | null>(null);
+  /** The page chosen in the list, as long as its card is in view: then the same page can be chosen again. */
+  let gone = $state('');
+  const cardOf = (id: string) => list?.querySelector(`[data-page-id="${id}"]`) ?? null;
+
+  function goTo(id: string) {
+    gone = id;
+    cardOf(id)?.scrollIntoView({ block: 'center' });
+  }
+
+  function scrolled() {
+    if (!gone) return;
+    const box = cardOf(gone)?.getBoundingClientRect();
+    if (!box || box.bottom < 0 || box.top > window.innerHeight) gone = '';
+  }
 
   const viewable = $derived(pages.filter((p) => p.source));
   let viewing = $state<string | null>(null);
@@ -315,7 +337,24 @@
   }
 </script>
 
-<div class="mb-3 flex items-center justify-end gap-2 font-sans text-xs text-ink-muted">
+<svelte:window onscroll={chooser ? scrolled : undefined} />
+
+<!-- With the list the bar stays in view, so that one can go from page to page. -->
+<div
+  class={[
+    'mb-3 flex flex-wrap items-center justify-end gap-2 font-sans text-xs text-ink-muted',
+    chooser && 'sticky top-0 z-10 bg-page py-2',
+  ]}
+>
+  {#if chooser}
+    <label for="page-go-to">{t.goToPage}</label>
+    <Select
+      id="page-go-to"
+      class="mr-4 w-44"
+      options={[{ value: '', label: '' }, ...pages.map((p) => ({ value: p.id, label: p.label }))]}
+      bind:value={() => gone, goTo}
+    />
+  {/if}
   <label for="page-card-width">{t.thumbnailSize}</label>
   <input
     id="page-card-width"
@@ -330,6 +369,7 @@
 </div>
 
 <ol
+  bind:this={list}
   class="grid gap-4"
   style:grid-template-columns="repeat(auto-fill, minmax(min(100%, {cardWidth.value / REM}rem), 1fr))"
   aria-label={t.gridLabel}
@@ -341,7 +381,7 @@
         count={pages.length}
         text={textOf ? textOf(page) : null}
         busy={busy[page.id] ?? null}
-        current={page.id === current}
+        current={page.id === (current ?? gone)}
         {readonly}
         {base}
         {onchanged}

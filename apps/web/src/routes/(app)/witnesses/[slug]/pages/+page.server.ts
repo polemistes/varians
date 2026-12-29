@@ -11,6 +11,7 @@ import {
   labelsAfter,
   sortByName,
 } from '$lib/components/pages/labels';
+import { readRange } from '$lib/components/pages/manifest';
 import type { ImportSummaryView, ManifestPreviewView } from '$lib/components/pages/types';
 import { canMaintainWitness } from '$lib/server/authz';
 import { requireUser } from '$lib/server/guards';
@@ -582,11 +583,8 @@ export const actions: Actions = {
       const preview: ManifestPreviewView = {
         url: found.url,
         label: found.label,
-        total: found.total,
-        withImage: found.withImage,
-        present: found.present,
-        attachable: found.attachable,
         canvases: found.canvases,
+        bare: found.bare,
         rights: found.rights,
         warnings: found.warnings,
       };
@@ -602,7 +600,11 @@ export const actions: Actions = {
     }
   },
 
-  /** `mode`: `new` (the default) skips canvases already here; `replace` removes what nothing refers to first. */
+  /**
+   * `mode`: `new` (the default) skips canvases already here; `replace` removes
+   * what nothing refers to first. `from` and `labels` name the part of the
+   * manifest to import, as the preview showed it.
+   */
   import: async ({ request, locals, params }) => {
     const witness = await maintainedWitness(locals, params.slug);
     const form = await readForm(request);
@@ -617,11 +619,19 @@ export const actions: Actions = {
         values: { manifestUrl },
       });
     }
+    const range = readRange(form);
+    if (range === 'invalid')
+      return fail(400, {
+        action: 'import' as const,
+        ok: false as const,
+        error: t.errors.generic,
+      });
     const replace = text(form, 'mode') === 'replace';
     try {
       const found = await importManifest(locals.db, witness.id, manifestUrl, {
         replace,
         onlyNew: !replace,
+        range,
         storageRoot: storageDir(),
         actor: locals.user?.id ?? null,
       });
