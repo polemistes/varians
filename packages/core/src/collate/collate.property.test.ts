@@ -773,3 +773,72 @@ describe('collation: neighbouring departures do not depend on where one begins (
     });
   });
 });
+
+// ---------------------------------------------------------------------------
+// A word that has changed places
+
+/** A base, a word of it that a witness has up to three words away, and what the witness has for the words directly before and after the stretch. */
+interface MovedCase {
+  base: string[];
+  from: number;
+  to: number;
+  before: 'same' | 'other' | 'none';
+  after: 'same' | 'other' | 'none';
+}
+
+/** The words of the witness of such a case over the base's words [lo, hi], and the whole of it. */
+function movedTexts({ base, from, to, before, after }: MovedCase) {
+  const [lo, hi] = [Math.min(from, to), Math.max(from, to)];
+  const stretch = base.slice(lo, hi + 1);
+  const [word] = stretch.splice(from - lo, 1);
+  stretch.splice(to - lo, 0, word!);
+  const beside = (does: MovedCase['before'], own: string | undefined, other: string) =>
+    own === undefined || does === 'none' ? [] : [does === 'other' ? other : own];
+  const witness = [
+    ...base.slice(0, Math.max(0, lo - 1)),
+    ...beside(before, base[lo - 1], OTHERS[0]!),
+    ...stretch,
+    ...beside(after, base[hi + 1], OTHERS[1]!),
+    ...base.slice(hi + 2),
+  ];
+  return { lo, hi, stretch, witness };
+}
+
+describe('collation: a word that has changed places (random)', () => {
+  it('is a variant over the shortest stretch in the two orders, whatever stands beside it', () => {
+    runProperty('collate: a word that has changed places, beside words read otherwise or wanting', {
+      generate(rng, size): MovedCase {
+        const base = rng.shuffle(APART).slice(0, rng.between(2, Math.min(APART.length, 2 + size)));
+        const from = rng.int(base.length);
+        const near = base.map((_, k) => k).filter((k) => k !== from && Math.abs(k - from) <= 3);
+        const beside = ['same', 'other', 'none'] as const;
+        return {
+          base,
+          from,
+          to: rng.pick(near),
+          before: rng.pick(beside),
+          after: rng.pick(beside),
+        };
+      },
+      show: (c) => `${c.base.join(' ')}\n${movedTexts(c).witness.join(' ')}`,
+      check(c: MovedCase) {
+        const { lo, hi, stretch, witness } = movedTexts(c);
+        const { sites } = formsCollation([c.base, witness]);
+        const beside = (does: MovedCase['before'], at: number, other: string) =>
+          c.base[at] === undefined || does === 'same'
+            ? []
+            : [`[${at},${at + 1}) ${does === 'other' ? other : 'om.'}`];
+        expect(
+          sites.map((s) => {
+            const own = s.transposition?.withSite === s.index ? ' in another order' : '';
+            return `[${s.baseFrom},${s.baseTo}) ${s.readings.find((r) => !r.base)!.text || 'om.'}${own}`;
+          }),
+        ).toEqual([
+          ...beside(c.before, lo - 1, OTHERS[0]!),
+          `[${lo},${hi + 1}) ${stretch.join(' ')} in another order`,
+          ...beside(c.after, hi + 1, OTHERS[1]!),
+        ]);
+      },
+    });
+  });
+});

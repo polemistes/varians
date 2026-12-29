@@ -460,13 +460,12 @@ function lacking(
  * by the letters of their words: with the base's units `rows` (indexes, in
  * order), all of them where not given.
  *
- * Where the letters leave more than one way (the base has a word twice and
- * the witness once), the segments settle it: the witness's word stands
- * against the base's word of the segment its own transcript gives it to. A
- * segment decides nothing else. The letters are counted in whole steps and a
- * word against the same word of its own segment in a part of a step, so
- * small that all such words together are less than one step: no alignment
- * that is worse by its letters is ever taken for its segments.
+ * The letters alone say which words keep their place. Where the base has a
+ * word twice and the witness once, or the reverse, they cannot say which of
+ * the two stands against the one, and there the segments settle it
+ * (`toOwnSegments`). A segment decides nothing else: which of two words that
+ * have changed places is taken to have kept its own is a tie as well, and
+ * not one that a segment has anything to say of.
  */
 function alignSteps(
   base: CollationText,
@@ -481,22 +480,15 @@ function alignSteps(
   const row = (r: number) => (rows ? rows[r]! : r);
   const n = rows ? rows.length : base.units.length;
   const m = witness.units.length;
-  // A step of the letters, in parts: one more than the words that can stand against each other.
-  const step = Math.min(n, m) + 1;
-  const indel = INDEL * step;
   const score = (r: number, j: number): number => {
     const i = row(r);
     const b = base.units[i]!.gap !== undefined;
     const w = witness.units[j]!.gap !== undefined;
     // Two losses at the same point stand together; a loss against a word says nothing either way.
-    if (b && w) return AGREE * step;
-    if (b || w) return GAP_UNIT * step;
-    if (baseBare[i] === bare[j]) {
-      const segment = base.units[i]!.segmentId;
-      const own = segment !== undefined && segment === witness.units[j]!.segmentId ? 1 : 0;
-      return (baseKeys[i] === keys[j] ? AGREE : SAME_LETTERS) * step + own;
-    }
-    return (alike(baseBare[i]!, bare[j]!) ? NEAR : MISMATCH) * step;
+    if (b && w) return AGREE;
+    if (b || w) return GAP_UNIT;
+    if (baseBare[i] === bare[j]) return baseKeys[i] === keys[j] ? AGREE : SAME_LETTERS;
+    return alike(baseBare[i]!, bare[j]!) ? NEAR : MISMATCH;
   };
   // dp[i][j] is the best score aligning the base's units[0..i) with the witness's units[0..j).
   const dp: number[][] = [];
@@ -506,23 +498,23 @@ function alignSteps(
     move.push(new Uint8Array(m + 1));
   }
   for (let i = 1; i <= n; i++) {
-    dp[i]![0] = i * indel;
+    dp[i]![0] = i * INDEL;
     move[i]![0] = 1; // up: a unit of the base without one of the witness
   }
   for (let j = 1; j <= m; j++) {
-    dp[0]![j] = j * indel;
+    dp[0]![j] = j * INDEL;
     move[0]![j] = 2; // left: a unit of the witness without one of the base
   }
   for (let i = 1; i <= n; i++) {
     for (let j = 1; j <= m; j++) {
       let best = dp[i - 1]![j - 1]! + score(i - 1, j - 1);
       let mv = 0;
-      const up = dp[i - 1]![j]! + indel;
+      const up = dp[i - 1]![j]! + INDEL;
       if (up > best) {
         best = up;
         mv = 1;
       }
-      const left = dp[i]![j - 1]! + indel;
+      const left = dp[i]![j - 1]! + INDEL;
       if (left > best) {
         best = left;
         mv = 2;
@@ -531,16 +523,295 @@ function alignSteps(
       move[i]![j] = mv;
     }
   }
+  // The way back from the end: every step, and by themselves the pairs in which the letters say something.
+  const pairs: Pair[] = [];
   const steps: Step[] = [];
   let i = n;
   let j = m;
   while (i > 0 || j > 0) {
     const mv = i === 0 ? 2 : j === 0 ? 1 : move[i]![j]!;
-    if (mv === 0) steps.push({ b: row(--i), w: --j });
-    else if (mv === 1) steps.push({ b: row(--i), w: -1 });
+    if (mv === 0) {
+      const says = score(--i, --j);
+      if (says !== MISMATCH) pairs.push({ r: i, w: j, says });
+      steps.push({ b: row(i), w: j });
+    } else if (mv === 1) steps.push({ b: row(--i), w: -1 });
     else steps.push({ b: -1, w: --j });
   }
-  return steps.reverse();
+  const own = toOwnSegments(
+    pairs.reverse(),
+    (r) => base.units[row(r)]!.segmentId,
+    (w) => witness.units[w]!.segmentId,
+    (r) => baseBare[row(r)]!,
+    (w) => bare[w]!,
+    n,
+    m,
+    score,
+  );
+  return own ? stepsOf(own, n, m, row) : steps.reverse();
+}
+
+/** Two words that the letters set against each other: the base's (its row in the alignment), the witness's, and what the letters score them. */
+interface Pair {
+  r: number;
+  w: number;
+  says: number;
+}
+
+/**
+ * The same words of the two texts set against each other, in the same
+ * order, but where either text has one of them more than once, the one of
+ * the witness's own segment: as many words as can be stand against a word of
+ * the segment the witness's transcript gives them to, and the others where
+ * they stood. No word stands against a word of other letters for it, nor
+ * against one it agrees with less, so the alignment is as good by its
+ * letters as it was. Null where nothing changes.
+ */
+function toOwnSegments(
+  pairs: readonly Pair[],
+  baseSegment: (r: number) => Id | undefined,
+  witnessSegment: (w: number) => Id | undefined,
+  baseLetters: (r: number) => string,
+  witnessLetters: (w: number) => string,
+  n: number,
+  m: number,
+  score: (r: number, w: number) => number,
+): Pair[] | null {
+  const isOwn = (r: number, w: number) => {
+    const segment = baseSegment(r);
+    return segment !== undefined && segment === witnessSegment(w);
+  };
+  const same = (p: Pair) => p.says === AGREE || p.says === SAME_LETTERS;
+  const strayed = pairs.filter((p) => same(p) && baseLetters(p.r) !== '' && !isOwn(p.r, p.w));
+  if (strayed.length === 0) return null;
+  const spots = (count: number, letters: (k: number) => string) => {
+    const out = new Map<string, number[]>();
+    for (let k = 0; k < count; k++) {
+      const list = out.get(letters(k));
+      if (list) list.push(k);
+      else out.set(letters(k), [k]);
+    }
+    return out;
+  };
+  const inBase = spots(n, baseLetters);
+  const inWitness = spots(m, witnessLetters);
+  /** Where a pair can stand: with every two spots of its word that the letters set against each other as well. */
+  const choices = (p: Pair): { r: number; w: number }[] => {
+    const word = baseLetters(p.r);
+    if (!same(p) || word === '') return [p];
+    const out: { r: number; w: number }[] = [];
+    for (const r of inBase.get(word)!)
+      for (const w of inWitness.get(word)!) if (score(r, w) === p.says) out.push({ r, w });
+    return out;
+  };
+  if (!strayed.some((p) => choices(p).some((c) => isOwn(c.r, c.w)))) return null;
+  // The pairs one after another, each after the one before it in both texts: the most in their own segments, and of those ways the one that leaves the most as they stood.
+  interface Choice {
+    r: number;
+    w: number;
+    worth: number;
+    before: Choice | null;
+  }
+  const one = pairs.length + 1;
+  let last: Choice[] | null = null;
+  for (const p of pairs) {
+    const next: Choice[] = [];
+    for (const { r, w } of choices(p)) {
+      let before: Choice | null = null;
+      if (last) {
+        for (const c of last)
+          if (c.r < r && c.w < w && (!before || c.worth > before.worth)) before = c;
+        if (!before) continue;
+      }
+      const worth =
+        (before?.worth ?? 0) +
+        (same(p) && isOwn(r, w) ? one : 0) +
+        (r === p.r && w === p.w ? 1 : 0);
+      next.push({ r, w, worth, before });
+    }
+    last = next;
+  }
+  let at: Choice | null = null;
+  for (const c of last ?? []) if (!at || c.worth > at.worth) at = c;
+  const out: Pair[] = [];
+  for (let k = pairs.length - 1; at; k--, at = at.before)
+    out.push({ r: at.r, w: at.w, says: pairs[k]!.says });
+  out.reverse();
+  return out.some((p, k) => p.r !== pairs[k]!.r || p.w !== pairs[k]!.w) ? out : null;
+}
+
+/**
+ * The steps of an alignment from the pairs in which the letters say
+ * something. Between two of them the words left over in either text are set
+ * against each other from the last, as the alignment sets them: two unlike
+ * words score what one wanting and one added do.
+ */
+function stepsOf(pairs: readonly Pair[], n: number, m: number, row: (r: number) => number): Step[] {
+  const steps: Step[] = [];
+  let r = 0;
+  let w = 0;
+  for (const pair of [...pairs, { r: n, w: m }]) {
+    while (pair.r - r > pair.w - w) steps.push({ b: row(r++), w: -1 });
+    while (pair.w - w > pair.r - r) steps.push({ b: -1, w: w++ });
+    while (r < pair.r) steps.push({ b: row(r++), w: w++ });
+    if (pair.r < n || pair.w < m) steps.push({ b: row(r++), w: w++ });
+  }
+  return steps;
+}
+
+/**
+ * The steps of an alignment with every word that has changed places near by
+ * standing against nothing in either place, where the alignment has set it
+ * against a word it has nothing to do with. Two unlike words set against each
+ * other score what one wanting and one added do, so that where unlike words
+ * meet, the letters say neither which stand against which nor that any do;
+ * but that the witness is without a word here, or has another for it, is
+ * false of a word that it has a step away.
+ *
+ * In one of the two places at least there must be a word left over, which no
+ * word of the other text stands against: where each place has a word for a
+ * word, the witness reads otherwise in the one and in the other, and nothing
+ * need have moved. The two places are within the reach of a transposition,
+ * counted from the one word to the other, with nothing lost between them, and
+ * the nearest are taken first.
+ */
+function setMovedApart(
+  steps: Step[],
+  reach: number,
+  is: {
+    /** The two texts read alike at the step. */
+    agrees(step: Step): boolean;
+    /** One of the texts is lost there, or not there. */
+    blank(step: Step): boolean;
+    /** The step's two words have nothing to do with each other. */
+    unlike(step: Step): boolean;
+    baseLetters(b: number): string;
+    witnessLetters(w: number): string;
+  },
+): Step[] {
+  /** A stretch where words of the two texts meet that have nothing to do with each other. */
+  interface Meeting {
+    s0: number;
+    s1: number;
+    /** The stretch the witness departs over that this lies in: its first step and the step after its last. */
+    run: { s0: number; s1: number };
+    /** How many words each text has more there than the other. */
+    overBase: number;
+    overWitness: number;
+    /** The words that have changed places, and whether the other place is before (-1) or after (1). */
+    base: Map<number, number>;
+    witness: Map<number, number>;
+  }
+  interface Loose {
+    unit: number;
+    at: Meeting;
+    /** How many words of its own text stand before and after it there. */
+    before: number;
+    after: number;
+  }
+  const meetings: Meeting[] = [];
+  const looseBase = new Map<string, Loose[]>();
+  const looseWitness: Loose[] = [];
+  /** The steps before each at which one of the texts is lost. */
+  const blanks = [0];
+  for (const step of steps) blanks.push(blanks[blanks.length - 1]! + (is.blank(step) ? 1 : 0));
+  for (let k = 0; k < steps.length; ) {
+    if (is.agrees(steps[k]!)) {
+      k++;
+      continue;
+    }
+    const run = { s0: k, s1: k };
+    while (run.s1 < steps.length && !is.agrees(steps[run.s1]!)) run.s1++;
+    k = run.s1;
+    if (blanks[run.s1]! > blanks[run.s0]!) continue;
+    const meets = (x: number) => {
+      const step = steps[x]!;
+      return step.b < 0 || step.w < 0 || is.unlike(step);
+    };
+    for (let s0 = run.s0; s0 < run.s1; s0++) {
+      if (!meets(s0)) continue;
+      let s1 = s0;
+      while (s1 < run.s1 && meets(s1)) s1++;
+      const here = steps.slice(s0, s1);
+      const more = here.filter((s) => s.w < 0).length - here.filter((s) => s.b < 0).length;
+      const at: Meeting = {
+        s0,
+        s1,
+        run,
+        overBase: Math.max(0, more),
+        overWitness: Math.max(0, -more),
+        base: new Map(),
+        witness: new Map(),
+      };
+      meetings.push(at);
+      const own = (units: number[]): Loose[] =>
+        units.map((unit, x) => ({ unit, at, before: x, after: units.length - 1 - x }));
+      for (const b of own(here.filter((s) => s.b >= 0).map((s) => s.b))) {
+        const letters = is.baseLetters(b.unit);
+        const list = looseBase.get(letters);
+        if (list) list.push(b);
+        else looseBase.set(letters, [b]);
+      }
+      looseWitness.push(...own(here.filter((s) => s.w >= 0).map((s) => s.w)));
+      s0 = s1;
+    }
+  }
+  const moves: { b: Loose; w: Loose; apart: number }[] = [];
+  for (const w of looseWitness)
+    for (const b of looseBase.get(is.witnessLetters(w.unit)) ?? []) {
+      if (b.at === w.at) continue;
+      const [first, second] = b.at.s0 < w.at.s0 ? [b, w] : [w, b];
+      const apart = first.after + (second.at.s0 - first.at.s1) + second.before;
+      if (apart > reach || blanks[second.at.run.s1]! > blanks[first.at.run.s0]!) continue;
+      moves.push({ b, w, apart });
+    }
+  moves.sort((x, y) => x.apart - y.apart || x.b.unit - y.b.unit || x.w.unit - y.w.unit);
+  const taken = new Set<Loose>();
+  for (const { b, w } of moves) {
+    if (taken.has(b) || taken.has(w)) continue;
+    taken.add(b);
+    taken.add(w);
+    if (b.at.overBase === 0 && w.at.overWitness === 0) continue;
+    // A word taken away where none is left over leaves over a word of the other text.
+    if (b.at.overBase > 0) b.at.overBase--;
+    else b.at.overWitness++;
+    if (w.at.overWitness > 0) w.at.overWitness--;
+    else w.at.overBase++;
+    b.at.base.set(b.unit, w.at.s0 < b.at.s0 ? -1 : 1);
+    w.at.witness.set(w.unit, b.at.s0 < w.at.s0 ? -1 : 1);
+  }
+  const out: Step[] = [];
+  let from = 0;
+  for (const at of meetings) {
+    if (at.base.size === 0 && at.witness.size === 0) continue;
+    out.push(...steps.slice(from, at.s0));
+    from = at.s1;
+    const here = steps.slice(at.s0, at.s1);
+    const base = here.filter((s) => s.b >= 0).map((s) => s.b);
+    const witness = here.filter((s) => s.w >= 0).map((s) => s.w);
+    // The words that have not moved are set against each other from the last, as in the alignment.
+    const restBase = base.filter((b) => !at.base.has(b));
+    const restWitness = witness.filter((w) => !at.witness.has(w));
+    const count = Math.min(restBase.length, restWitness.length);
+    const pairs = Array.from({ length: count }, (_, k) => ({
+      b: restBase[restBase.length - count + k]!,
+      w: restWitness[restWitness.length - count + k]!,
+    }));
+    // Between two such pairs the words left over: one that has moved as near its other place as it can stand.
+    for (const pair of [...pairs, null]) {
+      for (;;) {
+        const b = base[0] !== undefined && base[0] !== pair?.b ? base[0] : null;
+        const w = witness[0] !== undefined && witness[0] !== pair?.w ? witness[0] : null;
+        if (b === null && w === null) break;
+        if (w === null || (b !== null && (at.base.get(b) ?? 0) <= (at.witness.get(w) ?? 0)))
+          out.push({ b: base.shift()!, w: -1 });
+        else out.push({ b: -1, w: witness.shift()! });
+      }
+      if (pair) out.push({ b: base.shift()!, w: witness.shift()! });
+    }
+  }
+  if (from === 0) return steps;
+  out.push(...steps.slice(from));
+  return out;
 }
 
 function alignWitness(
@@ -559,22 +830,30 @@ function alignWitness(
   // Where the witness has no text, it is aligned with the rest of the base, and the units there are lost to it.
   const rows =
     away.size > 0 ? Array.from({ length: n }, (_, b) => b).filter((b) => !away.has(b)) : undefined;
-  const steps: Step[] = [];
-  const absentStep: boolean[] = [];
+  const placed: Step[] = [];
   const missing = [...away].sort((x, y) => x - y);
   let next = 0;
   for (const step of alignSteps(base, baseBare, baseKeys, witness, bare, keys, alike, rows)) {
-    while (step.b >= 0 && next < missing.length && missing[next]! < step.b) {
-      steps.push({ b: missing[next++]!, w: -1 });
-      absentStep.push(true);
-    }
-    steps.push(step);
-    absentStep.push(false);
+    while (step.b >= 0 && next < missing.length && missing[next]! < step.b)
+      placed.push({ b: missing[next++]!, w: -1 });
+    placed.push(step);
   }
-  while (next < missing.length) {
-    steps.push({ b: missing[next++]!, w: -1 });
-    absentStep.push(true);
-  }
+  while (next < missing.length) placed.push({ b: missing[next++]!, w: -1 });
+  const baseGap = (s: Step) => s.b >= 0 && base.units[s.b]!.gap !== undefined;
+  const witnessGap = (s: Step) => s.w >= 0 && witness.units[s.w]!.gap !== undefined;
+  // The witness reads what the base reads; where the base itself is lost, a witness with nothing there says nothing against it.
+  const agrees = (s: Step): boolean => {
+    if (s.b >= 0 && s.w >= 0)
+      return baseGap(s) ? witnessGap(s) : !witnessGap(s) && baseKeys[s.b] === keys[s.w];
+    return s.w < 0 && baseGap(s);
+  };
+  const steps = setMovedApart(placed, reach, {
+    agrees,
+    blank: (s) => baseGap(s) || witnessGap(s) || (s.b >= 0 && away.has(s.b)),
+    unlike: ({ b, w }) => baseBare[b] !== bare[w] && !alike(baseBare[b]!, bare[w]!),
+    baseLetters: (b) => baseBare[b]!,
+    witnessLetters: (w) => bare[w]!,
+  });
   const pairOf = new Array<number>(n).fill(-1);
   const inserted: number[][] = Array.from({ length: n + 1 }, () => []);
   /** For each step, the units of the base before it: where what the witness adds there stands. */
@@ -587,16 +866,8 @@ function alignWitness(
       consumed++;
     } else inserted[consumed]!.push(step.w);
   }
-  const baseGap = (s: Step) => s.b >= 0 && base.units[s.b]!.gap !== undefined;
-  const witnessGap = (s: Step) => s.w >= 0 && witness.units[s.w]!.gap !== undefined;
-  // The witness reads what the base reads; where the base itself is lost, a witness with nothing there says nothing against it.
-  const agrees = (s: Step): boolean => {
-    if (s.b >= 0 && s.w >= 0)
-      return baseGap(s) ? witnessGap(s) : !witnessGap(s) && baseKeys[s.b] === keys[s.w];
-    return s.w < 0 && baseGap(s);
-  };
   // A loss in the witness reaches over the base's words it has nothing for on either side: lost, not left out.
-  const lost = absentStep.slice();
+  const lost = steps.map((step) => step.b >= 0 && away.has(step.b));
   steps.forEach((step, k) => {
     if (!witnessGap(step) || agrees(step)) return;
     lost[k] = true;
@@ -673,27 +944,43 @@ function alignWitness(
   const farSteps: [number, number][] = [];
   // Where a step stands among the base's units: its unit, or the point before which it adds.
   const placeOf = (k: number) => (steps[k]!.b >= 0 ? steps[k]!.b : slotOf[k]!);
-  for (const k of added) {
-    const candidates = omitted.get(bare[steps[k]!.w]!);
-    if (!candidates || candidates.length === 0) continue;
-    candidates.sort((x, y) => Math.abs(x - k) - Math.abs(y - k));
-    const other = candidates.shift()!;
+  // The nearest first, each word once: of a word the witness has in two other places, it is the nearer that has moved.
+  const changes = added.flatMap((k) =>
+    (omitted.get(bare[steps[k]!.w]!) ?? []).map((other) => ({ k, other })),
+  );
+  changes.sort(
+    (x, y) => Math.abs(x.k - x.other) - Math.abs(y.k - y.other) || x.k - y.k || x.other - y.other,
+  );
+  const found = new Set<number>();
+  for (const { k, other } of changes) {
+    if (found.has(k) || found.has(other)) continue;
+    found.add(k);
+    found.add(other);
     const a = runAt(k);
     const b = runAt(other);
     if (a < 0 || b < 0) continue;
     const [first, second] = a < b ? [a, b] : [b, a];
     // Farther apart than `farReach`, the two are an absence in one spot and an addition in the other.
     const near = Math.abs(placeOf(k) - placeOf(other)) <= farReach;
-    if (lostIn(runs[first]!.s0, runs[second]!.s1)) {
+    const one = runs[first]!;
+    const two = runs[second]!;
+    if (lostIn(one.s0, two.s1) || two.s0 - one.s1 > reach) {
       if (near) farSteps.push([k, other]);
-    } else if (a === b) runs[a]!.transposed = true;
-    else if (runs[second]!.s0 - runs[first]!.s1 <= reach)
-      runs.splice(first, second - first + 1, {
-        s0: runs[first]!.s0,
-        s1: runs[second]!.s1,
-        transposed: true,
-      });
-    else if (near) farSteps.push([k, other]);
+      continue;
+    }
+    // The stretch from the one place to the other, with the words the witness adds directly beside
+    // it: what it reads otherwise or is without beside it is a departure by itself.
+    let s0 = one.transposed ? one.s0 : Math.min(k, other);
+    let s1 = two.transposed ? two.s1 : Math.max(k, other) + 1;
+    const adds = (from: number, to: number) => steps.slice(from, to).every((step) => step.b < 0);
+    if (adds(one.s0, s0)) s0 = one.s0;
+    if (adds(s1, two.s1)) s1 = two.s1;
+    const parts: Run[] = [
+      { s0: one.s0, s1: s0, transposed: false },
+      { s0, s1, transposed: true },
+      { s0: s1, s1: two.s1, transposed: false },
+    ];
+    runs.splice(first, second - first + 1, ...parts.filter((part) => part.s1 > part.s0));
   }
 
   // Each run as the witness's departures. A transposition is one, whole. A loss is one. Otherwise

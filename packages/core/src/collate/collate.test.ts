@@ -70,6 +70,62 @@ describe('collate', () => {
     expect(c.sites[0]!.transposition?.textIds).toEqual(['B']);
   });
 
+  it('takes for a transposition the shortest stretch, apart from a word read otherwise or wanting beside it', () => {
+    const read = (base: string, witness: string) => {
+      const c = collate(text('E', 'ed', base), [text('B', 'B', witness)]);
+      return summary(c).map((line, k) => (c.sites[k]!.transposition ? `order: ${line}` : line));
+    };
+    // The word that has changed places is said neither to be not in B nor to stand for a word it has nothing to do with.
+    expect(read('ἔπερσεν ἱερὸν πτολίεθρον', 'πολύτροπον πτολίεθρον ἱερὸν')).toEqual([
+      'ἔπερσεν ed : πολύτροπον B',
+      'order: ἱερὸν πτολίεθρον ed : πτολίεθρον ἱερὸν B',
+    ]);
+    expect(read('ἱερὸν πτολίεθρον ἔπερσεν', 'πτολίεθρον ἱερὸν πολύτροπον')).toEqual([
+      'order: ἱερὸν πτολίεθρον ed : πτολίεθρον ἱερὸν B',
+      'ἔπερσεν ed : πολύτροπον B',
+    ]);
+    expect(read('ἔπερσεν ἱερὸν πτολίεθρον Τροίης', 'πτολίεθρον ἱερὸν Τροίης')).toEqual([
+      'ἔπερσεν ed : om. B',
+      'order: ἱερὸν πτολίεθρον ed : πτολίεθρον ἱερὸν B',
+    ]);
+    // Past a word the witness is without, and about a third word.
+    expect(read('ἔπερσεν πλάγχθη ἱερὸν μάλα ἄνδρα', 'ἔνεπε μάλα πλάγχθη ἄνδρα')).toEqual([
+      'ἔπερσεν ed : ἔνεπε B',
+      'order: πλάγχθη ἱερὸν μάλα ed : μάλα πλάγχθη B',
+    ]);
+    expect(read('πλάγχθη ἔνεπε Τροίης ἱερὸν μάλα', 'ἱερὸν ἔνεπε πλάγχθη Τροίης')).toEqual([
+      'order: πλάγχθη ἔνεπε Τροίης ἱερὸν ed : ἱερὸν ἔνεπε πλάγχθη Τροίης B',
+      'μάλα ed : om. B',
+    ]);
+    // Words the witness adds beside it are of its reading there.
+    expect(read('ἱερὸν πτολίεθρον', 'πολύτροπον πτολίεθρον ἱερὸν')).toEqual([
+      'order: ἱερὸν πτολίεθρον ed : πολύτροπον πτολίεθρον ἱερὸν B',
+    ]);
+  });
+
+  it('takes the nearer for the one that has moved where the witness has the word in two other places', () => {
+    const c = collate(text('E', 'ed', 'a b c d e μοι f g'), [
+      text('B', 'B', 'a μοι b c d e f μοι g'),
+    ]);
+    expect(summary(c)).toEqual(['om. ed : μοι B', 'μοι f ed : f μοι B']);
+    expect(c.sites.map((s) => s.transposition)).toEqual([
+      undefined,
+      { withSite: 1, textIds: ['B'] },
+    ]);
+  });
+
+  it('takes a word for a word where the witness has in each of two places another word than the base', () => {
+    const c = collate(text('E', 'ed', 'πολλὰ ἐπεὶ ἔνεπε Μοῦσα'), [
+      text('B', 'B', 'ἔνεπε ἐπεὶ μοι Μοῦσα'),
+    ]);
+    expect(summary(c)).toEqual(['πολλὰ ed : ἔνεπε B', 'ἔνεπε ed : μοι B']);
+    // Nor has a word moved that stands farther away than the reach of a transposition.
+    const d = collate(text('E', 'ed', 'πολλὰ a b c d ἔνεπε e'), [
+      text('B', 'B', 'ἔνεπε a b c d e'),
+    ]);
+    expect(summary(d)).toEqual(['πολλὰ ed : ἔνεπε B', 'ἔνεπε ed : om. B']);
+  });
+
   it('groups witnesses by fold: case and grave for acute do not count, punctuation does', () => {
     const c = collate(text('E', 'ed', 'μῆνιν ἄειδε θεὰ'), [
       text('A', 'A', 'μῆνιν ἄειδε, θεὰ'),

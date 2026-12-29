@@ -9,10 +9,12 @@ import {
   COLLATION_WORDS,
   runProperty,
   shrinkList,
+  unitsOf,
   type Property,
   type Rng,
 } from '../testing/random.ts';
 import { DEFAULT_FOLD, fold } from '../normalize/fold.ts';
+import { collate, type Collation, type CollationText } from './collate.ts';
 import { collatePassages, type StreamText } from './passage.ts';
 import { similarity } from './similarity.ts';
 
@@ -422,12 +424,72 @@ const across = (options: GenerateOptions): Property<Across> => ({
 
 const TIDY: GenerateOptions = { tidy: true };
 
+/** Where a property begins that is run from several seeds, as many cases from each; from the one given in PROPERTY_SEED where one is. */
+const FIRST_SEEDS = process.env.PROPERTY_SEED ? [undefined] : [1, 1001, 2001, 3001, 4001];
+
+/** A property from several seeds: what goes wrong once in some hundred cases is seldom among those of one. */
+function runFromSeveral<C>(name: string, property: Property<C>): void {
+  for (const firstSeed of FIRST_SEEDS)
+    runProperty(
+      firstSeed === undefined ? name : `${name}, from ${firstSeed}`,
+      firstSeed === undefined ? property : { ...property, firstSeed },
+    );
+}
+
 describe('passages: the segments name the variants and change nothing else (random)', () => {
   // Where no word of the edition has the letters of another, and a witness's own words are none
   // of the edition's: no alignment has a tie between two equal words. Witnesses move words
   // anywhere.
   it('moving a segment boundary by a word or two, alike in every text, changes no variant', () => {
-    runProperty('passages: a boundary moved changes no variant (tidy)', principle(TIDY));
+    runFromSeveral('passages: a boundary moved changes no variant (tidy)', principle(TIDY));
+  });
+
+  // Of two words that have changed places the letters cannot say which has kept its own, and the
+  // segments must not say it, as they say it of a word that stands twice: a boundary moved so that
+  // the other of the two is the one a segment has in both texts would give other variants. In each
+  // of these the two stand beside a word read otherwise.
+  it.each([
+    {
+      name: 'a word of the witness against two of the edition’s, further on',
+      base: ['ἔπερσεν', 'πλάγχθη', 'ἱερὸν', 'μάλα', 'ἄνδρα'],
+      bounds: [3, 4],
+      words: [
+        { text: 'ἔνεπε', key: 2 },
+        { text: 'μάλα', key: 3 },
+        { text: 'πλάγχθη', key: 1 },
+        { text: 'ἄνδρα', key: 4 },
+      ],
+      by: -1,
+    },
+    {
+      name: 'the edition’s last two words',
+      base: ['ἔπερσεν', 'ἱερὸν', 'πτολίεθρον'],
+      bounds: [1],
+      words: [
+        { text: 'πολύτροπον', key: 2 },
+        { text: 'πτολίεθρον', key: 2 },
+        { text: 'ἱερὸν', key: 1 },
+      ],
+      by: 1,
+    },
+    {
+      name: 'two words about a third, and a word of the edition wanting',
+      base: ['πλάγχθη', 'ἔνεπε', 'Τροίης', 'ἱερὸν', 'μάλα'],
+      bounds: [3],
+      words: [
+        { text: 'ἱερὸν', key: 3 },
+        { text: 'ἔνεπε', key: 1 },
+        { text: 'πλάγχθη', key: 0 },
+        { text: 'Τροίης', key: 2 },
+      ],
+      by: -2,
+    },
+  ])('words that have changed places: $name', ({ base, bounds, words, by }) => {
+    principle(TIDY).check({
+      case: { base, bounds, witnesses: [{ siglum: 'B', words }] },
+      boundary: 0,
+      by,
+    });
   });
 
   it('a word divided across a boundary gives the variants of the same word undivided', () => {
@@ -523,6 +585,55 @@ const twice: Property<Twice> = {
   },
 };
 
+/** Texts whose words are given to segments in whatever way. */
+interface Assigned {
+  base: string[];
+  witness: string[];
+  /** Where each segment after the first begins, in the edition and in the witness. */
+  bounds: { base: number[]; witness: number[] };
+}
+
+/**
+ * Which words stand against which, told by the words and not by where they
+ * stand: every pair of the same letters, in order. A segment may say which
+ * of two equal words is meant and nothing more, so that the pairs are the
+ * same whatever segments the words are given to.
+ */
+const assigned: Property<Assigned> = {
+  generate(rng, size) {
+    const { base, witnesses } = generate(rng, size);
+    const witness = witnesses[0]!.words.map((w) => w.text);
+    const cuts = (words: string[]) =>
+      Array.from({ length: 3 }, () => rng.between(0, words.length)).sort((a, b) => a - b);
+    return { base, witness, bounds: { base: cuts(base), witness: cuts(witness) } };
+  },
+  show: (a) => JSON.stringify(a),
+  *shrink(a) {
+    for (const base of shrinkList(a.base, 1)) yield { ...a, base };
+    for (const witness of shrinkList(a.witness, 1)) yield { ...a, witness };
+  },
+  check({ base, witness, bounds }) {
+    const text = (id: string, words: string[], cuts?: number[]): CollationText => ({
+      id,
+      siglum: id,
+      units: unitsOf(id, words).map((unit, k) =>
+        cuts ? { ...unit, segmentId: segmentName(cuts.filter((c) => c <= k).length) } : unit,
+      ),
+      present: true,
+    });
+    const pairs = (collation: Collation) =>
+      collation.columns.flatMap(({ cells }) => {
+        const [b, w] = [cells.get('E'), cells.get('W')];
+        if (!b || !w) return [];
+        const [one, other] = [base[b.unitIndex]!, witness[w.unitIndex]!];
+        return bareLetters(one) === bareLetters(other) ? [bareLetters(one)] : [];
+      });
+    const without = collate(text('E', base), [text('W', witness)]);
+    const within = collate(text('E', base, bounds.base), [text('W', witness, bounds.witness)]);
+    expect(pairs(within)).toEqual(pairs(without));
+  },
+};
+
 describe('passages, where the edition has a word twice (random)', () => {
   // Where the edition has the same word twice (Τροίης Τροίης, ἦ | ἦ, ἐπεὶ | ἐπεὶ, ἀνδρα | ανδρα) and
   // a witness has it once, or the reverse, the letters leave a tie: they cannot say which of the
@@ -534,6 +645,10 @@ describe('passages, where the edition has a word twice (random)', () => {
   // the two stand in one segment nothing settles it, and the alignment takes one of them.
   it('a witness that has once a word the edition has on either side of a boundary has the one of its own segment', () => {
     runProperty("passages: of a word twice, the one of the witness's own segment", twice);
+  });
+
+  it('the segments never say which words stand against each other, but only which of two equal ones', () => {
+    runFromSeveral('passages: the same words stand against each other in any segments', assigned);
   });
 
   it('a word divided across a boundary gives the variants of the same word undivided', () => {

@@ -380,7 +380,8 @@ function baseLength(collation: Collation): number {
  * with `inPassage` the first segment of the other passage), so that the
  * witness has added nothing where it has the word (`additionIn`). The
  * nearest are linked first, each word once; a site already linked keeps its
- * link. Gives the two collations anew; the passages given are not changed.
+ * link, and a stretch in another order that a word has left, or come to from
+ * elsewhere, is named by the other site and names none itself. Gives the two collations anew; the passages given are not changed.
  */
 export function linkPassages(
   left: Pick<Passage, 'segments' | 'collation' | 'base' | 'witnesses'>,
@@ -407,6 +408,30 @@ export function linkPassages(
     at: number;
     site: Site;
   }
+  /** Whether a site is a stretch in another order. */
+  const reordered = (site: Site): boolean =>
+    site.transposition?.withSite === site.index && site.transposition.inPassage === undefined;
+  /**
+   * Whether a word at a site has not left its place, although the alignment
+   * sets it against nothing in the one text or in the other: in a stretch
+   * that the witness has in another order, one that it has there as often as
+   * the edition (`added`: that the edition has there as often as it).
+   */
+  const inItsPlace = (
+    passage: Pick<Passage, 'base'>,
+    site: Site,
+    textId: Id,
+    word: string,
+    added: boolean,
+  ): boolean => {
+    if (!reordered(site)) return false;
+    if (!site.transposition!.textIds.includes(textId)) return true;
+    const count = (units: readonly Unit[]) =>
+      units.filter((u) => !u.gap && foldText(u.text, letters(u)) === word).length;
+    const inBase = count(passage.base.units.slice(site.baseFrom, site.baseTo));
+    const inWitness = count(site.readings.flatMap((r) => r.units[textId] ?? []));
+    return added ? inWitness <= inBase : inBase <= inWitness;
+  };
   /** The words a witness is without (`added` false) or adds in a passage, each with the site that reports it. */
   const wordsOf = (
     passage: Pick<Passage, 'base' | 'witnesses'>,
@@ -431,11 +456,9 @@ export function linkPassages(
               baseCell.unitIndex < s.baseTo &&
               s.readings.some((r) => !r.base && r.textIds.includes(textId)),
           );
-          // A word within a stretch the witness has in another order has not left its place.
-          const transposed =
-            site?.transposition?.withSite === site?.index && !site?.transposition?.inPassage;
-          if (site && !transposed)
-            out.push({ letters: foldText(unit.text, letters(unit)), at: baseCell.unitIndex, site });
+          const word = foldText(unit.text, letters(unit));
+          if (site && !inItsPlace(passage, site, textId, word, added))
+            out.push({ letters: word, at: baseCell.unitIndex, site });
         }
         slot = baseCell.unitIndex + 1;
         continue;
@@ -447,7 +470,9 @@ export function linkPassages(
       const site = collation.sites.find((s) =>
         s.readings.some((r) => !r.base && (r.units[textId] ?? []).some((u) => unitKey(u) === key)),
       );
-      if (site) out.push({ letters: foldText(unit.text, letters(unit)), at: slot, site });
+      const word = foldText(unit.text, letters(unit));
+      if (site && !inItsPlace(passage, site, textId, word, added))
+        out.push({ letters: word, at: slot, site });
     }
     // A witness that stands in no column (one without any text of the passage) is without nothing here.
     return seen ? out : [];
@@ -506,14 +531,16 @@ export function linkPassages(
       [link.leftSite, link.rightSite, rightId],
       [link.rightSite, link.leftSite, leftId],
     ];
-    // A site with a link of its own, or to another site, keeps it.
+    // A site with a link of its own, or to another site, keeps it. A stretch in another order is
+    // led to like any other, and leads nowhere itself: it says already that its words have moved.
     const free = pairs.every(([site, to]) => {
       const known = partner.get(site);
       if (known) return known.site === to;
-      return !site.transposition;
+      return !site.transposition || reordered(site);
     });
     if (!free) continue;
     for (const [site, to, passage] of pairs) {
+      if (reordered(site)) continue;
       partner.set(site, { site: to, passage });
       const list = textIds.get(site) ?? [];
       if (!list.includes(link.textId)) list.push(link.textId);
