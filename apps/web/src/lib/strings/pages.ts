@@ -30,6 +30,8 @@ export const pageStrings = {
   gridLabel: 'Pages in order',
   /** The slider above the grid of cards. */
   thumbnailSize: 'Thumbnail Size',
+  /** The list beside it on the pages screen: the card of the page chosen is brought into view. */
+  goToPage: 'Go to Page',
 
   card: {
     noImage: 'No image',
@@ -97,7 +99,8 @@ export const pageStrings = {
   add: {
     title: 'Add Pages',
     labels: 'Labels',
-    labelsHint: 'A range such as 1r-12v, 1-20, p. 1-20 or col. i-iv, or a list: 12r, 12v, 13r.',
+    labelsHint:
+      'A range such as 1r-12v, Ir-IIv, 1-20, p. 1-20 or col. i-iv, or a list: 12r, 12v, 13r.',
     placeholder: '1r-12v',
     placeholderRoll: 'col. i-xii',
     preview: (count: number, first: string, last: string) =>
@@ -335,7 +338,7 @@ export const pageStrings = {
     open: 'Import IIIF Manifest…',
     title: 'Import a IIIF Manifest',
     description:
-      'Each canvas of the manifest becomes a page with its label, its image shown from the library’s IIIF server.',
+      'Each canvas imported becomes a page with its label, its image shown from the library’s IIIF server.',
     url: 'Manifest URL',
     urlHint: 'The address of a IIIF Presentation manifest, version 2 or 3.',
     urlInvalid: 'Enter a full URL beginning with http:// or https://.',
@@ -352,8 +355,14 @@ export const pageStrings = {
       n === 1
         ? '1 page without an image has the label of a canvas and takes its image.'
         : `${n} pages without an image have the label of a canvas and take its image.`,
-    firstCanvases: (shown: number, total: number) =>
-      shown < total ? `The first ${shown}` : 'The canvases',
+    /** The two lists of canvases that bound the part to import. */
+    from: 'From',
+    to: 'To',
+    backwards: 'This canvas comes before the one in From.',
+    canvases: 'The canvases',
+    /** Over the thumbnails: all of the part, or its two ends. */
+    shown: (atEachEnd: number, all: boolean) =>
+      all ? pageStrings.manifest.canvases : `The first ${atEachEnd} and the last ${atEachEnd}`,
     noImage: 'No image',
     warnings: 'The manifest has some problems',
     moreWarnings: (n: number) => `and ${n} more`,
@@ -399,6 +408,7 @@ export const pageStrings = {
       fetch: 'The manifest could not be fetched.',
       'too-large': 'The manifest is too large.',
       timeout: 'The server of the manifest did not answer in time.',
+      changed: 'The library has changed the manifest since the preview. Preview it again.',
     },
     errorDetail: (message: string, detail: string) => `${message} ${detail}`,
   },

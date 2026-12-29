@@ -9,6 +9,7 @@ import sharp from 'sharp';
 import { rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { DEFAULT_MAX_UPLOAD_BYTES } from '$lib/components/pages/files';
+import { withoutMetadata } from '$lib/server/images/metadata';
 import {
   absolutePath,
   dziPath,
@@ -53,6 +54,8 @@ export interface ImageInfo {
   height: number;
   /** sharp's format name: jpeg, png, tiff, webp, gif, ... */
   format: string;
+  /** How the image is turned to be shown, as EXIF numbers it; absent where the file does not say. */
+  orientation?: number;
 }
 
 export interface TileResult {
@@ -66,6 +69,7 @@ export interface AcceptedUpload extends TileResult {
   /** Path of the original relative to the storage root. */
   imagePath: string;
   format: AcceptedFormat;
+  /** The size of the original as stored. */
   bytes: number;
 }
 
@@ -84,7 +88,12 @@ export async function probeImage(input: string | Buffer): Promise<ImageInfo> {
     [width, height] = [height, width];
   }
   if (width <= 0 || height <= 0) throw new Error('Image has no dimensions');
-  return { width, height, format: meta.format ?? 'unknown' };
+  return {
+    width,
+    height,
+    format: meta.format ?? 'unknown',
+    ...(meta.orientation !== undefined ? { orientation: meta.orientation } : {}),
+  };
 }
 
 /**
@@ -121,10 +130,30 @@ async function bytesOf(file: File | Buffer | Uint8Array): Promise<Buffer> {
 }
 
 /**
+ * The upload without its metadata, still the same image: an upload whose
+ * structure cannot be followed is refused, since what it holds beside the
+ * picture would then be stored and served unseen.
+ */
+async function cleaned(buffer: Buffer, info: ImageInfo): Promise<Buffer> {
+  try {
+    const clean = withoutMetadata(buffer, info.format as AcceptedFormat, info.orientation);
+    const after = await probeImage(clean);
+    if (after.width !== info.width || after.height !== info.height)
+      throw new Error('The image is of another size without its metadata.');
+    return clean;
+  } catch (cause) {
+    console.warn('[images] an upload was refused: its metadata cannot be taken out', cause);
+    throw new UploadError('unreadable', 'The file could not be read as an image.');
+  }
+}
+
+/**
  * Takes an upload for a page: checks the size limit, sniffs the format with
- * sharp (jpeg, png, tiff or webp), stores the original under images/<pageId>
- * and builds the pyramid under tiles/<pageId>. Anything the page had before
- * is replaced. Throws UploadError with a code the caller can translate.
+ * sharp (jpeg, png, tiff or webp), stores the original without its metadata
+ * (`withoutMetadata`) under images/<pageId> and builds the pyramid under
+ * tiles/<pageId>. Anything the page had before is replaced. Every image that
+ * is stored comes in here. Throws UploadError with a code the caller can
+ * translate.
  */
 export async function acceptUpload(
   file: File | Buffer | Uint8Array,
@@ -155,6 +184,7 @@ export async function acceptUpload(
     );
   }
   const format = info.format as AcceptedFormat;
+  const clean = await cleaned(buffer, info);
 
   const root = options.root ?? storageDir();
   const dir = absolutePath(imageDir(pageId), root);
@@ -162,8 +192,8 @@ export async function acceptUpload(
   await ensureDir(dir);
   const imagePath = originalPath(pageId, ACCEPTED_FORMATS[format]);
   const absolute = absolutePath(imagePath, root);
-  await writeFile(absolute, buffer);
+  await writeFile(absolute, clean);
 
   const tiles = await makeTiles(absolute, pageId, { root });
-  return { ...tiles, imagePath, format, bytes };
+  return { ...tiles, imagePath, format, bytes: clean.length };
 }

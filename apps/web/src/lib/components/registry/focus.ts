@@ -1,7 +1,7 @@
 /**
- * Attachments for the first field of a dialog. Bits UI focuses the first
- * tabbable element (the close button) unless focus is already inside, so a
- * field that takes focus as it appears keeps it.
+ * Attachments for a field of a dialog that is not the first, or whose text is
+ * to be selected: a dialog opens with the focus on its first field unless
+ * focus is already inside, so a field that takes focus as it appears keeps it.
  */
 
 /** Focuses the element as it appears. */

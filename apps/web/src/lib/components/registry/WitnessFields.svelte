@@ -92,6 +92,21 @@
         <Select {...control} name="category" bind:value={category} options={categoryOptions} />
       {/snippet}
     </Field>
+    {#if category === 'indirect'}
+      {@render line('sourceAuthor', s.sourceAuthor)}
+      {@render line('sourceWork', s.sourceWork)}
+    {/if}
+    {@render line('repository', s.repository)}
+    {@render line('settlement', s.settlement)}
+    <Field label={s.shelfmark} error={errors.shelfmark}>
+      {#snippet children(control)}
+        <Input {...control} name="shelfmark" bind:value={shelfmark} autocomplete="off" />
+      {/snippet}
+    </Field>
+    {@render line('identifier', s.catalogueNumber)}
+  </div>
+
+  <div class="grid gap-5 sm:grid-cols-2">
     {#if category === 'manuscript'}
       <Field label={s.format} error={errors.format}>
         {#snippet children(control)}
@@ -104,21 +119,6 @@
         {/snippet}
       </Field>
     {/if}
-    {#if category === 'indirect'}
-      {@render line('sourceAuthor', s.sourceAuthor)}
-      {@render line('sourceWork', s.sourceWork)}
-    {/if}
-    {@render line('repository', s.repository)}
-    {@render line('settlement', s.settlement)}
-    <Field label={s.shelfmark} error={errors.shelfmark}>
-      {#snippet children(control)}
-        <Input {...control} name="shelfmark" bind:value={shelfmark} autocomplete="off" />
-      {/snippet}
-    </Field>
-  </div>
-
-  <div class="grid gap-5 sm:grid-cols-2">
-    {@render line('identifier', s.identifier)}
     {@render line('dateText', s.date)}
     <Field label={s.material} error={errors.material}>
       {#snippet children(control)}
@@ -130,7 +130,7 @@
     {/if}
     {@render line('extent', s.extent)}
   </div>
-  <IdentifiersField value={values.identifiers} error={errors.identifiers} />
+  <IdentifiersField of="witness" value={values.identifiers} error={errors.identifiers} />
   <HandsField value={values.hands} error={errors.hands} />
   <Field label={s.provenance} error={errors.provenance}>
     {#snippet children(control)}

@@ -68,9 +68,10 @@
 
 <fieldset
   class="flex flex-col gap-2 font-sans"
-  aria-describedby={message ? `hands-${uid}-error` : undefined}
+  aria-describedby={message ? `hands-${uid}-hint hands-${uid}-error` : `hands-${uid}-hint`}
 >
   <legend class="mb-1.5 text-sm font-medium text-ink">{s.hands}</legend>
+  <p id="hands-{uid}-hint" class="-mt-1 text-xs text-ink-soft">{s.handsHint}</p>
   <input type="hidden" name="hands" value={payload} />
   {#if rows.length}
     <div class="grid grid-cols-[7rem_minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-2 text-sm">

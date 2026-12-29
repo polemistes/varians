@@ -8,22 +8,24 @@
   import Plus from '@lucide/svelte/icons/plus';
   import X from '@lucide/svelte/icons/x';
   import { Button, IconButton, Input, Select } from '$lib/components/ui';
-  import { IDENTIFIER_SCHEMES, identifierRows } from '$lib/registry/identifiers';
+  import { SCHEMES_OF, identifierRows } from '$lib/registry/identifiers';
   import { registry } from '$lib/strings/registry';
 
   interface Props {
+    /** Whose identifiers they are: it decides the order of the schemes. */
+    of: 'work' | 'witness';
     /** The identifiers as JSON: the entry's, or what was sent. */
     value?: string | null;
     error?: string | string[] | null;
   }
 
-  let { value = '', error }: Props = $props();
+  let { of, value = '', error }: Props = $props();
   const s = registry.identifiers;
   const uid = $props.id();
-  const options = IDENTIFIER_SCHEMES.map((scheme) => ({
-    value: scheme,
-    label: s.schemes[scheme] ?? scheme,
-  }));
+  const schemes = $derived(SCHEMES_OF[of]);
+  const options = $derived(
+    schemes.map((scheme) => ({ value: scheme, label: s.schemes[scheme] ?? scheme })),
+  );
 
   // The initial rows only; the fields own them from here on.
   let rows = $state<{ scheme: string; value: string }[]>(untrack(() => identifierRows(value)));
@@ -31,7 +33,7 @@
   const payload = $derived(JSON.stringify(rows.filter((r) => r.value.trim() !== '')));
 
   function add() {
-    rows.push({ scheme: rows.at(-1)?.scheme ?? 'cts', value: '' });
+    rows.push({ scheme: rows.at(-1)?.scheme ?? schemes[0]!, value: '' });
   }
 </script>
 

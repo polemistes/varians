@@ -58,21 +58,23 @@ export interface WitnessPagesData {
   maxUploadBytes: number;
 }
 
+/** A canvas as the import window needs it. */
 export interface ManifestCanvasView {
   label: string;
   thumbnail: string | null;
-  width: number | null;
-  height: number | null;
+  /** It has a IIIF image service, which its page would show. */
+  image: boolean;
+  /** A page of the witness already shows its image. */
+  here: boolean;
 }
 
 export interface ManifestPreviewView {
   url: string;
   label: string;
-  total: number;
-  withImage: number;
-  present: number;
-  attachable: number;
+  /** Every canvas, in the manifest's order. */
   canvases: ManifestCanvasView[];
+  /** The labels of the witness's pages without an image, which take the image of a canvas with their label. */
+  bare: string[];
   rights: {
     rights: string | null;
     label: string | null;

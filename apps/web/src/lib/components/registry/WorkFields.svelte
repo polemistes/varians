@@ -59,7 +59,7 @@
       />
     {/snippet}
   </Field>
-  <IdentifiersField value={values.identifiers} error={errors.identifiers} />
+  <IdentifiersField of="work" value={values.identifiers} error={errors.identifiers} />
   <Field label={s.description} error={errors.description}>
     {#snippet children(control)}
       <Textarea {...control} name="description" value={values.description ?? ''} rows={4} />

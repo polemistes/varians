@@ -172,7 +172,7 @@
       {/if}
     </fieldset>
 
-    <Checkbox name="keepsWrittenForm">
+    <Checkbox name="keepsWrittenForm" hint={registry.transcription.keepsWrittenHint}>
       {registry.transcription.keepsWritten}
     </Checkbox>
 

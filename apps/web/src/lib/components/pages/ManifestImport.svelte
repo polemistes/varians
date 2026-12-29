@@ -1,8 +1,9 @@
 <script lang="ts">
   /**
    * Pages from a IIIF manifest: the URL (the witness's own when it has one),
-   * a preview of what the manifest holds, a choice of what happens to the
-   * pages already there, and the import.
+   * a preview of what the manifest holds, the part of it to import, from one
+   * canvas to another, a choice of what happens to the pages already there,
+   * and the import.
    */
   import { untrack } from 'svelte';
   import { enhance } from '$app/forms';
@@ -14,12 +15,14 @@
     Field,
     Input,
     Notice,
+    Select,
     toasts,
     type ButtonSize,
   } from '$lib/components/ui';
   import { s } from '$lib/strings';
   import { pageStrings as t } from '$lib/strings/pages';
   import { actionUrl, failureMessage } from './client';
+  import { SHOWN_AT_EACH_END, countCanvases, shownOf } from './manifest';
   import type { ImportMode, ManifestPreviewView } from './types';
 
   interface Props {
@@ -52,9 +55,19 @@
   let mode = $state<ImportMode>('new');
   let pending = $state<'preview' | 'import' | null>(null);
   let failedThumbs = $state<Record<number, boolean>>({});
+  /** The first and the last canvas to import, by their places in the manifest: labels may occur twice. */
+  let from = $state('0');
+  let to = $state('0');
 
   const stale = $derived(preview !== null && preview.url !== url.trim());
-  const importable = $derived(preview !== null && !stale && preview.total > 0);
+  const importable = $derived(preview !== null && !stale && preview.canvases.length > 0);
+  const options = $derived(
+    (preview?.canvases ?? []).map((canvas, i) => ({ value: String(i), label: canvas.label })),
+  );
+  const backwards = $derived(Number(to) < Number(from));
+  const chosen = $derived(preview?.canvases.slice(Number(from), Number(to) + 1) ?? []);
+  const counts = $derived(countCanvases(chosen, preview?.bare ?? []));
+  const shown = $derived(shownOf(Number(from), Number(to)));
 
   $effect(() => {
     // Opening the dialog brings in the witness's manifest when nothing has been typed.
@@ -87,6 +100,8 @@
           if (which === 'preview') {
             preview = data?.preview ?? null;
             failedThumbs = {};
+            from = '0';
+            to = String(Math.max(0, (preview?.canvases.length ?? 0) - 1));
           } else {
             open = false;
             preview = null;
@@ -123,23 +138,38 @@
     {#if pending === 'preview'}
       <p class="text-sm text-ink-soft" role="status">{t.manifest.previewing}</p>
     {:else if preview}
-      <div class="flex flex-col gap-3" aria-live="polite">
-        <div>
-          <p class="font-medium text-ink">{preview.label}</p>
-          <p class="text-ink-soft">
-            {t.manifest.summary(preview.total, preview.withImage)}
-            {#if preview.present > 0}{t.manifest.present(preview.present)}{/if}
-            {#if preview.attachable > 0}{t.manifest.attachable(preview.attachable)}{/if}
-          </p>
-        </div>
+      <div class="flex flex-col gap-3">
+        <p class="font-medium text-ink">{preview.label}</p>
 
-        {#if preview.canvases.length > 0}
+        <div class="grid gap-4 sm:grid-cols-2">
+          <Field label={t.manifest.from}>
+            {#snippet children(control)}
+              <Select {...control} name="from" bind:value={from} {options} />
+            {/snippet}
+          </Field>
+          <Field label={t.manifest.to} error={backwards ? t.manifest.backwards : null}>
+            {#snippet children(control)}
+              <Select {...control} bind:value={to} {options} />
+            {/snippet}
+          </Field>
+        </div>
+        <!-- The labels go with the import, which refuses a manifest that has others in these places by then. -->
+        <input type="hidden" name="labels" value={JSON.stringify(chosen.map((c) => c.label))} />
+
+        <p class="text-ink-soft" aria-live="polite">
+          {t.manifest.summary(chosen.length, counts.withImage)}
+          {#if counts.present > 0}{t.manifest.present(counts.present)}{/if}
+          {#if counts.attachable > 0}{t.manifest.attachable(counts.attachable)}{/if}
+        </p>
+
+        {#if shown.length > 0}
           <div>
             <p class="mb-1.5 text-xs text-ink-muted">
-              {t.manifest.firstCanvases(preview.canvases.length, preview.total)}
+              {t.manifest.shown(SHOWN_AT_EACH_END, shown.length === chosen.length)}
             </p>
-            <ul class="grid grid-cols-4 gap-2 sm:grid-cols-6">
-              {#each preview.canvases as canvas, i (i)}
+            <ul class="grid grid-cols-4 gap-2 sm:grid-cols-6" aria-label={t.manifest.canvases}>
+              {#each shown as i (i)}
+                {@const canvas = preview.canvases[i]!}
                 <li class="flex min-w-0 flex-col gap-1">
                   <div
                     class="flex aspect-[3/4] items-center justify-center overflow-hidden rounded border border-line bg-sunken"
@@ -256,9 +286,9 @@
         formaction={actionUrl('import', base)}
         variant={mode === 'replace' ? 'danger' : 'primary'}
         loading={pending === 'import'}
-        disabled={pending !== null}
+        disabled={pending !== null || chosen.length === 0}
       >
-        {t.manifest.import(preview.total)}
+        {t.manifest.import(chosen.length)}
       </Button>
     {/if}
   {/snippet}

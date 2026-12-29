@@ -16,9 +16,11 @@
  * has room in the margin at every size of the text, and the lines of verse
  * stand at one distance from one another. The first word of a segment that
  * begins inside a line can be deleted in either editor, and the segment then
- * begins with its next word. The reader's panels share the height of a wide
- * window, each scrolling under its head, and in the sheet of a small one the
- * panel opened last is brought into view.
+ * begins with its next word. A window opens with the focus on its first field
+ * and has its buttons in view. The edition editor fills the window and never
+ * slides up under it. The reader's panels share the height of a wide window,
+ * each scrolling under its head, and in the sheet of a small one the panel
+ * opened last is brought into view.
  */
 import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
@@ -49,6 +51,7 @@ import { asc, eq, inArray } from 'drizzle-orm';
 import { reader as rd } from '../src/lib/strings/reader';
 import { editor as ed } from '../src/lib/strings/editor';
 import { s } from '../src/lib/strings/en';
+import { workbench as wb } from '../src/lib/strings/workbench';
 import { replaceContent } from '../src/lib/server/documents/service.ts';
 import { publishTranscription } from '../src/lib/server/publish.ts';
 import { DEFAULT_CONVENTIONS } from '../src/lib/server/seed/sample.ts';
@@ -467,6 +470,72 @@ test('the editor shows the text and the image of the witness chosen, each asked 
   expect(errors).toEqual([]);
 });
 
+test('a window opens with the focus on its first field and has its buttons in view, however long it is', async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.setViewportSize({ width: 1440, height: 700 });
+  await page.goto(`/transcriptions/${transcriptOfR}`);
+  await page.waitForLoadState('networkidle');
+
+  // The import window, with a text that is longer than the window.
+  await page.getByRole('button', { name: wb.tools.label, exact: true }).click();
+  await page.getByRole('menuitem', { name: wb.tools.import }).click();
+  const importing = page.getByRole('dialog', { name: wb.importer.title });
+  await expect(importing.locator('input[name=file][accept*=".tei"]')).toBeFocused();
+  await importing.getByRole('tab', { name: wb.importer.tabs.text }).click();
+  await importing.locator('textarea[name=text]').first().fill(LINES.concat(LINES).join('\n'));
+  const run = importing.getByRole('button', { name: wb.importer.run, exact: true });
+  await expect(run).toBeInViewport({ ratio: 1 });
+  await expect(run).toBeEnabled();
+  // Not cut off by the part of the window that scrolls, either.
+  await run.click({ trial: true });
+  await page.screenshot({ path: `${SHOTS}/import.png` });
+  await importing.getByRole('button', { name: wb.importer.cancel }).click();
+  await expect(importing).toHaveCount(0);
+
+  // The window of a correction: the hand, which the arrows then change without a click.
+  const text = page.locator('.cm-content');
+  await text.getByText('πάρεστιν').dblclick();
+  await page.keyboard.press('ControlOrMeta+Shift+d');
+  await page.getByRole('button', { name: wb.toolbar.correction }).click();
+  const correction = page.getByRole('dialog', { name: wb.correction.title });
+  await expect(correction.getByLabel(wb.correction.hand)).toBeFocused();
+  await correction.getByRole('button', { name: wb.correction.cancel }).click();
+  await text.press('ControlOrMeta+z');
+});
+
+test('the edition editor fills the window and stays where it is as the variants are stepped through', async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.setViewportSize({ width: 1440, height: 700 });
+  await page.goto(`/editions/${EDITION}/edit`);
+  await page.waitForLoadState('networkidle');
+  const measures = () =>
+    page.evaluate(() => {
+      const root = document.scrollingElement!;
+      return {
+        over: root.scrollHeight - root.clientHeight,
+        scrolled: root.scrollTop,
+        below:
+          window.innerHeight - document.querySelector('.workspace')!.getBoundingClientRect().bottom,
+      };
+    });
+  expect(await measures()).toEqual({ over: 0, scrolled: 0, below: 0 });
+  // The band made higher, and the variants stepped through.
+  const splitter = page.getByRole('separator', { name: ed.workspace.resizeBand });
+  await splitter.focus();
+  for (let k = 0; k < 8; k++) await splitter.press('ArrowUp');
+  for (let k = 0; k < 5; k++) {
+    await page.locator('.cm-content').press('Alt+n');
+    await settle(page);
+  }
+  await page.screenshot({ path: `${SHOTS}/editor-stepped.png` });
+  expect(await measures()).toEqual({ over: 0, scrolled: 0, below: 0 });
+  await expect(page.getByRole('heading', { level: 1 })).toBeInViewport({ ratio: 1 });
+});
+
 test('the bar over a selection goes when the word selected is typed over without key strokes', async ({
   page,
 }) => {
@@ -512,7 +581,10 @@ test('a conjecture saved without a proposer is credited to nobody', async ({ pag
     .getByRole('button', { name: ed.register })
     .click();
   const dialog = page.getByRole('dialog', { name: ed.conjecture.title });
-  await dialog.getByLabel(ed.conjecture.reading, { exact: true }).fill('οὐδαμῶς');
+  // The reading has the focus, before the kind that stands above it; it holds the editor's own word.
+  await expect(dialog.getByLabel(ed.conjecture.reading, { exact: true })).toBeFocused();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type('οὐδαμῶς');
   // The field has the user's name to begin with; emptied, it stays empty.
   const proposer = dialog.getByLabel(ed.conjecture.proposer);
   await expect(proposer).toHaveValue('Play Tester');
