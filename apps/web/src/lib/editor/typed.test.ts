@@ -1,6 +1,6 @@
 /**
  * What was typed into a word and is then unassigned comes out of it: the
- * cases are those a tester met with, clicking beside the space he aimed at.
+ * cases are those a tester met with, clicking beside the space aimed at.
  */
 import { describe, expect, it } from 'vitest';
 import { EditorState, type TransactionSpec } from '@codemirror/state';
@@ -196,6 +196,16 @@ describe('what is unassigned as it stands', () => {
     const stream = textOf(verse);
     (stream.items[1] as Token).unassigned = true;
     none(new Typist(stream, 'ἥκουσ^ιν.').type('σ'));
+  });
+
+  it('is a word that lacked a letter, now put into it; a sign, or a letter with a space after it, is a name', () => {
+    none(new Typist(textOf(verse), 'ἐλθ^εῖν').type('σ'));
+    const sign = new Typist(textOf(verse), 'ἀλλ^ʼ');
+    sign.type(':').unassign();
+    expect(told(sign.stream).split(' / ')[0]).toBe('|5 μεν ἥκουσιν. ἀλλʼ °: ὦ φιλτάτη');
+    const letter = new Typist(textOf(verse), 'ἀλλ^ʼ');
+    letter.type('κ ').unassign();
+    expect(told(letter.stream).split(' / ')[0]).toBe('|5 μεν ἥκουσιν. ἀλλʼ °κ ὦ φιλτάτη');
   });
 
   it('is the last word where one mended the end of a word and typed on', () => {

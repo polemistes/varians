@@ -2,9 +2,9 @@
  * What was typed last, and the word it was typed into. The space between two
  * words is a few pixels wide, and a click meant for it often puts the caret
  * at the end of the word beside it, or before its last letter: the name of a
- * speaker typed there runs together with the word. Whoever unassigns what he
- * has just typed means the name, so it is taken out of the word again, which
- * is then the word it was.
+ * speaker typed there runs together with the word. Whoever unassigns what was
+ * just typed means the name, so it is taken out of the word again, which is
+ * then the word it was.
  */
 
 import { StateField, type Transaction } from '@codemirror/state';
@@ -72,13 +72,14 @@ export const typedField = StateField.define<Typed | null>({
 });
 
 /**
- * Whether what was typed runs together with the word it was typed at. At the
- * end of the word it may as well go on with it, as when the end of a word is
- * added and one types on: it does not where it is one word that a space ends,
- * or where the word had ended in punctuation.
+ * Whether what was typed runs together with the word it was typed at. A single
+ * letter within the word mends it: a name that lacked one, as often as not. At
+ * the end of the word what was typed may as well go on with it, as when the
+ * end of a word is added and one types on: it does not where it is one word
+ * that a space ends, or where the word had ended in punctuation.
  */
 function runsTogether(text: string, names: string[], word: string, at: number): boolean {
-  if (at > 0 && at < word.length) return true;
+  if (at > 0 && at < word.length) return !/^\p{L}\p{M}*$/u.test(text);
   if (at === 0) return !/\s$/u.test(text);
   if (/^\s/u.test(text)) return false;
   return (names.length === 1 && /\s$/u.test(text)) || endingStops(word) !== '';
