@@ -460,13 +460,12 @@ function lacking(
  * by the letters of their words: with the base's units `rows` (indexes, in
  * order), all of them where not given.
  *
- * Where the letters leave more than one way (the base has a word twice and
- * the witness once), the segments settle it: the witness's word stands
- * against the base's word of the segment its own transcript gives it to. A
- * segment decides nothing else. The letters are counted in whole steps and a
- * word against the same word of its own segment in a part of a step, so
- * small that all such words together are less than one step: no alignment
- * that is worse by its letters is ever taken for its segments.
+ * The letters alone say which words keep their place. Where the base has a
+ * word twice and the witness once, or the reverse, they cannot say which of
+ * the two stands against the one, and there the segments settle it
+ * (`toOwnSegments`). A segment decides nothing else: which of two words that
+ * have changed places is taken to have kept its own is a tie as well, and
+ * not one that a segment has anything to say of.
  */
 function alignSteps(
   base: CollationText,
@@ -481,22 +480,15 @@ function alignSteps(
   const row = (r: number) => (rows ? rows[r]! : r);
   const n = rows ? rows.length : base.units.length;
   const m = witness.units.length;
-  // A step of the letters, in parts: one more than the words that can stand against each other.
-  const step = Math.min(n, m) + 1;
-  const indel = INDEL * step;
   const score = (r: number, j: number): number => {
     const i = row(r);
     const b = base.units[i]!.gap !== undefined;
     const w = witness.units[j]!.gap !== undefined;
     // Two losses at the same point stand together; a loss against a word says nothing either way.
-    if (b && w) return AGREE * step;
-    if (b || w) return GAP_UNIT * step;
-    if (baseBare[i] === bare[j]) {
-      const segment = base.units[i]!.segmentId;
-      const own = segment !== undefined && segment === witness.units[j]!.segmentId ? 1 : 0;
-      return (baseKeys[i] === keys[j] ? AGREE : SAME_LETTERS) * step + own;
-    }
-    return (alike(baseBare[i]!, bare[j]!) ? NEAR : MISMATCH) * step;
+    if (b && w) return AGREE;
+    if (b || w) return GAP_UNIT;
+    if (baseBare[i] === bare[j]) return baseKeys[i] === keys[j] ? AGREE : SAME_LETTERS;
+    return alike(baseBare[i]!, bare[j]!) ? NEAR : MISMATCH;
   };
   // dp[i][j] is the best score aligning the base's units[0..i) with the witness's units[0..j).
   const dp: number[][] = [];
@@ -506,23 +498,23 @@ function alignSteps(
     move.push(new Uint8Array(m + 1));
   }
   for (let i = 1; i <= n; i++) {
-    dp[i]![0] = i * indel;
+    dp[i]![0] = i * INDEL;
     move[i]![0] = 1; // up: a unit of the base without one of the witness
   }
   for (let j = 1; j <= m; j++) {
-    dp[0]![j] = j * indel;
+    dp[0]![j] = j * INDEL;
     move[0]![j] = 2; // left: a unit of the witness without one of the base
   }
   for (let i = 1; i <= n; i++) {
     for (let j = 1; j <= m; j++) {
       let best = dp[i - 1]![j - 1]! + score(i - 1, j - 1);
       let mv = 0;
-      const up = dp[i - 1]![j]! + indel;
+      const up = dp[i - 1]![j]! + INDEL;
       if (up > best) {
         best = up;
         mv = 1;
       }
-      const left = dp[i]![j - 1]! + indel;
+      const left = dp[i]![j - 1]! + INDEL;
       if (left > best) {
         best = left;
         mv = 2;
@@ -531,16 +523,139 @@ function alignSteps(
       move[i]![j] = mv;
     }
   }
+  // The way back from the end: every step, and by themselves the pairs in which the letters say something.
+  const pairs: Pair[] = [];
   const steps: Step[] = [];
   let i = n;
   let j = m;
   while (i > 0 || j > 0) {
     const mv = i === 0 ? 2 : j === 0 ? 1 : move[i]![j]!;
-    if (mv === 0) steps.push({ b: row(--i), w: --j });
-    else if (mv === 1) steps.push({ b: row(--i), w: -1 });
+    if (mv === 0) {
+      const says = score(--i, --j);
+      if (says !== MISMATCH) pairs.push({ r: i, w: j, says });
+      steps.push({ b: row(i), w: j });
+    } else if (mv === 1) steps.push({ b: row(--i), w: -1 });
     else steps.push({ b: -1, w: --j });
   }
-  return steps.reverse();
+  const own = toOwnSegments(
+    pairs.reverse(),
+    (r) => base.units[row(r)]!.segmentId,
+    (w) => witness.units[w]!.segmentId,
+    (r) => baseBare[row(r)]!,
+    (w) => bare[w]!,
+    n,
+    m,
+    score,
+  );
+  return own ? stepsOf(own, n, m, row) : steps.reverse();
+}
+
+/** Two words that the letters set against each other: the base's (its row in the alignment), the witness's, and what the letters score them. */
+interface Pair {
+  r: number;
+  w: number;
+  says: number;
+}
+
+/**
+ * The same words of the two texts set against each other, in the same
+ * order, but where either text has one of them more than once, the one of
+ * the witness's own segment: as many words as can be stand against a word of
+ * the segment the witness's transcript gives them to, and the others where
+ * they stood. No word stands against a word of other letters for it, nor
+ * against one it agrees with less, so the alignment is as good by its
+ * letters as it was. Null where nothing changes.
+ */
+function toOwnSegments(
+  pairs: readonly Pair[],
+  baseSegment: (r: number) => Id | undefined,
+  witnessSegment: (w: number) => Id | undefined,
+  baseLetters: (r: number) => string,
+  witnessLetters: (w: number) => string,
+  n: number,
+  m: number,
+  score: (r: number, w: number) => number,
+): Pair[] | null {
+  const isOwn = (r: number, w: number) => {
+    const segment = baseSegment(r);
+    return segment !== undefined && segment === witnessSegment(w);
+  };
+  const same = (p: Pair) => p.says === AGREE || p.says === SAME_LETTERS;
+  const strayed = pairs.filter((p) => same(p) && baseLetters(p.r) !== '' && !isOwn(p.r, p.w));
+  if (strayed.length === 0) return null;
+  const spots = (count: number, letters: (k: number) => string) => {
+    const out = new Map<string, number[]>();
+    for (let k = 0; k < count; k++) {
+      const list = out.get(letters(k));
+      if (list) list.push(k);
+      else out.set(letters(k), [k]);
+    }
+    return out;
+  };
+  const inBase = spots(n, baseLetters);
+  const inWitness = spots(m, witnessLetters);
+  /** Where a pair can stand: with every two spots of its word that the letters set against each other as well. */
+  const choices = (p: Pair): { r: number; w: number }[] => {
+    const word = baseLetters(p.r);
+    if (!same(p) || word === '') return [p];
+    const out: { r: number; w: number }[] = [];
+    for (const r of inBase.get(word)!)
+      for (const w of inWitness.get(word)!) if (score(r, w) === p.says) out.push({ r, w });
+    return out;
+  };
+  if (!strayed.some((p) => choices(p).some((c) => isOwn(c.r, c.w)))) return null;
+  // The pairs one after another, each after the one before it in both texts: the most in their own segments, and of those ways the one that leaves the most as they stood.
+  interface Choice {
+    r: number;
+    w: number;
+    worth: number;
+    before: Choice | null;
+  }
+  const one = pairs.length + 1;
+  let last: Choice[] | null = null;
+  for (const p of pairs) {
+    const next: Choice[] = [];
+    for (const { r, w } of choices(p)) {
+      let before: Choice | null = null;
+      if (last) {
+        for (const c of last)
+          if (c.r < r && c.w < w && (!before || c.worth > before.worth)) before = c;
+        if (!before) continue;
+      }
+      const worth =
+        (before?.worth ?? 0) +
+        (same(p) && isOwn(r, w) ? one : 0) +
+        (r === p.r && w === p.w ? 1 : 0);
+      next.push({ r, w, worth, before });
+    }
+    last = next;
+  }
+  let at: Choice | null = null;
+  for (const c of last ?? []) if (!at || c.worth > at.worth) at = c;
+  const out: Pair[] = [];
+  for (let k = pairs.length - 1; at; k--, at = at.before)
+    out.push({ r: at.r, w: at.w, says: pairs[k]!.says });
+  out.reverse();
+  return out.some((p, k) => p.r !== pairs[k]!.r || p.w !== pairs[k]!.w) ? out : null;
+}
+
+/**
+ * The steps of an alignment from the pairs in which the letters say
+ * something. Between two of them the words left over in either text are set
+ * against each other from the last, as the alignment sets them: two unlike
+ * words score what one wanting and one added do.
+ */
+function stepsOf(pairs: readonly Pair[], n: number, m: number, row: (r: number) => number): Step[] {
+  const steps: Step[] = [];
+  let r = 0;
+  let w = 0;
+  for (const pair of [...pairs, { r: n, w: m }]) {
+    while (pair.r - r > pair.w - w) steps.push({ b: row(r++), w: -1 });
+    while (pair.w - w > pair.r - r) steps.push({ b: -1, w: w++ });
+    while (r < pair.r) steps.push({ b: row(r++), w: w++ });
+    if (pair.r < n || pair.w < m) steps.push({ b: row(r++), w: w++ });
+  }
+  return steps;
 }
 
 function alignWitness(
