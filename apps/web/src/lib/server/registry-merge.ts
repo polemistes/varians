@@ -12,6 +12,7 @@
  */
 import {
   formatLabel,
+  renameInOrderKey,
   sortKey,
   type Address,
   type Level,
@@ -682,6 +683,29 @@ async function remapKeyed(tx: Tx, table: SQL, pairs: [string, string][]): Promis
   }
 }
 
+/** What an editor has said of a variant of the order of segments is kept under a key that names the segments: they are renamed in it. */
+async function renameOrderKeys(
+  tx: Tx,
+  table: SQL,
+  editionIds: string[],
+  renamed: Map<string, string>,
+): Promise<void> {
+  if (editionIds.length === 0) return;
+  const { rows } = await tx.execute<{ edition_id: string; segment_id: string; site_key: string }>(
+    sql`select edition_id, segment_id, site_key from ${table} where site_key like 'order:%' and edition_id in (${sql.join(
+      editionIds.map((id) => sql`${id}`),
+      sql`, `,
+    )})`,
+  );
+  for (const row of rows) {
+    const key = renameInOrderKey(row.site_key, renamed);
+    if (key === row.site_key) continue;
+    await tx.execute(
+      sql`update ${table} set site_key = ${key} where edition_id = ${row.edition_id} and segment_id = ${row.segment_id} and site_key = ${row.site_key}`,
+    );
+  }
+}
+
 /** Rewrites the segment ids in a document's stored text, checkpoints and history; records nothing. */
 async function rewriteDocument(
   tx: Tx,
@@ -740,7 +764,8 @@ async function rewriteDocument(
  * segment's references all move to the survivor's segment (in the texts of
  * transcriptions and editions, the segment index, conjectures, reported
  * readings, notes, citations, alignment constraints, site reviews and site
- * kinds; cached collations are dropped), and the others move to the
+ * kinds, and the keys of these that name segments; cached collations are
+ * dropped), and the others move to the
  * survivor with labels in its scheme. Conjectures, reported readings,
  * editions, the transcriptions made for the work and its maintainers move;
  * the work is removed with its scheme when no other work uses it, and the
@@ -786,6 +811,8 @@ export async function mergeWorks(
       await remapColumn(tx, sql`alignment_constraints`, pairs);
       await remapKeyed(tx, sql`edition_site_reviews`, pairs);
       await remapKeyed(tx, sql`edition_site_kinds`, pairs);
+      await renameOrderKeys(tx, sql`edition_site_reviews`, allEditionIds, plan.matched);
+      await renameOrderKeys(tx, sql`edition_site_kinds`, allEditionIds, plan.matched);
       // A transposition names the segments it reorders.
       const sequences = await tx
         .select({ id: conjectures.id, sequence: conjectures.sequence })

@@ -8,12 +8,13 @@ import {
   sequentialIds,
   toText,
   units,
+  type OrderVariant,
   type Stream,
   type Token,
 } from '@varians/core';
 import { opsForAttachment, opsForReading } from './adopt-client.ts';
 import type { SegmentViewClient } from './types.ts';
-import { countNeeding, outlineOf, type SegmentOutline } from './outline.ts';
+import { countNeeding, orderOutlines, outlineOf, type SegmentOutline } from './outline.ts';
 import { unprintedAt } from '$lib/reader/passages';
 import {
   activeSiteFor,
@@ -459,6 +460,99 @@ describe('a variant the editor judges minor', () => {
     const active = { segmentId: 's', siteIndex: second!.index };
     expect(stepSite(['s'], outlines, active, 1, {}, true, 's')?.site.index).toBe(third!.index);
     expect(stepSite(['s'], outlines, active, -1, {}, true, 's')?.site.index).toBe(first!.index);
+  });
+});
+
+describe('a variant of the order of segments', () => {
+  // Five lines of one word each, with a place in every line but the third; a witness has d before b, and e first of all.
+  const lines = ['a', 'b', 'c', 'd', 'e'];
+  const stream: Stream = {
+    items: lines.map((id) => ({
+      kind: 'token',
+      id: `t${id}`,
+      form: id,
+      segment: { segmentId: id },
+    })),
+  };
+  const outlines: Record<string, SegmentOutline> = Object.fromEntries(
+    lines.map((id) => [
+      id,
+      {
+        segmentId: id,
+        segments: [{ segmentId: id, printed: true }],
+        sites:
+          id === 'c'
+            ? []
+            : [
+                {
+                  index: 0,
+                  baseFrom: 0,
+                  baseTo: 1,
+                  tokens: [`t${id}`],
+                  key: `t${id}`,
+                  segments: [id],
+                  needs: true,
+                },
+              ],
+        drift: [],
+      },
+    ]),
+  );
+  const variant = (segments: string[], minor = false): OrderVariant => ({
+    far: false,
+    segments,
+    readings: [
+      { base: true, segments, textIds: [], sigla: [] },
+      { base: false, segments: [...segments].reverse(), textIds: ['R'], sigla: ['R'] },
+    ],
+    ...(minor ? { minor } : {}),
+  });
+  const orders = orderOutlines([variant(['b', 'c', 'd'])]);
+  const at = { segmentId: orders[0]!.segmentId, siteIndex: orders[0]!.sites[0]!.index };
+  const name = (ref: { segmentId: string; site: { index: number } } | null) =>
+    ref && (ref.site.index < 0 ? `order at ${ref.segmentId}` : ref.segmentId);
+
+  it('is listed after the others of the first segment it concerns, and counted', () => {
+    expect(sitesInOrder(lines, outlines, { orders }).map(name)).toEqual([
+      'a',
+      'b',
+      'order at b',
+      'd',
+      'e',
+    ]);
+    expect(countNeeding(outlines, new Map(), orders)).toBe(5);
+    const reviewed = new Map([['b', new Set(['order:b,c,d'])]]);
+    expect(countNeeding(outlines, reviewed, orders)).toBe(4);
+  });
+
+  it('is stepped to in its place, and passed over once it is reviewed or minor', () => {
+    const step = (
+      from: Parameters<typeof stepSite>[2],
+      direction: 1 | -1 = 1,
+      reviewed: Record<string, string[]> = {},
+      among = orders,
+    ) => name(stepSite(lines, outlines, from, direction, reviewed, true, null, among));
+    expect(step({ segmentId: 'b', siteIndex: 0 })).toBe('order at b');
+    expect(step(at)).toBe('d');
+    expect(step(at, -1)).toBe('b');
+    expect(step({ segmentId: 'b', siteIndex: 0 }, 1, { b: ['order:b,c,d'] })).toBe('d');
+    const minor = orderOutlines([variant(['b', 'c', 'd'], true)]);
+    expect(step({ segmentId: 'b', siteIndex: 0 }, 1, {}, minor)).toBe('d');
+    expect(step(at, 1, {}, minor)).toBe('d');
+    expect(countNeeding(outlines, new Map(), minor)).toBe(4);
+    // From the caret in a line with no other place, the next is the first after it.
+    expect(name(stepSite(lines, outlines, null, 1, {}, true, 'b', orders))).toBe('b');
+    expect(name(stepSite(lines, outlines, null, -1, {}, true, 'c', orders))).toBe('order at b');
+  });
+
+  it('lights its lines, whole, while it is the active one, and marks no word otherwise', () => {
+    const lit = (active: { segmentId: string; siteIndex: number } | null) =>
+      Object.entries(tokenClassesFor([outlines.b!], { active, stream, orders }))
+        .filter(([, classes]) => classes.includes('vs-active'))
+        .map(([id]) => id);
+    expect(lit(at)).toEqual(['tb', 'tc', 'td']);
+    expect(lit(null)).toEqual([]);
+    expect(lit({ segmentId: 'b', siteIndex: 0 })).toEqual(['tb']);
   });
 });
 

@@ -7,7 +7,8 @@
  * editor looks. Pure, so that the server makes outlines and the page makes
  * them again from a passage it has just been given.
  */
-import { siteKey, siteTokenIds, type Id } from '@varians/core';
+import { orderVariantKey, siteKey, siteTokenIds, type Id, type OrderVariant } from '@varians/core';
+import { orderSiteIndex } from '$lib/reader/sites';
 import { standsIn, unprintedAt, type PassageLike } from '$lib/reader/passages';
 import { needsReview, type SegmentForAdoption } from './adopt-client.ts';
 import { siteDeparts } from './workspace.ts';
@@ -77,6 +78,32 @@ export function outlineOf(segment: SegmentForOutline): SegmentOutline {
 }
 
 /**
+ * The outlines of the variants of the order of segments: each of one place,
+ * which stands in the first of the segments it concerns and has no words of
+ * its own. The review and the grade of such a place are kept as those of any
+ * other are, under that segment and a key that names the segments.
+ */
+export function orderOutlines(orders: readonly OrderVariant[]): SegmentOutline[] {
+  return orders.map((order, k) => ({
+    segmentId: order.segments[0]!,
+    segments: order.segments.map((segmentId) => ({ segmentId, printed: true })),
+    sites: [
+      {
+        index: orderSiteIndex(k),
+        baseFrom: 0,
+        baseTo: 0,
+        tokens: [],
+        key: orderVariantKey(order),
+        segments: [...order.segments],
+        needs: !order.minor,
+        ...(order.minor ? { minor: true as const } : {}),
+      },
+    ],
+    drift: [],
+  }));
+}
+
+/**
  * Whether a place is reviewed: its key is kept under the segment it stands
  * in, or under another segment of its passage (where the passages were
  * drawn otherwise when it was reviewed).
@@ -89,13 +116,14 @@ export function isReviewedIn(
   return outline.segments.some((s) => reviewed.get(s.segmentId)?.has(key) === true);
 }
 
-/** How many places in the outlines still need the editor's attention. */
+/** How many places in the outlines still need the editor's attention, those of the order of segments among them. */
 export function countNeeding(
   outlines: Record<Id, SegmentOutline>,
   reviewed: Map<Id, Set<string>>,
+  orders: readonly SegmentOutline[] = [],
 ): number {
   let n = 0;
-  for (const outline of Object.values(outlines))
+  for (const outline of [...Object.values(outlines), ...orders])
     for (const site of outline.sites)
       if (site.needs && !isReviewedIn(outline, site.key, reviewed)) n++;
   return n;

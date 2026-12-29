@@ -28,7 +28,15 @@ import {
 import { reader as r } from '$lib/strings/reader';
 import { DEFAULT_SIGLA } from './marks';
 import type { EditionPrint } from './edition-text';
-import { asPassage, editionTokensAt, orderKey, siteKey, siteLabel, siteOf } from './sites';
+import {
+  asPassage,
+  editionTokensAt,
+  orderKey,
+  orderSiteIndex,
+  siteKey,
+  siteLabel,
+  siteOf,
+} from './sites';
 import { passageIndex, standsIn, unprintedAt } from './passages';
 import type { ReaderNote, ReaderSegment, ReaderSiglum } from './types';
 
@@ -119,7 +127,7 @@ export interface Row {
 
 export interface Variant extends Where {
   key: string;
-  /** The passage the variant is in, by its first segment: with `siteIndex`, what it is found by. */
+  /** The passage the variant is in, by its first segment: with `siteIndex`, what it is found by. Over the order of whole segments, the first of them, with an index of its own (`orderSiteIndex`). */
   segmentId: string;
   siteIndex: number;
   /** The segment the variant stands in: the first its words lie in. */
@@ -774,13 +782,13 @@ export function orderVariantOf(index: number, context: VariantContext): Variant 
   return {
     key: orderKey(index),
     segmentId: first,
-    siteIndex: -1,
+    siteIndex: orderSiteIndex(index),
     stands: first,
     label: label(first),
     words: '',
     place: null,
     lines: { labels: labelsOf(order.segments, context) },
-    minor: false,
+    minor: order.minor === true,
     interpretative: false,
     there: thereChips.length
       ? {

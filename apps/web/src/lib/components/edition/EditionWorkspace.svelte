@@ -74,8 +74,18 @@
     standsIn,
     unprintedAt,
   } from '$lib/reader/passages';
-  import { parseSiteKey, siteKey as keyOfVariant, siteLabel } from '$lib/reader/sites';
-  import { countNeeding, outlineOf, type SegmentOutline } from '$lib/edition/outline';
+  import {
+    orderOfSiteIndex,
+    parseSiteKey,
+    siteKey as keyOfVariant,
+    siteLabel,
+  } from '$lib/reader/sites';
+  import {
+    countNeeding,
+    orderOutlines,
+    outlineOf,
+    type SegmentOutline,
+  } from '$lib/edition/outline';
   import {
     activeSiteFor,
     insertedIds,
@@ -89,6 +99,7 @@
     segmentsTouched,
     siteForTokens,
     witnessedAt,
+    placeOf,
     sitesInOrder,
     stepSite,
     tokenClassesFor,
@@ -282,7 +293,7 @@
         segments: Record<Id, SegmentViewClient>;
         orderVariants?: EditionViewClient['orderVariants'];
       };
-      if (data.orderVariants) orderVariants = data.orderVariants;
+      if (data.orderVariants) takeOrders(data.orderVariants);
       take(data.segments);
       // Edits made while the answer travelled are newer than it: those segments stay stale.
       if (session.state.pending === 0 && !session.state.saving) {
@@ -300,6 +311,16 @@
         void refreshStale();
       }
     }
+  }
+
+  /** Take in where the witnesses order the segments otherwise; the variant one is at stays the active one, or none is where it is gone. */
+  function takeOrders(next: EditionViewClient['orderVariants']) {
+    const at = active && orderOfSiteIndex(active.siteIndex) !== null ? active : null;
+    const was = at && placeOf(orders, at)?.key;
+    orderVariants = next;
+    if (!at) return;
+    const now = orders.find((outline) => outline.sites[0]!.key === was);
+    active = now ? { segmentId: now.segmentId, siteIndex: now.sites[0]!.index } : null;
   }
 
   /**
@@ -375,7 +396,7 @@
         segments: Record<Id, SegmentViewClient>;
         orderVariants?: EditionViewClient['orderVariants'];
       };
-      if (data.orderVariants) orderVariants = data.orderVariants;
+      if (data.orderVariants) takeOrders(data.orderVariants);
       // A passage given meanwhile, or one of whose segments was edited meanwhile, is newer than this.
       const fresh: Record<Id, SegmentViewClient> = {};
       for (const [id, segment] of Object.entries(data.segments)) {
@@ -523,8 +544,10 @@
     orders: orderVariants,
     passages: views,
   });
+  /** The variants of the order of segments as places to step to, to count and to review, of the whole text at once. */
+  const orders = $derived(orderOutlines(orderVariants));
   const tokenClasses = $derived(
-    tokenClassesFor(Object.values(outlines), { active, colourBySource, stream }),
+    tokenClassesFor(Object.values(outlines), { active, colourBySource, stream, orders }),
   );
   /** The edition's kind of a paragraph that is not marked: verse or prose. */
   const lineation = $derived(view.edition.conventions.lineation ?? 'verse');
@@ -541,8 +564,8 @@
   const reviewedMap = $derived(
     new Map(Object.entries(reviewed).map(([id, keys]) => [id, new Set(keys)] as const)),
   );
-  const allSites = $derived(sitesInOrder(sequence, outlines).length);
-  const unreviewed = $derived(countNeeding(outlines, reviewedMap));
+  const allSites = $derived(sitesInOrder(sequence, outlines, { orders }).length);
+  const unreviewed = $derived(countNeeding(outlines, reviewedMap, orders));
   const witnessIdx = $derived(witnessIndex(windowSegments));
   const witnessTextId = $derived(
     sigla.find((x) => x.siglum === witnessSiglum)?.transcriptionId ?? null,
@@ -582,13 +605,21 @@
     active = activeSiteFor([segment], selection.ids, selection.caret);
   }
 
-  /** Bring the text to the first of the lines a variant over their order concerns. */
-  function focusLines(segmentId: Id) {
-    caretSegment = segmentId;
-    const segment = viewOf(segmentId);
-    const part = segment?.segments.find((x) => x.segmentId === segmentId);
-    const first = part ? segment?.baseUnits[part.from]?.tokenIds[0] : undefined;
-    if (first) api?.scrollToToken(first);
+  /**
+   * Open a variant of the order of segments: the text is brought to the first
+   * of its lines, which are lit. Words selected elsewhere are let go, the
+   * caret staying where it is.
+   */
+  function focusOrder(at: ActiveSite) {
+    if (!placeOf(orders, at)) return;
+    api?.clearSelection();
+    selectionTick++;
+    active = { ...at };
+    caretSegment = at.segmentId;
+    const first = stream.items.find(
+      (item) => item.kind !== 'break' && item.segment?.segmentId === at.segmentId,
+    );
+    if (first) api?.scrollToToken(first.id);
   }
 
   /** Show a witness beside the text: the chosen one in the witness pane. */
@@ -647,8 +678,13 @@
       reviewed,
       unreviewedOnly,
       caretSegment,
+      orders,
     );
     if (!ref) return;
+    if (orderOfSiteIndex(ref.site.index) !== null) {
+      focusOrder({ segmentId: ref.segmentId, siteIndex: ref.site.index });
+      return;
+    }
     // The place may be in a segment not yet given: the window moves there, and the place is found once it comes.
     caretSegment = ref.site.unprinted?.segmentId ?? ref.site.segments[0] ?? ref.segmentId;
     active = { segmentId: ref.segmentId, siteIndex: ref.site.index };
@@ -849,6 +885,39 @@
 
   // Reviewing
 
+  /** The site of the comparison an active site is; undefined for a variant of the order of segments. */
+  function siteAt(at: ActiveSite): Site | undefined {
+    return views[at.segmentId]?.collation.sites.find((x) => x.index === at.siteIndex);
+  }
+
+  /** Mark a variant reviewed, or to review again. */
+  async function review(at: ActiveSite, flag: boolean) {
+    const order = placeOf(orders, at);
+    const site = siteAt(at);
+    if (order) await setReviewedKey(at.segmentId, order.key, flag);
+    else if (site) await setReviewed(at.segmentId, site, flag);
+  }
+
+  /** Judge a variant minor, or not. */
+  async function judge(at: ActiveSite) {
+    const order = placeOf(orders, at);
+    const site = siteAt(at);
+    if (order) await setOrderMinor(at, order.key, !order.minor);
+    else if (site) await setMinor(at.segmentId, site);
+  }
+
+  async function setOrderMinor(at: ActiveSite, key: string, minor: boolean) {
+    const response = await fetch(`/api/editions/${editionId}/site-kinds`, {
+      method: 'POST',
+      headers: json,
+      body: JSON.stringify({ segmentId: at.segmentId, siteKey: key, minor }),
+    });
+    if (!response.ok) return;
+    orderVariants = orderVariants.map((order, k) =>
+      orders[k]!.sites[0]!.key === key ? { ...order, minor } : order,
+    );
+  }
+
   async function setReviewed(segmentId: Id, site: Site, flag: boolean) {
     const segment = views[segmentId];
     if (!segment) return;
@@ -940,7 +1009,7 @@
     if (segmentId && site) {
       segment = views[segmentId];
       target = site;
-    } else if (active) {
+    } else if (active && orderOfSiteIndex(active.siteIndex) === null) {
       // The selected words, which may be some of the active variant's; the variant where nothing is selected, or where it has no words.
       segment = views[active.segmentId];
       target = segment?.collation.sites.find((x) => x.index === active!.siteIndex) ?? null;
@@ -1426,13 +1495,9 @@
     else if (event.key === 'ArrowUp') step(-1, false);
     else if (event.code === 'KeyN') step(1, true);
     else if (canEdit && /^Digit[1-9]$/.test(event.code)) adoptNth(Number(event.code.slice(5)));
-    else if (canEdit && (event.code === 'KeyK' || event.code === 'KeyM') && active) {
-      const site = views[active.segmentId]?.collation.sites.find(
-        (x) => x.index === active!.siteIndex,
-      );
-      if (site && event.code === 'KeyK') void setReviewed(active.segmentId, site, true);
-      else if (site) void setMinor(active.segmentId, site);
-    } else if (canEdit && event.code === 'KeyC') openConjecture();
+    else if (canEdit && event.code === 'KeyK' && active) void review(active, true);
+    else if (canEdit && event.code === 'KeyM' && active) void judge(active);
+    else if (canEdit && event.code === 'KeyC') openConjecture();
     else if (canEdit && event.code === 'KeyI') openSpeaker();
     else handled = false;
     if (handled) {
@@ -1812,11 +1877,11 @@
         lang={view.languages[0]}
         busy={[...stale]}
         onadopt={(segmentId, site, choice) => void adopt(segmentId, site, choice)}
-        onkeep={(segmentId, site, flag) => void setReviewed(segmentId, site, flag)}
+        onkeep={(at, flag) => void review(at, flag)}
         onkind={(segmentId, site) => void setKind(segmentId, site)}
-        onminor={(segmentId, site) => void setMinor(segmentId, site)}
+        onminor={(at) => void judge(at)}
         onregister={(segmentId, site) => openConjecture(segmentId, site)}
-        onfocus={(id, site) => (site ? focusSite(id, site) : focusLines(id))}
+        onfocus={(at, site) => (site ? focusSite(at.segmentId, site) : focusOrder(at))}
         onwitness={showWitness}
         onnote={(segmentId) => {
           noteSegment = segmentId;

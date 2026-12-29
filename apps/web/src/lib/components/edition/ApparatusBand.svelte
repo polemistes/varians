@@ -4,11 +4,13 @@
    * screen, each variant as the reader's window lists it (the edition's
    * words, the witnesses that are there, a row for each reading), with what
    * an editor does to it: the reading of a row is the button that adopts it,
-   * and the variant has its kind, minor, a conjecture and keeping the text.
+   * and the variant has its kind, minor, a conjecture and keeping the text;
+   * the order of segments is only judged minor or kept, lines being moved in
+   * the text.
    * A siglum shows the witness beside the text. A variant stands in the
    * section of the segment its words begin in, whichever passage gave it.
    */
-  import type { Site } from '@varians/core';
+  import { orderVariantKey, type OrderVariant, type Site } from '@varians/core';
   import { Button } from '$lib/components/ui';
   import PlaceWords from '$lib/components/variant/PlaceWords.svelte';
   import VariantRows from '$lib/components/variant/VariantRows.svelte';
@@ -16,7 +18,7 @@
   import { keyOfSite, needsReview, type SegmentForAdoption } from '$lib/edition/adopt-client';
   import type { ActiveSite, SegmentViewClient } from '$lib/edition/types';
   import { passageIndex } from '$lib/reader/passages';
-  import { siteKey } from '$lib/reader/sites';
+  import { orderOfSiteIndex, siteKey } from '$lib/reader/sites';
   import {
     variantsOf,
     whereText,
@@ -48,14 +50,15 @@
     busy?: string[];
     /** The site's passage, by its first segment, and the site. */
     onadopt?: (passageId: string, site: Site, choice: Choice) => void;
-    onkeep?: (passageId: string, site: Site, reviewed: boolean) => void;
+    /** Of any variant, also one of the order of segments, by its passage (or first segment) and index. */
+    onkeep?: (at: ActiveSite, reviewed: boolean) => void;
     /** Call the site textual or interpretative, the other of what it is. */
     onkind?: (passageId: string, site: Site) => void;
     /** Judge the variant minor, or not. */
-    onminor?: (passageId: string, site: Site) => void;
+    onminor?: (at: ActiveSite) => void;
     onregister?: (passageId: string, site: Site) => void;
-    /** Bring the text to a variant: to its words (by its passage), or, for a variant over whole segments (no site), to the first of them (by its segment). */
-    onfocus?: (id: string, site: Site | null) => void;
+    /** Bring the text to a variant: to its words, or, for one of the order of segments (no site), to the lines it concerns. */
+    onfocus?: (at: ActiveSite, site: Site | null) => void;
     /** A siglum was activated: the siglum of the conspectus. */
     onwitness?: (siglum: string) => void;
     /** A note on a segment. */
@@ -116,13 +119,13 @@
     new Map(Object.entries(reviewed).map(([id, keys]) => [id, new Set(keys)] as const)),
   );
 
-  function isActive(passageId: string, site: Site): boolean {
-    return active?.segmentId === passageId && active.siteIndex === site.index;
+  function isActive(passageId: string, siteIndex: number): boolean {
+    return active?.segmentId === passageId && active.siteIndex === siteIndex;
   }
 
   /** The sites listed: those where a witness differs or something is attached, and the active one. */
   function shows(segment: SegmentViewClient, site: Site): boolean {
-    if (isActive(segment.segmentId, site)) return true;
+    if (isActive(segment.segmentId, site.index)) return true;
     if ((segment.attachments[site.index] ?? []).length) return true;
     return site.readings.some((r) => !r.base);
   }
@@ -148,9 +151,12 @@
     const reaching = new Map<string, string[]>();
     for (const group of groups)
       for (const place of group.places) {
-        if (place.siteIndex < 0) continue;
-        for (const id of byId[place.segmentId]?.siteSegments[place.siteIndex] ?? [])
-          if (id !== group.segmentId) reaching.set(id, [...(reaching.get(id) ?? []), place.label]);
+        const order = orderAt(place);
+        const lies = order?.segments ?? byId[place.segmentId]?.siteSegments[place.siteIndex] ?? [];
+        // The order of segments is named by them, any other variant by where its words lie.
+        const label = order ? whereText(place) : place.label;
+        for (const id of lies)
+          if (id !== group.segmentId) reaching.set(id, [...(reaching.get(id) ?? []), label]);
       }
     const out: {
       segmentId: string;
@@ -189,6 +195,12 @@
     return out;
   });
 
+  /** Where the witnesses order the segments otherwise, for a variant that says so. */
+  function orderAt(variant: Variant): OrderVariant | undefined {
+    const k = orderOfSiteIndex(variant.siteIndex);
+    return k === null ? undefined : context.orders?.[k];
+  }
+
   function siteOf(variant: Variant): Site | null {
     return (
       byId[variant.segmentId]?.collation.sites.find((site) => site.index === variant.siteIndex) ??
@@ -212,12 +224,22 @@
     );
   }
 
-  function isReviewed(segment: SegmentViewClient, site: Site): boolean {
-    return reviewedIn(segment).has(keyOfSite(forAdoption(segment), site));
-  }
-
-  function pending(segment: SegmentViewClient, site: Site): boolean {
-    return needsReview(forAdoption(segment), site, reviewedIn(segment));
+  /** Whether a variant is reviewed, and whether it still needs to be. */
+  function stateOf(place: Variant): { done: boolean; pending: boolean } {
+    const order = orderAt(place);
+    if (order) {
+      const key = orderVariantKey(order);
+      const done = order.segments.some((id) => reviewedSets.get(id)?.has(key));
+      return { done, pending: !done && !order.minor };
+    }
+    const segment = byId[place.segmentId];
+    const site = siteOf(place);
+    if (!segment || !site) return { done: false, pending: false };
+    const keys = reviewedIn(segment);
+    return {
+      done: keys.has(keyOfSite(forAdoption(segment), site)),
+      pending: needsReview(forAdoption(segment), site, keys),
+    };
   }
 
   /** A section is busy while an edit of its passage is saved and collated again. */
@@ -287,18 +309,14 @@
         </div>
         {#each places as place (place.key)}
           {@const site = siteOf(place)}
-          {@const passage = byId[place.segmentId]}
-          {@const activeHere = site !== null && isActive(place.segmentId, site)}
-          {@const done = site !== null && passage !== undefined && isReviewed(passage, site)}
+          {@const at = { segmentId: place.segmentId, siteIndex: place.siteIndex }}
+          {@const activeHere = isActive(place.segmentId, place.siteIndex)}
+          {@const { done, pending } = stateOf(place)}
           <div
             class={[
               'entry mt-0.5 rounded-md py-1 pr-2 pl-5 sm:pl-14 text-[0.8125rem] leading-normal transition-colors',
               activeHere && 'bg-accent-soft',
-              !activeHere &&
-                site &&
-                passage &&
-                pending(passage, site) &&
-                'border-l-2 border-warning',
+              !activeHere && pending && 'border-l-2 border-warning',
               place.minor && 'border-l-2 border-dashed border-line-strong bg-sunken',
             ]}
             data-site={site ? place.key : undefined}
@@ -309,7 +327,7 @@
               <button
                 type="button"
                 class="rounded text-left text-base text-ink hover:underline"
-                onclick={() => onfocus?.(site ? place.segmentId : place.stands, site)}
+                onclick={() => onfocus?.(at, site)}
               >
                 {#if whereText(place)}
                   <PlaceWords variant={place} {lang} kinds={!canEdit} />
@@ -321,42 +339,43 @@
                 <span class="text-xs text-ink-muted">{place.label}</span>
               {/if}
               <VariantThere variant={place} {onwitness} />
-              {#if canEdit && site}
+              {#if canEdit}
                 <span class="ml-auto flex items-center gap-1">
-                  <button
-                    type="button"
-                    class={[
-                      'rounded px-1.5 py-0.5 text-xs hover:bg-sunken',
-                      site.kindByEditor ? 'text-accent' : 'text-ink-muted',
-                      site.kind === 'interpretative' && 'italic',
-                    ]}
-                    title={s.kindTitle(site.kind, site.kindByEditor ?? false)}
-                    aria-label={s.kindTitle(site.kind, site.kindByEditor ?? false)}
-                    onclick={() => onkind?.(place.segmentId, site)}
-                  >
-                    {site.kind === 'interpretative'
-                      ? s.interpretative
-                      : s.textual}{site.kindByEditor ? '*' : ''}
-                  </button>
+                  <!-- The order of segments has no kind, and no words to conjecture on. -->
+                  {#if site}<button
+                      type="button"
+                      class={[
+                        'rounded px-1.5 py-0.5 text-xs hover:bg-sunken',
+                        site.kindByEditor ? 'text-accent' : 'text-ink-muted',
+                        site.kind === 'interpretative' && 'italic',
+                      ]}
+                      title={s.kindTitle(site.kind, site.kindByEditor ?? false)}
+                      aria-label={s.kindTitle(site.kind, site.kindByEditor ?? false)}
+                      onclick={() => onkind?.(place.segmentId, site)}
+                    >
+                      {site.kind === 'interpretative'
+                        ? s.interpretative
+                        : s.textual}{site.kindByEditor ? '*' : ''}
+                    </button>{/if}
                   <Button
                     size="sm"
                     class="h-6! px-2! text-xs!"
-                    variant={site.minor ? 'secondary' : 'ghost'}
+                    variant={place.minor ? 'secondary' : 'ghost'}
                     title={s.minorTitle}
-                    aria-pressed={site.minor === true}
-                    onclick={() => onminor?.(place.segmentId, site)}>{s.minor}</Button
+                    aria-pressed={place.minor}
+                    onclick={() => onminor?.(at)}>{s.minor}</Button
                   >
-                  <Button
-                    size="sm"
-                    class="h-6! px-2! text-xs!"
-                    variant="ghost"
-                    onclick={() => onregister?.(place.segmentId, site)}>{s.register}</Button
-                  >
+                  {#if site}<Button
+                      size="sm"
+                      class="h-6! px-2! text-xs!"
+                      variant="ghost"
+                      onclick={() => onregister?.(place.segmentId, site)}>{s.register}</Button
+                    >{/if}
                   <Button
                     size="sm"
                     class="h-6! px-2! text-xs!"
                     variant={done ? 'ghost' : 'secondary'}
-                    onclick={() => onkeep?.(place.segmentId, site, !done)}
+                    onclick={() => onkeep?.(at, !done)}
                     title={done ? s.unreview : s.keep}
                   >
                     {done ? s.kept : s.keep}

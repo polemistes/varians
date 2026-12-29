@@ -10,7 +10,8 @@
  * Speakers are put in with one small field, which knows the persons already
  * used; it changes and removes them too, here or everywhere. The variant one
  * steps to stands at the top of the band, and has a key for each of its
- * buttons.
+ * buttons. The order of verses is counted, stepped to and reviewed as any
+ * other variant is.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
@@ -38,6 +39,7 @@ import {
 import { eq, inArray } from 'drizzle-orm';
 import { s } from '../src/lib/strings/en';
 import { editor as ed } from '../src/lib/strings/editor';
+import { reader as rd } from '../src/lib/strings/reader';
 import { replaceContent } from '../src/lib/server/documents/service.ts';
 import { DEFAULT_CONVENTIONS } from '../src/lib/server/seed/sample.ts';
 import { resolveLabels, schemeOfWork } from '../src/lib/server/segments.ts';
@@ -409,10 +411,10 @@ test('the variant one steps to stands at the top of the band, and Alt+M marks it
   const edition = await makeEdition('minor');
   await openEditor(page, edition);
   const count = page.getByText(/variants to review|Every variant reviewed/u);
-  await expect(count).toHaveText(ed.workspace.toReview(5, 5));
+  await expect(count).toHaveText(ed.workspace.toReview(6, 6));
   const minor = active(page).getByRole('button', { name: ed.minor, exact: true });
 
-  for (const label of ['42', '44', '48']) {
+  for (const label of ['42', '44', '46', '48']) {
     await page.keyboard.press('Alt+n');
     await atTheTop(page, label);
   }
@@ -420,7 +422,7 @@ test('the variant one steps to stands at the top of the band, and Alt+M marks it
   // The mark is set and taken back by the key, as by the button.
   await page.keyboard.press('Alt+m');
   await expect(minor).toHaveAttribute('aria-pressed', 'true');
-  await expect(count).toHaveText(ed.workspace.toReview(4, 4));
+  await expect(count).toHaveText(ed.workspace.toReview(5, 5));
   await page.keyboard.press('Alt+m');
   await expect(minor).toHaveAttribute('aria-pressed', 'false');
   await page.keyboard.press('Alt+m');
@@ -436,5 +438,83 @@ test('the variant one steps to stands at the top of the band, and Alt+M marks it
   await shoot(page, 'band-at-the-top-1024');
   // The variants passed over come round again; the minor one does not.
   await page.keyboard.press('Alt+ArrowUp');
-  await atTheTop(page, '44');
+  await atTheTop(page, '46');
+});
+
+test('the order of verses is reviewed like any other variant', async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const edition = await makeEdition('order');
+  await openEditor(page, edition);
+  const count = page.getByText(/variants to review|Every variant reviewed/u);
+  await expect(count).toHaveText(ed.workspace.toReview(6, 6));
+  const keep = (name: string) => active(page).getByRole('button', { name, exact: true });
+  /** The lines that are lit in the text. */
+  const lit = () =>
+    page
+      .locator('.cm-content .cm-line')
+      .evaluateAll((lines) =>
+        lines.flatMap((line, k) => (line.querySelector('.vs-active') ? [k + 40] : [])),
+      );
+
+  await word(page, 'τὰ').click();
+  await page.keyboard.press('Alt+n');
+  await atTheTop(page, '46');
+  await expect(active(page)).toContainText('46–48');
+  await expect(active(page)).toContainText('48 46 47');
+  expect(await lit()).toEqual([46, 47, 48]);
+  // It has neither a kind nor a conjecture; the other verses it concerns name it.
+  await expect(active(page).getByRole('button', { name: ed.register })).toHaveCount(0);
+  await expect(active(page).getByRole('button', { name: /^(Textual|Interpretative)/ })).toHaveCount(
+    0,
+  );
+  for (const label of ['47', '48']) {
+    const section = band(page).locator('section', {
+      has: page.getByRole('heading', { name: label, exact: true }),
+    });
+    await expect(section).toContainText(ed.variantAt('46–48'));
+    await expect(section).not.toContainText(ed.noSites);
+  }
+  await shoot(page, 'order-active');
+
+  // Kept, it is not come to again; and it is kept still when the page is opened anew.
+  await page.keyboard.press('Alt+k');
+  await expect(keep(ed.kept)).toBeVisible();
+  await expect(count).toHaveText(ed.workspace.toReview(5, 6));
+  await page.keyboard.press('Alt+n');
+  await atTheTop(page, '48');
+  await page.keyboard.press('Alt+ArrowUp');
+  await atTheTop(page, '46');
+  await page.reload();
+  await expect(count).toHaveText(ed.workspace.toReview(5, 6));
+
+  // Its lines moved into the other order, it lapses; moved back, the review holds again.
+  await word(page, 'ἀνδρῶν').click();
+  await page.keyboard.press('Alt+Shift+ArrowUp');
+  await expect(page.locator('.cm-segment-label')).toHaveText(
+    [...LABELS].map((l) => ({ 47: '48', 48: '47' })[l] ?? l),
+  );
+  await saved(page);
+  await expect(count).toHaveText(ed.workspace.toReview(6, 6));
+  await page.keyboard.press('Alt+Shift+ArrowDown');
+  await saved(page);
+  await expect(count).toHaveText(ed.workspace.toReview(5, 6));
+
+  // Minor, it is shown to a reader who asks for minor variants, and to no other.
+  const order = band(page).locator('[data-order]');
+  await order.getByRole('button', { name: ed.minor, exact: true }).click();
+  await expect(count).toHaveText(ed.workspace.toReview(5, 5));
+  await page.goto(`/editions/${edition.slug}?draft=1`);
+  await page.waitForLoadState('networkidle');
+  await page.getByRole('button', { name: rd.toolbar.variants, exact: true }).click();
+  const variants = page.getByRole('region', { name: rd.panels.variants, exact: true });
+  await expect(variants).toContainText('δόρυ');
+  await expect(variants).not.toContainText('46–48');
+  await page.getByRole('button', { name: rd.toolbar.settings }).click();
+  await page
+    .getByRole('group', { name: rd.settings.minor })
+    .getByText(rd.settings.minorShown, { exact: true })
+    .click();
+  await page.keyboard.press('Escape');
+  await expect(variants).toContainText('46–48');
 });

@@ -11,6 +11,7 @@ import {
   compareOrder,
   PROPOSER_NOT_NAMED,
   layoutLines,
+  orderVariantKey,
   orderVariants,
   runOn,
   languagesOf,
@@ -323,7 +324,8 @@ export function orderStatements(context: EditionContext): OrderStatement[] {
  * (a block a witness has elsewhere, and what it follows there), and as the
  * variants the screens report, over stretches of the edition's segments.
  * Comparing the orders is remembered for each pair of orders; the variants
- * are made from what it gave, once for each context.
+ * are made from what it gave, once for each context, with the editor's word
+ * on whether each is minor.
  */
 export function orderOf(context: EditionContext): {
   statements: OrderStatement[];
@@ -366,7 +368,13 @@ export function orderOf(context: EditionContext): {
       statements.push({ siglum: siglum.siglum, moved: statement.moved, after: statement.after });
     }
   }
-  const variants = statements.length === 0 ? [] : orderVariants(editionOrder, compared);
+  const variants = (statements.length === 0 ? [] : orderVariants(editionOrder, compared)).map(
+    (variant) =>
+      // The editor's word is kept under the first segment of the stretch.
+      context.siteKinds.get(variant.segments[0]!)?.get(orderVariantKey(variant))?.minor
+        ? { ...variant, minor: true }
+        : variant,
+  );
   const result = { statements, variants };
   ordersOf.set(context, { content: context.edition.content, result });
   return result;

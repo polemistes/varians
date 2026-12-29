@@ -16,6 +16,7 @@ import {
   conjectures,
   createDatabase,
   editionSigla,
+  editionSiteKinds,
   editionSiteReviews,
   editions,
   notes,
@@ -597,6 +598,14 @@ describe('merging works', () => {
     await db
       .insert(editionSiteReviews)
       .values({ editionId: ed, segmentId: oldShared, siteKey: 'k', reviewedBy: bob.id });
+    // The order of two verses looked at, and judged minor: its key names the segments.
+    const orderKeyed = {
+      editionId: ed,
+      segmentId: oldShared,
+      siteKey: `order:${oldShared},${oldOwn}`,
+    };
+    await db.insert(editionSiteReviews).values({ ...orderKeyed, reviewedBy: bob.id });
+    await db.insert(editionSiteKinds).values({ ...orderKeyed, minor: true, setBy: bob.id });
     const itemId = newId();
     created.items.push(itemId);
     await db.insert(bibliographyItems).values({
@@ -664,10 +673,21 @@ describe('merging works', () => {
     expect(
       (await db.select().from(citations).where(eq(citations.id, citation!.id)))[0]!.segmentId,
     ).toBe(shared);
-    expect(
-      (await db.select().from(editionSiteReviews).where(eq(editionSiteReviews.editionId, ed)))[0]!
-        .segmentId,
-    ).toBe(shared);
+    const reviews = await db
+      .select()
+      .from(editionSiteReviews)
+      .where(eq(editionSiteReviews.editionId, ed));
+    expect(reviews.map((r) => [r.segmentId, r.siteKey]).sort()).toEqual([
+      [shared, 'k'],
+      [shared, `order:${shared},${oldOwn}`],
+    ]);
+    const kinds = await db
+      .select()
+      .from(editionSiteKinds)
+      .where(eq(editionSiteKinds.editionId, ed));
+    expect(kinds.map((k) => [k.segmentId, k.siteKey, k.minor])).toEqual([
+      [shared, `order:${shared},${oldOwn}`, true],
+    ]);
 
     // The edition moved, its text naming the survivor's segment, its history too, with no new changeset.
     const [edRow] = await db.select().from(editions).where(eq(editions.id, ed));

@@ -154,6 +154,10 @@
   /** The variants the reader is shown: those that mark words, open in the popover and fill the list of variants. */
   const shown = $derived(shownSites(segments, settings.showInterpretative));
 
+  /** Where witnesses have whole segments in another order, the minor ones left out as other minor variants are. */
+  const orders = $derived(
+    settings.showMinor ? data.orderVariants : data.orderVariants.filter((order) => !order.minor),
+  );
   const marking = $derived(markSites(sitesOfToken, shown, segments, prose));
   /** The edition's words as it prints them, for the first row of a variant window. */
   const editionText = $derived(
@@ -169,7 +173,7 @@
     edition: editionText,
     labelOf: data.labelOf,
     order: segmentOrder,
-    orders: data.orderVariants,
+    orders,
     passages: segments,
   });
   /** The marks in the margin of the lines of verse: for variants over whole segments. */
@@ -179,18 +183,18 @@
       lineation: data.lines.map((line) => line.lineation),
       segments,
       shown,
-      orders: data.orderVariants,
+      orders,
       context: variantContext,
     }),
   );
   /** The labels in prose that mark the order of segments, in the margin and in the text. */
-  const labelMark = $derived(labelMarks(data.lines, data.orderVariants));
+  const labelMark = $derived(labelMarks(data.lines, orders));
   /** Whether two marks meet in the margin: the text then makes room for a second lane. */
   const marginLanes = $derived(
     [...margin.values()].some((parts) => parts.some((part) => part.lane > 0)),
   );
-  /** The keys of the variants over the order of whole segments, which the reader always has. */
-  const orderKeys = $derived(new Set(data.orderVariants.map((_, k) => orderKey(k))));
+  /** The keys of the variants over the order of whole segments, of which the reader leaves out only the minor. */
+  const orderKeys = $derived(new Set(orders.map((_, k) => orderKey(k))));
 
   const labels = $derived(lineLabels(data.lines, data.labelOf, settings.labels));
   /** Segments that begin within a line are labelled where they begin: in prose, or when every line is labelled. */

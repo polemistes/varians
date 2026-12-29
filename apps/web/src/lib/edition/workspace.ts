@@ -253,6 +253,8 @@ export interface ClassOptions {
   /** Tint the words the edition took from a conjecture or typed itself. */
   colourBySource?: boolean;
   stream?: Stream;
+  /** The variants of the order of segments: the lines of the active one are lit, whole. */
+  orders?: readonly SegmentOutline[];
 }
 
 /** Classes for the edition's words: variant sites dotted unless they are minor, the active site lit, sources tinted on request. */
@@ -276,6 +278,15 @@ export function tokenClassesFor(
     }
   }
   for (const outline of all) for (const id of outline.drift) add(id, 'vs-drift');
+  const { active } = options;
+  const order = active && options.orders ? placeOf(options.orders, active) : undefined;
+  if (order && options.stream) {
+    const concerned = new Set<Id | null>(order.segments);
+    const segmentOf = segmentsOfItems(options.stream);
+    for (const item of options.stream.items)
+      if (item.kind === 'token' && concerned.has(segmentOf.get(item.id) ?? null))
+        add(item.id, 'vs-active');
+  }
   if (options.colourBySource && options.stream) {
     for (const item of options.stream.items) {
       if (item.kind !== 'token' || !item.source) continue;
@@ -306,10 +317,25 @@ export function activeSiteFor(
   return null;
 }
 
+/** The place an active site is, among some outlines. */
+export function placeOf(
+  outlines: Iterable<SegmentOutline>,
+  active: ActiveSite,
+): SiteOutline | undefined {
+  for (const outline of outlines) {
+    if (outline.segmentId !== active.segmentId) continue;
+    const site = outline.sites.find((x) => x.index === active.siteIndex);
+    if (site) return site;
+  }
+  return undefined;
+}
+
 export interface SiteRef {
-  /** The passage's first segment. */
+  /** The passage's first segment; of a variant of the order of segments, the first it concerns. */
   segmentId: Id;
   site: SiteOutline;
+  /** The outline the place is in, whose segments its review may be kept under. */
+  outline: SegmentOutline;
 }
 
 /**
@@ -334,12 +360,14 @@ function standing(site: SiteOutline, position: ReadonlyMap<Id, number>): number 
  * Every place that shows, in the order of the text: by the passages, in the
  * order of their segments, and within a passage by where the words stand.
  * A passage none of whose segments is in the text any more is left out, and
- * so are the minor variants, unless `minor` asks for them.
+ * so are the minor variants, unless `minor` asks for them. The variants of the
+ * order of segments, where they are given (`orders`), each follow the others
+ * of the first segment they concern.
  */
 export function sitesInOrder(
   order: Id[],
   outlines: Record<Id, SegmentOutline>,
-  { minor = false }: { minor?: boolean } = {},
+  { minor = false, orders = [] }: { minor?: boolean; orders?: readonly SegmentOutline[] } = {},
 ): SiteRef[] {
   const position = new Map(order.map((id, i) => [id, i] as const));
   const ranked: { ref: SiteRef; at: number; k: number }[] = [];
@@ -349,11 +377,19 @@ export function sitesInOrder(
     const base = position.get(first.segmentId)!;
     outline.sites.forEach((site, k) => {
       if (minor || !site.minor)
-        ranked.push({ ref: { segmentId: outline.segmentId, site }, at: base, k });
+        ranked.push({ ref: { segmentId: outline.segmentId, site, outline }, at: base, k });
     });
   }
   ranked.sort((a, b) => a.at - b.at || a.k - b.k);
-  return ranked.map((r) => r.ref);
+  const refs = ranked.map((r) => r.ref);
+  for (const outline of orders) {
+    const [site] = outline.sites;
+    const home = position.get(outline.segmentId);
+    if (!site || home === undefined || (site.minor && !minor)) continue;
+    const next = refs.findIndex((ref) => (standing(ref.site, position) ?? -1) > home);
+    refs.splice(next < 0 ? refs.length : next, 0, { segmentId: outline.segmentId, site, outline });
+  }
+  return refs;
 }
 
 /**
@@ -427,8 +463,10 @@ export function stepSite(
   unreviewedOnly = false,
   /** The segment the caret is in: where the step starts when no place is open. */
   from?: Id | null,
+  /** The variants of the order of segments. */
+  orders: readonly SegmentOutline[] = [],
 ): SiteRef | null {
-  const all = sitesInOrder(order, outlines, { minor: true });
+  const all = sitesInOrder(order, outlines, { minor: true, orders });
   if (all.length === 0) return null;
   let at = active
     ? all.findIndex((r) => r.segmentId === active.segmentId && r.site.index === active.siteIndex)
@@ -445,10 +483,7 @@ export function stepSite(
     }
   }
   const sets = new Map(Object.entries(reviewed).map(([id, keys]) => [id, new Set(keys)] as const));
-  const isDone = (ref: SiteRef) => {
-    const outline = outlines[ref.segmentId];
-    return outline ? isReviewedIn(outline, ref.site.key, sets) : false;
-  };
+  const isDone = (ref: SiteRef) => isReviewedIn(ref.outline, ref.site.key, sets);
   for (let step = 1; step <= all.length; step++) {
     const index =
       at < 0

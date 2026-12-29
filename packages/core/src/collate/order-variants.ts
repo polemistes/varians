@@ -49,7 +49,10 @@ export interface BlockReading extends OrderReadingBase {
   after: string | null;
 }
 
-export type OrderVariant =
+export type OrderVariant = {
+  /** The editor judges the variant minor. */
+  minor?: boolean;
+} & (
   | {
       far: false;
       /** The edition's segments concerned, in the edition's order. */
@@ -61,7 +64,8 @@ export type OrderVariant =
       /** The block, in the edition's order. */
       segments: string[];
       readings: BlockReading[];
-    };
+    }
+);
 
 /** The longest stretch given as a whole: a block whose stretch is longer is given by the segment it follows. */
 export const FAR_STRETCH = 8;
@@ -196,4 +200,36 @@ export function orderVariants(
   }
 
   return out.sort((a, b) => a.at - b.at).map((o) => o.variant);
+}
+
+/** The most segments a key names one by one; a longer run is named by its first, its last and its number. */
+const KEY_SEGMENTS = 60;
+
+/**
+ * The key the editor's word on a variant of the order is kept under (reviewed,
+ * minor): `order:` and the segments of the stretch in the edition's order, so
+ * that it holds for as long as the edition prints them so and lapses when one
+ * of them is moved there. A block far from its place is named by the segment
+ * it follows in the edition (`^` where it opens the text), its first and its
+ * last segment and their number.
+ */
+export function orderVariantKey(variant: OrderVariant): string {
+  const { segments } = variant;
+  const run = `${segments[0]}..${segments[segments.length - 1]}*${segments.length}`;
+  if (variant.far) return `order:${variant.readings[0]?.after ?? '^'}>${run}`;
+  return `order:${segments.length > KEY_SEGMENTS ? run : segments.join(',')}`;
+}
+
+/** Whether a key is that of a variant of the order. */
+export function isOrderVariantKey(key: string): boolean {
+  return key.startsWith('order:');
+}
+
+/** The same key where some of the segments it names go by other ids, as when two works are merged. */
+export function renameInOrderKey(key: string, renamed: ReadonlyMap<string, string>): string {
+  if (!isOrderVariantKey(key)) return key;
+  // The number at the end is no segment.
+  const [, names, count] = /^order:(.*?)(\*\d+)?$/su.exec(key)!;
+  const named = names!.replace(/[^,>.^]+/gu, (id) => renamed.get(id) ?? id);
+  return `order:${named}${count ?? ''}`;
 }

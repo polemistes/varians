@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { compareOrder, fromText, sequentialIds, type Stream, type Token } from '@varians/core';
-import { orderStatements } from './reader.ts';
+import { orderOf, orderStatements } from './reader.ts';
 import type { EditionContext } from './collation.ts';
 
 function lined(labels: string[], prefix: string): Stream {
@@ -51,6 +51,15 @@ describe('orderStatements', () => {
       witnessHands: new Map(),
     } satisfies EditionContext;
     expect(orderStatements(context)).toEqual([{ siglum: 'B', moved: ['1000'], after: '976' }]);
+    // As a variant it is minor where the editor said so of these segments in this order, and nowhere else.
+    const minorAt = (segmentId: string, siteKey: string) =>
+      orderOf({
+        ...context,
+        siteKinds: new Map([[segmentId, new Map([[siteKey, { minor: true, setAt: new Date() }]])]]),
+      }).variants.map((variant) => [variant.segments, variant.minor === true]);
+    const stretch = ['977', '978', '1000'];
+    expect(minorAt('977', 'order:977,978,1000')).toEqual([[stretch, true]]);
+    expect(minorAt('977', 'order:977,1000,978')).toEqual([[stretch, false]]);
   });
 
   it('says what comparing the orders says, for witnesses that keep the order, drop segments, move them and have others', () => {

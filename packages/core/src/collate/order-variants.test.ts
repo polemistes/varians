@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { orderVariants, type OrderWitness } from './order-variants.ts';
+import {
+  isOrderVariantKey,
+  orderVariantKey,
+  orderVariants,
+  renameInOrderKey,
+  type OrderWitness,
+} from './order-variants.ts';
 import { compareOrder } from './order.ts';
 
 const lines = (from: number, to: number) =>
@@ -107,5 +113,46 @@ describe('orderVariants', () => {
     expect(show(orderVariants(edition, [witness('A', order)], { far: 3 }))).toEqual([
       'far [5] *5 after 4:  | 5 after 1: A',
     ]);
+  });
+});
+
+describe('the key of a variant of the order', () => {
+  const edition = lines(1, 30);
+  const keyOf = (text: string[], order: string[]) =>
+    orderVariants(text, [witness('A', order)]).map(orderVariantKey);
+
+  it('names the segments of the stretch as the edition has them, and lapses when one of them is moved', () => {
+    const R = ['1', '2', '4', '3', '5'];
+    expect(keyOf(lines(1, 5), R)).toEqual(['order:3,4']);
+    // What changes elsewhere leaves it as it is; another order of the stretch does not.
+    expect(keyOf(lines(1, 9), [...R, '6', '7', '8', '9'])).toEqual(['order:3,4']);
+    expect(keyOf(['1', '2', '4', '3', '5'], lines(1, 5))).toEqual(['order:4,3']);
+  });
+
+  it('names a block far from its place by what it follows, its ends and its length', () => {
+    const moved = [...lines(1, 3), ...lines(6, 25), '4', '5', ...lines(26, 30)];
+    expect(keyOf(edition, moved)).toEqual(['order:3>4..5*2']);
+    const opens = [...lines(3, 25), '1', '2', ...lines(26, 30)];
+    expect(keyOf(edition, opens)).toEqual(['order:^>1..2*2']);
+  });
+
+  it('stays short over a long stretch', () => {
+    const long = lines(1, 100);
+    const key = orderVariantKey({ far: false, segments: long, readings: [] });
+    expect(key).toBe('order:1..100*100');
+  });
+
+  it('is renamed with the segments it names, and nothing else is', () => {
+    const renamed = new Map([
+      ['3', 'x'],
+      ['4', 'y'],
+      ['2', 'never'],
+    ]);
+    expect(renameInOrderKey('order:3,4,5', renamed)).toBe('order:x,y,5');
+    // The number at the end is no segment, even where a segment has that number for its id.
+    expect(renameInOrderKey('order:3>4..5*2', renamed)).toBe('order:x>y..5*2');
+    expect(renameInOrderKey('order:^>3..4*2', renamed)).toBe('order:^>x..y*2');
+    expect(renameInOrderKey('3,4', renamed)).toBe('3,4');
+    expect([isOrderVariantKey('order:3,4'), isOrderVariantKey('wanting:3')]).toEqual([true, false]);
   });
 });

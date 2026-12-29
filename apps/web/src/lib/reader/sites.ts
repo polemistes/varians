@@ -194,6 +194,20 @@ export function orderKey(index: number): string {
   return `order:${index}`;
 }
 
+/**
+ * The index such a variant goes by where a place is named by its segment and
+ * index (`siteIndex`): below 0, since no collation has it. The segment is the
+ * first of those it concerns.
+ */
+export function orderSiteIndex(index: number): number {
+  return -1 - index;
+}
+
+/** The place among the edition's order variants of one named so; null for a site of a collation. */
+export function orderOfSiteIndex(siteIndex: number): number | null {
+  return siteIndex < 0 ? -1 - siteIndex : null;
+}
+
 export function parseOrderKey(key: string): number | null {
   const found = /^order:(\d+)$/.exec(key);
   return found ? Number(found[1]) : null;
