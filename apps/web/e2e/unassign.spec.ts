@@ -328,6 +328,8 @@ test('names of speakers are unassigned, left out of the numbering, and make no v
   // Copied it is a new word, and of the text until it is unassigned.
   await word('κα').dblclick();
   await page.keyboard.press('Control+c');
+  // The row over the selection stands over the line above it until it is sent away.
+  await page.keyboard.press('Escape');
   await line(1).click();
   await page.keyboard.press('Home');
   await page.keyboard.press('Control+v');
