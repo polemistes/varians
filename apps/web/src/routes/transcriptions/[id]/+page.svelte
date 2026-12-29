@@ -7,8 +7,9 @@
    * Edits are saved by the workbench's session as they are made.
    */
   import { onMount, tick as nextTick, untrack } from 'svelte';
-  import { beforeNavigate, replaceState } from '$app/navigation';
+  import { beforeNavigate } from '$app/navigation';
   import { startPlace, type Id, type Token } from '@varians/core';
+  import { dropParams } from '$lib/address';
   import TextEditor from '$lib/components/editor/TextEditor.svelte';
   import ObjectWindow from '$lib/components/editor/ObjectWindow.svelte';
   import { Splitter } from '$lib/components/ui';
@@ -102,15 +103,13 @@
 
   // A list's Settings… and Make a Copy… lead here with the window to open (?settings=1, ?copy=1).
   onMount(() => {
-    const url = new URL(location.href);
-    const settings = url.searchParams.get('settings') === '1';
-    const copy = url.searchParams.get('copy') === '1';
+    const asked = new URL(location.href).searchParams;
+    const settings = asked.get('settings') === '1';
+    const copy = asked.get('copy') === '1';
     if (!settings && !copy) return;
     if (settings && wb.canEdit) settingsOpen = true;
     else if (copy && data.user) copyOpen = true;
-    url.searchParams.delete('settings');
-    url.searchParams.delete('copy');
-    replaceState(url, {});
+    dropParams('settings', 'copy');
   });
 
   $effect(() => {

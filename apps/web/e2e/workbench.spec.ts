@@ -25,6 +25,7 @@ import sharp from 'sharp';
 import { imageKey } from '../src/lib/workbench/keys';
 import type { KeptPlace } from '../src/lib/facsimile/place';
 import { s } from '../src/lib/strings/en';
+import { registry as r } from '../src/lib/strings/registry';
 import { workbench as w } from '../src/lib/strings/workbench';
 
 const DATABASE_URL = 'postgres://varians@127.0.0.1:54329/varians_test';
@@ -391,4 +392,19 @@ test.describe('deleting and pasting', () => {
     await saved(page);
     expect(await stored(id)).toEqual({ written: 'παντας λυ, αλλ', read: 'πάντας Λυ, αλλ' });
   });
+});
+
+test('an address that asks for a window opens it', async ({ page }) => {
+  const id = await transcript('Fenestra', paged({ '1r': 'χαῖρε' }));
+  const failures: string[] = [];
+  page.on('pageerror', (error) => failures.push(error.message));
+  for (const [asked, title] of [
+    ['settings', w.settings.title],
+    ['copy', r.copy.transcriptionTitle],
+  ] as const) {
+    await page.goto(`/transcriptions/${id}?${asked}=1`);
+    await expect(page.getByRole('dialog', { name: title })).toBeVisible();
+    await expect(page).toHaveURL(`/transcriptions/${id}`);
+  }
+  expect(failures).toEqual([]);
 });
