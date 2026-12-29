@@ -10,9 +10,9 @@
 import { siteKey, siteTokenIds, type Id } from '@varians/core';
 import { standsIn, unprintedAt, type PassageLike } from '$lib/reader/passages';
 import { needsReview, type SegmentForAdoption } from './adopt-client.ts';
-import { siteShows } from './workspace.ts';
+import { siteDeparts } from './workspace.ts';
 
-/** A place of variation that shows in the text. */
+/** A place of variation: one that shows in the text, or one the editor judges minor, which does not. */
 export interface SiteOutline {
   index: number;
   baseFrom: number;
@@ -27,6 +27,8 @@ export interface SiteOutline {
   unprinted?: { segmentId: Id; after: Id };
   /** Needs the editor's attention, as far as its readings and attachments say: review marks are not considered. */
   needs: boolean;
+  /** The editor judges it minor: its words are not marked, it is not counted, and steps pass over it. */
+  minor?: true;
 }
 
 export interface SegmentOutline {
@@ -34,7 +36,7 @@ export interface SegmentOutline {
   segmentId: Id;
   /** The segments of the passage, in order. */
   segments: { segmentId: Id; printed: boolean }[];
-  /** The places that show, in the order their words stand in the passage. */
+  /** The places, in the order their words stand in the passage, the minor ones among them. */
   sites: SiteOutline[];
   /** The edition's words taken from a witness that now reads otherwise there. */
   drift: Id[];
@@ -50,7 +52,7 @@ export type SegmentForOutline = SegmentForAdoption &
 export function outlineOf(segment: SegmentForOutline): SegmentOutline {
   const none = new Set<string>();
   const sites = segment.collation.sites
-    .filter((site) => siteShows(segment, site))
+    .filter((site) => siteDeparts(segment, site))
     .sort((a, b) => a.baseFrom - b.baseFrom || a.baseTo - b.baseTo)
     .map((site): SiteOutline => {
       const unprinted = unprintedAt(segment, site.index);
@@ -63,6 +65,7 @@ export function outlineOf(segment: SegmentForOutline): SegmentOutline {
         segments: [...(segment.siteSegments[site.index] ?? [standsIn(segment, site.index)])],
         ...(unprinted ? { unprinted } : {}),
         needs: needsReview(segment, site, none),
+        ...(site.minor ? { minor: true as const } : {}),
       };
     });
   return {

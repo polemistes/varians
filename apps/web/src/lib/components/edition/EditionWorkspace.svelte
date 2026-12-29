@@ -1426,11 +1426,12 @@
     else if (event.key === 'ArrowUp') step(-1, false);
     else if (event.code === 'KeyN') step(1, true);
     else if (canEdit && /^Digit[1-9]$/.test(event.code)) adoptNth(Number(event.code.slice(5)));
-    else if (canEdit && event.code === 'KeyK' && active) {
+    else if (canEdit && (event.code === 'KeyK' || event.code === 'KeyM') && active) {
       const site = views[active.segmentId]?.collation.sites.find(
         (x) => x.index === active!.siteIndex,
       );
-      if (site) void setReviewed(active.segmentId, site, true);
+      if (site && event.code === 'KeyK') void setReviewed(active.segmentId, site, true);
+      else if (site) void setMinor(active.segmentId, site);
     } else if (canEdit && event.code === 'KeyC') openConjecture();
     else if (canEdit && event.code === 'KeyI') openSpeaker();
     else handled = false;

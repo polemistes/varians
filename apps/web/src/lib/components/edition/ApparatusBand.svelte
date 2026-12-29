@@ -226,11 +226,16 @@
     return passage?.segments.some((p) => busySet.has(p.segmentId)) ?? false;
   }
 
-  // Keep the active variant in view when the active one changes.
+  // The active variant is brought to the top of the band, under the label of its segment, which stays
+  // there while the variants of the segment pass: its buttons are then always found in one place.
   let band = $state<HTMLElement | null>(null);
   $effect(() => {
     if (!active || !band) return;
-    band.querySelector('[data-active]')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    const entry = band.querySelector('[data-active]');
+    const head = entry?.closest('section')?.querySelector<HTMLElement>('.section-head');
+    if (!entry || !head) return;
+    const down = entry.getBoundingClientRect().top - band.getBoundingClientRect().top;
+    band.scrollTo({ top: band.scrollTop + down - head.offsetHeight, behavior: 'smooth' });
   });
 </script>
 
@@ -250,15 +255,14 @@
       {@const sectionBusy = isBusy(segment, section.segmentId)}
       {@const drift = segment ? driftIn(segment, section.segmentId) : []}
       <section
-        class={[
-          'border-b border-line px-4 py-2 last:border-b-0',
-          sectionBusy && 'pointer-events-none opacity-60',
-        ]}
+        class={['border-b border-line px-4 pb-2', sectionBusy && 'pointer-events-none opacity-60']}
         aria-busy={sectionBusy}
         data-segment={section.segmentId}
         data-unprinted={section.unprinted ? '' : undefined}
       >
-        <div class="flex items-baseline gap-3">
+        <div
+          class="section-head sticky top-0 z-10 -mx-4 flex items-baseline gap-3 bg-surface px-4 pt-2 pb-1"
+        >
           <h3 class="w-14 shrink-0 font-sans text-xs font-semibold text-ink-soft">
             {section.label}
           </h3>
@@ -288,7 +292,7 @@
           {@const done = site !== null && passage !== undefined && isReviewed(passage, site)}
           <div
             class={[
-              'entry mt-1.5 rounded-md py-1 pr-2 pl-5 sm:pl-14 text-[0.8125rem] leading-normal transition-colors',
+              'entry mt-0.5 rounded-md py-1 pr-2 pl-5 sm:pl-14 text-[0.8125rem] leading-normal transition-colors',
               activeHere && 'bg-accent-soft',
               !activeHere &&
                 site &&
@@ -430,3 +434,12 @@
     {/each}
   {/if}
 </div>
+
+<style>
+  /* Room below the last variant, so that it too can stand at the top. */
+  .apparatus-band::after {
+    content: '';
+    display: block;
+    height: calc(100% - 6rem);
+  }
+</style>

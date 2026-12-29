@@ -237,11 +237,15 @@ export function witnessTokensAt(site: Site, textId: Id): Id[] {
   return [];
 }
 
-/** Whether a site deserves a mark in the text: a different reading or something attached, unless the editor judges the variant minor. */
-export function siteShows(segment: Pick<SegmentViewClient, 'attachments'>, site: Site): boolean {
-  if (site.minor) return false;
+/** Whether there is a variant at a site: a different reading or something attached. */
+export function siteDeparts(segment: Pick<SegmentViewClient, 'attachments'>, site: Site): boolean {
   if ((segment.attachments[site.index] ?? []).length > 0) return true;
   return site.readings.some((r) => !r.base);
+}
+
+/** Whether a site deserves a mark in the text: there is a variant, and the editor does not judge it minor. */
+export function siteShows(segment: Pick<SegmentViewClient, 'attachments'>, site: Site): boolean {
+  return !site.minor && siteDeparts(segment, site);
 }
 
 export interface ClassOptions {
@@ -251,7 +255,7 @@ export interface ClassOptions {
   stream?: Stream;
 }
 
-/** Classes for the edition's words: variant sites dotted, the active site lit, sources tinted on request. */
+/** Classes for the edition's words: variant sites dotted unless they are minor, the active site lit, sources tinted on request. */
 export function tokenClassesFor(
   outlines: Iterable<SegmentOutline>,
   options: ClassOptions,
@@ -266,7 +270,7 @@ export function tokenClassesFor(
       const active =
         options.active?.segmentId === outline.segmentId && options.active.siteIndex === site.index;
       for (const id of site.tokens) {
-        add(id, 'vs-site');
+        if (!site.minor) add(id, 'vs-site');
         if (active) add(id, 'vs-active');
       }
     }
@@ -329,18 +333,24 @@ function standing(site: SiteOutline, position: ReadonlyMap<Id, number>): number 
 /**
  * Every place that shows, in the order of the text: by the passages, in the
  * order of their segments, and within a passage by where the words stand.
- * A passage none of whose segments is in the text any more is left out.
+ * A passage none of whose segments is in the text any more is left out, and
+ * so are the minor variants, unless `minor` asks for them.
  */
-export function sitesInOrder(order: Id[], outlines: Record<Id, SegmentOutline>): SiteRef[] {
+export function sitesInOrder(
+  order: Id[],
+  outlines: Record<Id, SegmentOutline>,
+  { minor = false }: { minor?: boolean } = {},
+): SiteRef[] {
   const position = new Map(order.map((id, i) => [id, i] as const));
   const ranked: { ref: SiteRef; at: number; k: number }[] = [];
   for (const outline of Object.values(outlines)) {
     const first = outline.segments.find((s) => s.printed && position.has(s.segmentId));
     if (!first) continue;
     const base = position.get(first.segmentId)!;
-    outline.sites.forEach((site, k) =>
-      ranked.push({ ref: { segmentId: outline.segmentId, site }, at: base, k }),
-    );
+    outline.sites.forEach((site, k) => {
+      if (minor || !site.minor)
+        ranked.push({ ref: { segmentId: outline.segmentId, site }, at: base, k });
+    });
   }
   ranked.sort((a, b) => a.at - b.at || a.k - b.k);
   return ranked.map((r) => r.ref);
@@ -403,7 +413,11 @@ export function unprintedMarks(
   return found.map((mark) => ({ ...mark, inText: kinds.get(mark.after) === 'prose' }));
 }
 
-/** The next (or previous) site from the active one; with `unreviewedOnly`, skipping reviewed ones. */
+/**
+ * The next (or previous) site from the active one; with `unreviewedOnly`,
+ * skipping reviewed ones. A minor variant is never stepped to, and one that
+ * is open, as when it has just been marked, is stepped on from where it stands.
+ */
 export function stepSite(
   order: Id[],
   outlines: Record<Id, SegmentOutline>,
@@ -414,7 +428,7 @@ export function stepSite(
   /** The segment the caret is in: where the step starts when no place is open. */
   from?: Id | null,
 ): SiteRef | null {
-  const all = sitesInOrder(order, outlines);
+  const all = sitesInOrder(order, outlines, { minor: true });
   if (all.length === 0) return null;
   let at = active
     ? all.findIndex((r) => r.segmentId === active.segmentId && r.site.index === active.siteIndex)
@@ -443,7 +457,7 @@ export function stepSite(
           : all.length - step
         : (at + direction * step + all.length * step) % all.length;
     const ref = all[index]!;
-    if (!unreviewedOnly || !isDone(ref)) return ref;
+    if (!ref.site.minor && (!unreviewedOnly || !isDone(ref))) return ref;
   }
   return null;
 }

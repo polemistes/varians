@@ -13,7 +13,7 @@ import {
 } from '@varians/core';
 import { opsForAttachment, opsForReading } from './adopt-client.ts';
 import type { SegmentViewClient } from './types.ts';
-import { outlineOf, type SegmentOutline } from './outline.ts';
+import { countNeeding, outlineOf, type SegmentOutline } from './outline.ts';
 import { unprintedAt } from '$lib/reader/passages';
 import {
   activeSiteFor,
@@ -421,6 +421,44 @@ describe('a variant the editor judges minor', () => {
     ]);
     const classes = tokenClassesFor([outlineOf(left)], { active: null });
     expect(Object.keys(classes)).toHaveLength(1);
+    // Open, it is lit, and a step goes on from where it stands, though nothing steps to it.
+    const [minor, other] = left.collation.sites.map((site) => site.index);
+    const lit = tokenClassesFor([outlineOf(left)], {
+      active: { segmentId: 's', siteIndex: minor! },
+    });
+    expect(Object.values(lit).sort()).toEqual(['vs-active', 'vs-site']);
+    expect(sitesInOrder(['s'], { s: outlineOf(left) }, { minor: true })).toHaveLength(2);
+    expect(countNeeding({ s: outlineOf(left) }, new Map())).toBe(1);
+    const step = (active: number | null, direction: 1 | -1 = 1) =>
+      stepSite(
+        ['s'],
+        { s: outlineOf(left) },
+        active === null ? null : { segmentId: 's', siteIndex: active },
+        direction,
+        {},
+      )?.site.index;
+    expect(step(minor!)).toBe(other);
+    expect(step(null)).toBe(other);
+    expect(step(other!)).toBe(other);
+    expect(step(other!, -1)).toBe(other);
+  });
+
+  it('is stepped on from, and not back to a variant of the segment that was passed over', () => {
+    const { segment } = view('s', 'one two three four five', { A: 'x two y four z' });
+    const [first, second, third] = segment.collation.sites;
+    const marked = {
+      ...segment,
+      collation: {
+        ...segment.collation,
+        sites: segment.collation.sites.map((site) =>
+          site === second ? { ...site, minor: true } : site,
+        ),
+      },
+    };
+    const outlines = { s: outlineOf(marked) };
+    const active = { segmentId: 's', siteIndex: second!.index };
+    expect(stepSite(['s'], outlines, active, 1, {}, true, 's')?.site.index).toBe(third!.index);
+    expect(stepSite(['s'], outlines, active, -1, {}, true, 's')?.site.index).toBe(first!.index);
   });
 });
 

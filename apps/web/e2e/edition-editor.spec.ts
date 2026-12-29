@@ -8,7 +8,9 @@
  * Every test has an edition of its own, whose text is V's.
  *
  * Speakers are put in with one small field, which knows the persons already
- * used; it changes and removes them too, here or everywhere.
+ * used; it changes and removes them too, here or everywhere. The variant one
+ * steps to stands at the top of the band, and has a key for each of its
+ * buttons.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
@@ -375,4 +377,64 @@ test('a speaker is put in, changed and removed with one small field', async ({ p
   await expect(field.getByText(ed.dialogs.speaker.instead)).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(word(page, 'κεκαλλωπισμέναι')).toBeVisible();
+});
+
+const band = (page: Page) => page.locator('.apparatus-band');
+const active = (page: Page) => band(page).locator('[data-active]');
+
+/** The active variant stands at the top of the band, directly under the label of its segment. */
+async function atTheTop(page: Page, label: string) {
+  await expect
+    .poll(() =>
+      band(page).evaluate((node) => {
+        const entry = node.querySelector('[data-active]');
+        const head = entry?.closest('section')?.querySelector('.section-head');
+        if (!entry || !head) return 'nothing is active';
+        const { top } = node.getBoundingClientRect();
+        const above = Math.round(head.getBoundingClientRect().top - top);
+        const under = Math.round(
+          entry.getBoundingClientRect().top - head.getBoundingClientRect().bottom,
+        );
+        return `${head.querySelector('h3')!.textContent!.trim()}: ${above}, ${under}`;
+      }),
+    )
+    .toMatch(new RegExp(`^${label}: 0, [0-2]$`, 'u'));
+}
+
+test('the variant one steps to stands at the top of the band, and Alt+M marks it minor', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const edition = await makeEdition('minor');
+  await openEditor(page, edition);
+  const count = page.getByText(/variants to review|Every variant reviewed/u);
+  await expect(count).toHaveText(ed.workspace.toReview(5, 5));
+  const minor = active(page).getByRole('button', { name: ed.minor, exact: true });
+
+  for (const label of ['42', '44', '48']) {
+    await page.keyboard.press('Alt+n');
+    await atTheTop(page, label);
+  }
+  await shoot(page, 'band-at-the-top');
+  // The mark is set and taken back by the key, as by the button.
+  await page.keyboard.press('Alt+m');
+  await expect(minor).toHaveAttribute('aria-pressed', 'true');
+  await expect(count).toHaveText(ed.workspace.toReview(4, 4));
+  await page.keyboard.press('Alt+m');
+  await expect(minor).toHaveAttribute('aria-pressed', 'false');
+  await page.keyboard.press('Alt+m');
+  await expect(minor).toHaveAttribute('aria-pressed', 'true');
+  // From it one goes on to the next, also to the last, with room below it.
+  for (const label of ['50', '51']) {
+    await page.keyboard.press('Alt+n');
+    await atTheTop(page, label);
+  }
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.keyboard.press('Alt+ArrowUp');
+  await atTheTop(page, '50');
+  await shoot(page, 'band-at-the-top-1024');
+  // The variants passed over come round again; the minor one does not.
+  await page.keyboard.press('Alt+ArrowUp');
+  await atTheTop(page, '44');
 });

@@ -175,7 +175,7 @@ export const editor = {
     nextUnreviewed: 'Next to Review',
     previousSite: 'Previous Variant',
     nextSite: 'Next Variant',
-    keys: 'Alt+↑ ↓ variants · Alt+N next to review · Alt+1–9 adopt · Alt+K keep · Alt+C conjecture · Alt+I speaker · Alt+Shift+↑ ↓ move line',
+    keys: 'Alt+↑ ↓ variants · Alt+N next to review · Alt+1–9 adopt · Alt+K keep · Alt+M minor · Alt+C conjecture · Alt+I speaker · Alt+Shift+↑ ↓ move line',
     undoAdoption: (label: string) => `Undo Adoption at ${label}`,
     lineUp: 'Line ↑',
     lineDown: 'Line ↓',
